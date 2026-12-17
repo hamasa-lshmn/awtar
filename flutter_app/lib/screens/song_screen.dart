@@ -200,15 +200,6 @@ class _Content extends StatefulWidget {
 }
 
 class _ContentState extends State<_Content> {
-  final ScrollController _scroll = ScrollController();
-  int _lastBarIndex = -1;
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     final song = widget.song;
@@ -295,27 +286,11 @@ class _ContentState extends State<_Content> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final slots = _layoutSlots(song, bar, constraints.maxWidth);
-              if (bar != null && bar.index != _lastBarIndex) {
-                _lastBarIndex = bar.index;
-                final idx = song.bars.indexWhere((b) => b.index == bar.index);
-                if (idx >= 0 && idx < slots.length) {
-                  final maxScroll = (slots.last.right + 14 - constraints.maxWidth).clamp(0.0, double.infinity);
-                  final target = (slots[idx].center.dx - constraints.maxWidth / 2).clamp(0.0, maxScroll);
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (_scroll.hasClients) {
-                      _scroll.animateTo(target,
-                          duration: const Duration(milliseconds: 420), curve: Curves.easeOutCubic);
-                    }
-                  });
-                }
-              }
+
               final totalWidth = slots.isEmpty ? constraints.maxWidth : slots.last.right + 14;
               return GestureDetector(
                 onTap: onToggle,
-                child: SingleChildScrollView(
-                  controller: _scroll,
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
+                child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: SizedBox(
                     width: totalWidth,
@@ -383,23 +358,18 @@ class _ContentState extends State<_Content> {
   /// stretched to fill the screen when it fits, scrolled when it does not.
   static List<Rect> _layoutSlots(SongAnalysis song, Bar? current, double available) {
     if (song.bars.isEmpty) return const [];
-    const gap = 6.0;
-    const narrow = 64.0;
-    const wide = 116.0;
-    final widths = song.bars
-        .map<double>((b) => (current != null && b.index == current.index) ? wide : narrow)
+    const gap = 5.0;
+    final n = song.bars.length;
+    final usable = available - gap * (n - 1);
+    // weights: the current bar is 1.55x a normal one, so the eye lands on it
+    final weights = song.bars
+        .map<double>((b) => (current != null && b.index == current.index) ? 1.55 : 1.0)
         .toList();
-    final sum = widths.fold<double>(0, (a, b) => a + b);
-    final total = sum + gap * (widths.length - 1);
-    if (total < available) {
-      final scale = (available - gap * (widths.length - 1)) / sum;
-      for (var i = 0; i < widths.length; i++) {
-        widths[i] = widths[i] * scale;
-      }
-    }
+    final wsum = weights.fold<double>(0, (a, b) => a + b);
     final out = <Rect>[];
     var x = 0.0;
-    for (final w in widths) {
+    for (var i = 0; i < n; i++) {
+      final w = usable * weights[i] / wsum;
       out.add(Rect.fromLTWH(x, 0, w, 1));
       x += w + gap;
     }
@@ -557,8 +527,8 @@ class TimelinePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = totalWidth;
     final h = size.height;
-    final barsHeight = math.min(h * 0.78, 260.0);
-    final barsTop = h * 0.14 + ((h * 0.78) - barsHeight) / 2;
+    final barsHeight = h * 0.80;
+    final barsTop = h * 0.14;
 
     // waveform silhouette across the top, drawn during the first 45% of the reveal
     final wavePhase = (reveal / 0.45).clamp(0.0, 1.0);
