@@ -1,0 +1,80 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'js/**'
+      - 'css/**'
+      - 'data/**'
+      - 'fonts/**'
+      - 'model/**'
+      - 'mobile/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Assemble the Capacitor web directory
+        run: |
+          mkdir -p mobile/www
+          rsync -a --delete \
+            --exclude '.git' --exclude '.github' --exclude 'mobile' \
+            --exclude 'tests' --exclude 'bench' --exclude 'node_modules' \
+            ./ mobile/www/
+          ls mobile/www | head -20
+
+      - name: Install Capacitor
+        working-directory: mobile
+        run: npm install --no-audit --no-fund
+
+      - name: Create the Android project
+        working-directory: mobile
+        run: |
+          if [ ! -d android ]; then npx cap add android; fi
+          npx cap sync android
+
+      - name: Add microphone permission to the manifest
+        run: |
+          MANIFEST=mobile/android/app/src/main/AndroidManifest.xml
+          if ! grep -q RECORD_AUDIO "$MANIFEST"; then
+            sed -i 's#</manifest>#    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n</manifest>#' "$MANIFEST"
+          fi
+          grep -n 'uses-permission' "$MANIFEST"
+
+      - name: Install the microphone-aware MainActivity
+        run: |
+          PKG_DIR=mobile/android/app/src/main/java/com/hamasalshmn/awtar
+          mkdir -p "$PKG_DIR"
+          cp mobile/patch/MainActivity.java "$PKG_DIR/MainActivity.java"
+          cat "$PKG_DIR/MainActivity.java" | head -5
+
+      - name: Build debug APK
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: awtar-debug-apk
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
