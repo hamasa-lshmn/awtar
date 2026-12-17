@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 /// Open-position voicings for the chords the demo uses, plus a few neighbours.
@@ -83,8 +81,8 @@ class _FretboardPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     const strings = 6;
-    final left = 18.0;
-    final top = 8.0;
+    const left = 18.0;
+    const top = 8.0;
     final usableW = size.width - left - 8;
     final usableH = size.height - top * 2;
     final stringGap = usableH / (strings - 1);

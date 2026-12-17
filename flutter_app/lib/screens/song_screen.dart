@@ -647,14 +647,10 @@ class TimelinePainter extends CustomPainter {
   }
 
   double _waveAt(double seconds) {
-    var best = 0.0;
     var bestD = double.infinity;
     for (final b in song.beats) {
       final d = (b - seconds).abs();
-      if (d < bestD) {
-        bestD = d;
-        best = b;
-      }
+      if (d < bestD) bestD = d;
     }
     return (1 - (bestD / 0.16).clamp(0.0, 1.0)) * 0.8 + 0.1;
   }
