@@ -30,9 +30,10 @@ cd android
 ```
 
 Environment this needs: `ANDROID_HOME` with `platform-tools`, `build-tools;34.0.0`,
-`platforms;android-34`, and JDK 17. **This machine has neither the Android SDK nor Gradle,
-and 1 GB of RAM with no KVM, so the APK was not built or run here.** That is the one part of
-the Android request that is unverified.
+`platforms;android-34`, and JDK 17. You do not need any of it locally: `.github/workflows/android.yml`
+builds a debug APK on GitHub's runners on every push and uploads it as the `awtar-debug-apk`
+artifact. The APK has not been installed or run on a phone yet, so its runtime behaviour
+(microphone, fps, analysis time) is unverified.
 
 ## Signing (do this once, keep the file forever)
 
