@@ -7,12 +7,12 @@ import 'package:flutter/scheduler.dart';
 
 import '../models/envelope.dart';
 import '../models/song_analysis.dart';
+import '../widgets/fretboard.dart';
 
 const kGround = Color(0xFF10140F);
 const kSurface = Color(0xFF171C15);
 const kRaised = Color(0xFF1F261C);
 const kBrass = Color(0xFFE2A33C);
-const kBrassDeep = Color(0xFFA9761F);
 const kTextHigh = Color(0xFFF2EDE3);
 const kTextMid = Color(0xFFA9A79B);
 const kTextLow = Color(0xFF6F7268);
@@ -20,22 +20,20 @@ const kSure = Color(0xFF8FA86B);
 const kUnsure = Color(0xFFC9A227);
 const kGuessing = Color(0xFFB4552F);
 
-/// Song screen: playback, living string, three-phase reveal, beat pulse.
 class SongScreen extends StatefulWidget {
   const SongScreen({super.key, this.revealOnStart = true});
-
-  /// When false the reveal is skipped (used by the reduced-motion path and tests).
   final bool revealOnStart;
 
   @override
   State<SongScreen> createState() => _SongScreenState();
 }
 
-class _SongScreenState extends State<SongScreen> with SingleTickerProviderStateMixin {
+class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   final AudioPlayer _player = AudioPlayer();
   StreamSubscription<Duration>? _posSub;
   late final Ticker _ticker;
   late final AnimationController _reveal;
+  late final AnimationController _shapeSpring;
 
   SongAnalysis? _song;
   Envelope? _env;
@@ -49,18 +47,15 @@ class _SongScreenState extends State<SongScreen> with SingleTickerProviderStateM
   double _fpsWindowStart = 0;
   double _lastTick = 0;
   bool _playing = false;
+  String _lastChord = '';
 
   @override
   void initState() {
     super.initState();
-    _reveal = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2600),
-    );
+    _reveal = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600));
+    _shapeSpring = AnimationController(vsync: this, duration: const Duration(milliseconds: 340));
     _ticker = createTicker(_onTick)..start();
-    _posSub = _player.onPositionChanged.listen((d) {
-      _position = d.inMicroseconds / 1e6;
-    });
+    _posSub = _player.onPositionChanged.listen((d) => _position = d.inMicroseconds / 1e6);
     _load();
   }
 
@@ -86,6 +81,7 @@ class _SongScreenState extends State<SongScreen> with SingleTickerProviderStateM
     _posSub?.cancel();
     _ticker.dispose();
     _reveal.dispose();
+    _shapeSpring.dispose();
     _player.dispose();
     super.dispose();
   }
@@ -93,7 +89,7 @@ class _SongScreenState extends State<SongScreen> with SingleTickerProviderStateM
   Future<void> _toggle() async {
     if (_playing) {
       await _player.pause();
-      setState(() => _playing = false);
+      if (mounted) setState(() => _playing = false);
       return;
     }
     if (_position == 0) {
@@ -101,7 +97,7 @@ class _SongScreenState extends State<SongScreen> with SingleTickerProviderStateM
     } else {
       await _player.resume();
     }
-    setState(() => _playing = true);
+    if (mounted) setState(() => _playing = true);
   }
 
   void _onTick(Duration elapsed) {
@@ -127,18 +123,15 @@ class _SongScreenState extends State<SongScreen> with SingleTickerProviderStateM
     }
     final env = _env;
     if (env != null) {
-      final targetRms = env.rmsAt(pos);
-      final targetCentroid = env.centroidAt(pos);
-      // spring smoothing: k=210, d=26 approximated per frame
-      _smoothRms += (targetRms - _smoothRms) * math.min(1, dt * 14);
-      _smoothCentroid += (targetCentroid - _smoothCentroid) * math.min(1, dt * 6);
+      _smoothRms += (env.rmsAt(pos) - _smoothRms) * math.min(1, dt * 14);
+      _smoothCentroid += (env.centroidAt(pos) - _smoothCentroid) * math.min(1, dt * 6);
     }
-    if (mounted) {
-      setState(() {
-        _position = pos;
-        if (!_playing && _position > 0.01) _playing = false;
-      });
+    final chord = _song?.barAt(pos)?.chord ?? '';
+    if (chord != _lastChord && chord.isNotEmpty) {
+      _lastChord = chord;
+      _shapeSpring.forward(from: 0);
     }
+    if (mounted) setState(() => _position = pos);
   }
 
   @override
@@ -157,16 +150,16 @@ class _SongScreenState extends State<SongScreen> with SingleTickerProviderStateM
               : song == null || env == null
                   ? const Center(child: CircularProgressIndicator(color: kBrass))
                   : AnimatedBuilder(
-                      animation: _reveal,
+                      animation: Listenable.merge([_reveal, _shapeSpring]),
                       builder: (context, _) {
                         final reveal = reduceMotion ? 1.0 : Curves.easeOutCubic.transform(_reveal.value);
                         return _Content(
                           song: song,
-                          env: env,
                           position: _position,
                           rms: _smoothRms,
                           centroid: _smoothCentroid,
                           reveal: reveal,
+                          shapeProgress: reduceMotion ? 1.0 : _shapeSpring.value,
                           playing: _playing,
                           fps: _fps,
                           onToggle: _toggle,
@@ -182,145 +175,197 @@ class _SongScreenState extends State<SongScreen> with SingleTickerProviderStateM
 class _Content extends StatelessWidget {
   const _Content({
     required this.song,
-    required this.env,
     required this.position,
     required this.rms,
     required this.centroid,
     required this.reveal,
+    required this.shapeProgress,
     required this.playing,
     required this.fps,
     required this.onToggle,
   });
 
   final SongAnalysis song;
-  final Envelope env;
   final double position;
   final double rms;
   final double centroid;
   final double reveal;
+  final double shapeProgress;
   final bool playing;
   final int fps;
   final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context) {
-    final currentBar = song.barAt(position);
+    final bar = song.barAt(position);
     final beatIndex = _beatIndex(song, position);
-    final isDownbeat = beatIndex % 4 == 0;
     final beatPhase = _beatPhase(song, position);
+    final isDownbeat = beatIndex % 4 == 0;
 
     return Column(
       children: [
-        // ---- hero: title + living string + current chord
+        // ---------- hero ----------
         SizedBox(
-          height: 220,
+          height: 168,
           child: Stack(
             children: [
               Positioned.fill(
                 child: CustomPaint(
-                  painter: LivingStringPainter(
-                    rms: rms,
-                    centroid: centroid,
-                    position: position,
-                    reveal: reveal,
-                  ),
+                  painter: LivingStringPainter(rms: rms, centroid: centroid, position: position, reveal: reveal),
                 ),
               ),
               Positioned(
-                top: 18,
+                top: 14,
                 right: 20,
                 left: 20,
-                child: Column(
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      song.title,
-                      style: const TextStyle(color: kTextHigh, fontSize: 15, fontWeight: FontWeight.w600),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(song.title,
+                              style: const TextStyle(color: kTextHigh, fontSize: 14, fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${song.bpm.toStringAsFixed(0)} BPM · ${song.key} · ${song.tempoStable ? "إيقاع ثابت" : "إيقاع مش ثابت"}',
+                            style: const TextStyle(color: kTextLow, fontSize: 10, fontFamily: 'monospace'),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${song.bpm.toStringAsFixed(0)} BPM · ${song.key} · ${song.tempoStable ? "إيقاع ثابت" : "إيقاع مش ثابت"}',
-                      style: const TextStyle(color: kTextLow, fontSize: 11, fontFamily: 'monospace'),
-                    ),
+                    _RecordPill(rms: rms, active: playing),
                   ],
                 ),
               ),
               Positioned(
                 left: 20,
-                bottom: 16,
-                child: AnimatedScale(
-                  scale: playing ? 1.0 + 0.12 * beatPhase : 1.0,
-                  duration: const Duration(milliseconds: 90),
-                  curve: Curves.easeOut,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        currentBar?.chord ?? '—',
+                bottom: 10,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    AnimatedScale(
+                      scale: playing ? 1.0 + 0.10 * (1 - beatPhase) : 1.0,
+                      duration: const Duration(milliseconds: 90),
+                      curve: Curves.easeOut,
+                      child: Text(
+                        bar?.chord ?? '—',
                         style: const TextStyle(
-                          color: kTextHigh,
-                          fontSize: 56,
-                          height: 1,
-                          fontWeight: FontWeight.w700,
-                        ),
+                            color: kTextHigh, fontSize: 52, height: 1, fontWeight: FontWeight.w700),
                       ),
-                      const SizedBox(height: 4),
-                      _ConfidenceLabel(bar: currentBar),
-                    ],
+                    ),
+                    const SizedBox(width: 10),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _ConfidenceLabel(bar: bar),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // ---------- timeline: bars own the body of the screen ----------
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final slots = _layoutSlots(song, bar, constraints.maxWidth);
+              final totalWidth = slots.isEmpty ? constraints.maxWidth : slots.last.right + 14;
+              return GestureDetector(
+                onTap: onToggle,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: SizedBox(
+                    width: totalWidth,
+                    height: constraints.maxHeight,
+                    child: CustomPaint(
+                      painter: TimelinePainter(
+                        song: song,
+                        slots: slots,
+                        totalWidth: totalWidth,
+                        position: position,
+                        reveal: reveal,
+                        beatPhase: beatPhase,
+                        isDownbeat: isDownbeat,
+                        playing: playing,
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
                   ),
                 ),
-              ),
-            ],
+              );
+            },
           ),
         ),
 
-        // ---- timeline: bars + playhead + beat pulse
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-            child: GestureDetector(
-              onTap: onToggle,
-              child: CustomPaint(
-                painter: TimelinePainter(
-                  song: song,
-                  position: position,
-                  reveal: reveal,
-                  beatPhase: beatPhase,
-                  isDownbeat: isDownbeat,
-                  playing: playing,
-                ),
-                child: const SizedBox.expand(),
-              ),
-            ),
-          ),
-        ),
-
-        // ---- transport
+        // ---------- fretboard: dots spring to the new chord shape ----------
         Container(
-          height: 68,
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Row(
-            children: [
-              IconButton(
-                onPressed: onToggle,
-                iconSize: 34,
-                icon: Icon(playing ? Icons.pause_circle_filled : Icons.play_circle_filled, color: kBrass),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '${_fmt(position)} / ${_fmt(song.duration)}',
-                style: const TextStyle(color: kTextMid, fontSize: 12, fontFamily: 'monospace'),
-              ),
-              const Spacer(),
-              Text(
-                'fps $fps',
-                style: const TextStyle(color: kTextLow, fontSize: 11, fontFamily: 'monospace'),
-              ),
-            ],
+          height: 104,
+          margin: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: kSurface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: kBrass.withValues(alpha: 0.10)),
+          ),
+          child: Fretboard(chord: bar?.chord ?? 'C', progress: shapeProgress, accent: kBrass),
+        ),
+
+        // ---------- transport ----------
+        SizedBox(
+          height: 62,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Row(
+              children: [
+                IconButton(
+                  onPressed: onToggle,
+                  iconSize: 32,
+                  icon: Icon(playing ? Icons.pause_circle_filled : Icons.play_circle_filled, color: kBrass),
+                ),
+                const SizedBox(width: 6),
+                Text('${_fmt(position)} / ${_fmt(song.duration)}',
+                    style: const TextStyle(color: kTextMid, fontSize: 12, fontFamily: 'monospace')),
+                const Spacer(),
+                Text('fps $fps',
+                    style: const TextStyle(color: kTextLow, fontSize: 11, fontFamily: 'monospace')),
+              ],
+            ),
           ),
         ),
       ],
     );
+  }
+
+  /// One slot per bar: the current bar gets 1.7x the width of the others, and the row is
+  /// stretched to fill the screen when it fits, scrolled when it does not.
+  static List<Rect> _layoutSlots(SongAnalysis song, Bar? current, double available) {
+    if (song.bars.isEmpty) return const [];
+    const gap = 6.0;
+    const narrow = 64.0;
+    const wide = 116.0;
+    final widths = song.bars
+        .map<double>((b) => (current != null && b.index == current.index) ? wide : narrow)
+        .toList();
+    final sum = widths.fold<double>(0, (a, b) => a + b);
+    final total = sum + gap * (widths.length - 1);
+    if (total < available) {
+      final scale = (available - gap * (widths.length - 1)) / sum;
+      for (var i = 0; i < widths.length; i++) {
+        widths[i] = widths[i] * scale;
+      }
+    }
+    final out = <Rect>[];
+    var x = 0.0;
+    for (final w in widths) {
+      out.add(Rect.fromLTWH(x, 0, w, 1));
+      x += w + gap;
+    }
+    return out;
   }
 
   static String _fmt(double s) {
@@ -347,6 +392,30 @@ class _Content extends StatelessWidget {
   }
 }
 
+class _RecordPill extends StatelessWidget {
+  const _RecordPill({required this.rms, required this.active});
+  final double rms;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = 1 + rms * 0.35;
+    return Transform.scale(
+      scale: scale,
+      child: Container(
+        width: 30,
+        height: 30,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: kRaised,
+          border: Border.all(color: kBrass.withValues(alpha: 0.25 + 0.5 * rms), width: 1 + rms * 1.6),
+        ),
+        child: Icon(Icons.mic_none, size: 15, color: kBrass.withValues(alpha: 0.5 + 0.5 * rms)),
+      ),
+    );
+  }
+}
+
 class _ConfidenceLabel extends StatelessWidget {
   const _ConfidenceLabel({required this.bar});
   final Bar? bar;
@@ -360,19 +429,19 @@ class _ConfidenceLabel extends StatelessWidget {
       ConfidenceBand.guessing => (kGuessing, 'مش واثق'),
     };
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-        const SizedBox(width: 6),
-        Text(label, style: TextStyle(color: color, fontSize: 11)),
-        const SizedBox(width: 6),
-        Text('بار ${bar!.index}', style: const TextStyle(color: kTextLow, fontSize: 11, fontFamily: 'monospace')),
+        Container(width: 7, height: 7, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        const SizedBox(width: 5),
+        Text(label, style: TextStyle(color: color, fontSize: 10)),
+        const SizedBox(width: 5),
+        Text('بار ${bar!.index}',
+            style: const TextStyle(color: kTextLow, fontSize: 10, fontFamily: 'monospace')),
       ],
     );
   }
 }
 
-/// Six strings whose amplitude comes from the real RMS of the clip, thickness from the string
-/// index, and whose fine ripple comes from the spectral centroid (brightness).
 class LivingStringPainter extends CustomPainter {
   LivingStringPainter({
     required this.rms,
@@ -388,20 +457,20 @@ class LivingStringPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final top = size.height * 0.42;
-    final gap = size.height * 0.075;
-    final amplitude = 4 + rms * 26;
+    final top = size.height * 0.46;
+    final gap = size.height * 0.072;
+    final amplitude = 3 + rms * 22;
     final rippleFreq = 1.5 + centroid * 3.5;
     for (var i = 0; i < 6; i++) {
       final thickness = 0.6 + (5 - i) * 0.28;
       final y = top + i * gap;
       final phase = position * (2.4 + i * 0.18) + i * 0.9;
       final path = Path();
-      final segments = 48;
+      const segments = 48;
       for (var k = 0; k <= segments; k++) {
         final t = k / segments;
         final x = t * size.width;
-        final envelope = math.sin(math.pi * t); // pinned at both ends
+        final envelope = math.sin(math.pi * t);
         final wave = math.sin(t * math.pi * 2 * rippleFreq + phase) * amplitude * envelope;
         final yv = y + wave * (0.4 + 0.6 * (i / 5)) * reveal;
         if (k == 0) {
@@ -410,11 +479,13 @@ class LivingStringPainter extends CustomPainter {
           path.lineTo(x, yv);
         }
       }
-      final paint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = thickness
-        ..color = kBrass.withValues(alpha: (0.16 + 0.10 * i) * reveal + 0.06 * rms);
-      canvas.drawPath(path, paint);
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = thickness
+          ..color = kBrass.withValues(alpha: (0.16 + 0.10 * i) * reveal + 0.06 * rms),
+      );
     }
   }
 
@@ -423,11 +494,11 @@ class LivingStringPainter extends CustomPainter {
       old.rms != rms || old.centroid != centroid || old.position != position || old.reveal != reveal;
 }
 
-/// Three-phase reveal (waveform draw → beat drops → chord snap) plus the live timeline:
-/// bars with confidence strips, a playhead and a beat pulse that is stronger on the downbeat.
 class TimelinePainter extends CustomPainter {
   TimelinePainter({
     required this.song,
+    required this.slots,
+    required this.totalWidth,
     required this.position,
     required this.reveal,
     required this.beatPhase,
@@ -436,6 +507,8 @@ class TimelinePainter extends CustomPainter {
   });
 
   final SongAnalysis song;
+  final List<Rect> slots;
+  final double totalWidth;
   final double position;
   final double reveal;
   final double beatPhase;
@@ -444,64 +517,61 @@ class TimelinePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final w = size.width;
+    final w = totalWidth;
     final h = size.height;
-    final barsTop = h * 0.16;
-    final barsHeight = math.min(h * 0.42, 150.0);
+    final barsTop = h * 0.14;
+    final barsHeight = h * 0.80;
 
-    // ---- waveform band (drawn first 45% of the reveal)
+    // waveform silhouette across the top, drawn during the first 45% of the reveal
     final wavePhase = (reveal / 0.45).clamp(0.0, 1.0);
-    final waveRect = Rect.fromLTWH(0, 0, w, h * 0.13);
     canvas.save();
-    canvas.clipRect(Rect.fromLTWH(0, 0, w * wavePhase, waveRect.height));
-    final wavePaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2
-      ..color = kBrass.withValues(alpha: 0.55);
+    canvas.clipRect(Rect.fromLTWH(0, 0, w * wavePhase, h * 0.11));
     final path = Path();
-    const points = 160;
+    const points = 200;
     for (var i = 0; i <= points; i++) {
       final t = i / points;
-      final x = t * w;
-      final s = song.duration * t;
-      final v = _waveAt(s);
-      final y = waveRect.center.dy - v * waveRect.height * 0.45;
+      final v = _waveAt(song.duration * t);
+      final y = h * 0.055 - v * h * 0.045;
       if (i == 0) {
-        path.moveTo(x, y);
+        path.moveTo(t * w, y);
       } else {
-        path.lineTo(x, y);
+        path.lineTo(t * w, y);
       }
     }
-    canvas.drawPath(path, wavePaint);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.1
+        ..color = kBrass.withValues(alpha: 0.45),
+    );
     canvas.restore();
 
-    // ---- beat markers drop in during 45%..65%
-    final beatPhaseReveal = ((reveal - 0.45) / 0.2).clamp(0.0, 1.0);
-    if (beatPhaseReveal > 0) {
-      final beatPaint = Paint()..color = kBrass.withValues(alpha: 0.35 * beatPhaseReveal);
+    // beat markers
+    final beatReveal = ((reveal - 0.45) / 0.2).clamp(0.0, 1.0);
+    if (beatReveal > 0) {
+      final paint = Paint()..color = kBrass.withValues(alpha: 0.3 * beatReveal);
       for (var i = 0; i < song.beats.length; i++) {
         final x = (song.beats[i] / song.duration) * w;
-        final drop = 1 - Curves.elasticOut.transform(((beatPhaseReveal * song.beats.length) - i).clamp(0.0, 1.0));
-        canvas.drawRect(Rect.fromLTWH(x, waveRect.height + 2, 1, 6 * (1 - drop)), beatPaint);
+        final local = ((beatReveal * song.beats.length) - i).clamp(0.0, 1.0);
+        canvas.drawRect(Rect.fromLTWH(x, h * 0.115, 1, 5 * local), paint);
       }
     }
 
-    // ---- chord bars snap in during 65%..100%
+    // bars
     final barReveal = ((reveal - 0.65) / 0.35).clamp(0.0, 1.0);
-    for (var i = 0; i < song.bars.length; i++) {
+    for (var i = 0; i < song.bars.length && i < slots.length; i++) {
       final bar = song.bars[i];
+      final slot = slots[i];
       final local = ((barReveal * song.bars.length) - i).clamp(0.0, 1.0);
       if (local <= 0) continue;
       final scale = Curves.easeOutBack.transform(local);
-      final x0 = (bar.start / song.duration) * w;
-      final x1 = (bar.end / song.duration) * w;
-      final rect = Rect.fromLTRB(x0 + 2, barsTop, x1 - 2, barsTop + barsHeight);
       final isCurrent = position >= bar.start && position < bar.end;
-      final grow = isCurrent && playing ? 1.0 + 0.04 * (1 - beatPhase) : 1.0;
+      final rect = Rect.fromLTWH(slot.left, barsTop, slot.width, barsHeight);
       final r = Rect.fromCenter(
         center: rect.center,
-        width: rect.width * scale * grow,
-        height: rect.height * scale * grow,
+        width: rect.width * scale,
+        height: rect.height * (isCurrent ? 1.0 : 0.94),
       );
       final color = switch (bar.band) {
         ConfidenceBand.sure => kSure,
@@ -509,101 +579,84 @@ class TimelinePainter extends CustomPainter {
         ConfidenceBand.guessing => kGuessing,
       };
       canvas.drawRRect(
-        RRect.fromRectAndRadius(r, const Radius.circular(6)),
-        Paint()..color = (isCurrent ? kRaised : kSurface),
+        RRect.fromRectAndRadius(r, const Radius.circular(10)),
+        Paint()..color = isCurrent ? kRaised : kSurface,
       );
       canvas.drawRRect(
-        RRect.fromRectAndRadius(r, const Radius.circular(6)),
+        RRect.fromRectAndRadius(r, const Radius.circular(10)),
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = isCurrent ? 1.6 : 0.8
-          ..color = color.withValues(alpha: isCurrent ? 0.9 : 0.45),
+          ..strokeWidth = isCurrent ? 1.8 : 0.8
+          ..color = color.withValues(alpha: isCurrent ? 0.95 : 0.4),
       );
-      // confidence strip: solid / hatched / dotted, never colour alone
       _confidenceStrip(canvas, r, bar.band, color);
-      // chord text
-      var fontSize = isCurrent ? 22.0 : 18.0;
+
+      var fontSize = isCurrent ? 24.0 : 18.0;
       late TextPainter tp;
       do {
         tp = TextPainter(
           text: TextSpan(
             text: bar.chord,
-            style: TextStyle(
-              color: kTextHigh.withValues(alpha: local),
-              fontSize: fontSize,
-              fontWeight: FontWeight.w700,
-            ),
+            style: TextStyle(color: kTextHigh.withValues(alpha: local), fontSize: fontSize, fontWeight: FontWeight.w700),
           ),
           textDirection: TextDirection.ltr,
           maxLines: 1,
-        )..layout(maxWidth: r.width - 8);
+        )..layout(maxWidth: r.width - 12);
         if (!tp.didExceedMaxLines) break;
         fontSize -= 1;
-      } while (fontSize > 10);
-      tp.paint(canvas, Offset(r.center.dx - tp.width / 2, r.center.dy - tp.height / 2 - 6));
+      } while (fontSize > 9);
+      tp.paint(canvas, Offset(r.center.dx - tp.width / 2, r.center.dy - tp.height / 2 - 4));
     }
 
-    // ---- beat pulse: ring expanding from the playhead, stronger on the downbeat
+    // beat pulse at the playhead
+    final px = (position / song.duration) * w;
     if (playing && reveal >= 0.99) {
-      final x = (position / song.duration) * w;
       final strength = isDownbeat ? 1.0 : 0.55;
-      final radius = 6 + 26 * beatPhase * strength;
       canvas.drawCircle(
-        Offset(x, barsTop + barsHeight / 2),
-        radius,
+        Offset(px, barsTop + barsHeight / 2),
+        6 + 26 * beatPhase * strength,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.6
           ..color = kBrass.withValues(alpha: (1 - beatPhase) * 0.35 * strength),
       );
     }
-
-    // ---- playhead
-    final px = (position / song.duration) * w;
     canvas.drawLine(
-      Offset(px, 0),
-      Offset(px, h),
+      Offset(px, barsTop - 6),
+      Offset(px, barsTop + barsHeight + 6),
       Paint()
-        ..color = kBrass.withValues(alpha: 0.85)
+        ..color = kBrass.withValues(alpha: 0.9)
         ..strokeWidth = 1.6,
     );
   }
 
   void _confidenceStrip(Canvas canvas, Rect r, ConfidenceBand band, Color color) {
-    final stripRect = Rect.fromLTWH(r.left + 6, r.bottom - 8, r.width - 12, 3);
+    final strip = Rect.fromLTWH(r.left + 10, r.bottom - 12, r.width - 20, 3);
     switch (band) {
       case ConfidenceBand.sure:
-        canvas.drawRect(stripRect, Paint()..color = color);
+        canvas.drawRect(strip, Paint()..color = color);
       case ConfidenceBand.unsure:
-        for (var x = stripRect.left; x < stripRect.right; x += 5) {
-          canvas.drawRect(Rect.fromLTWH(x, stripRect.top, 2.6, 3), Paint()..color = color);
+        for (var x = strip.left; x < strip.right; x += 5) {
+          canvas.drawRect(Rect.fromLTWH(x, strip.top, 2.6, 3), Paint()..color = color);
         }
       case ConfidenceBand.guessing:
-        for (var x = stripRect.left; x < stripRect.right; x += 5) {
-          canvas.drawCircle(Offset(x + 1, stripRect.top + 1.5), 1.1, Paint()..color = color);
+        for (var x = strip.left; x < strip.right; x += 5) {
+          canvas.drawCircle(Offset(x + 1, strip.top + 1.5), 1.1, Paint()..color = color);
         }
     }
   }
 
   double _waveAt(double seconds) {
-    // cheap deterministic stand-in for the waveform silhouette using the bar confidences and
-    // beat grid; the real amplitude lives in the envelope that drives the strings.
-    final beat = _nearestBeat(seconds);
-    final d = (seconds - beat).abs();
-    return (1 - (d / 0.16).clamp(0.0, 1.0)) * 0.8 + 0.12;
-  }
-
-  double _nearestBeat(double s) {
     var best = 0.0;
     var bestD = double.infinity;
     for (final b in song.beats) {
-      final d = (b - s).abs();
+      final d = (b - seconds).abs();
       if (d < bestD) {
         bestD = d;
         best = b;
       }
     }
-    return best;
+    return (1 - (bestD / 0.16).clamp(0.0, 1.0)) * 0.8 + 0.1;
   }
 
   @override
@@ -612,5 +665,5 @@ class TimelinePainter extends CustomPainter {
       old.reveal != reveal ||
       old.beatPhase != beatPhase ||
       old.playing != playing ||
-      old.isDownbeat != isDownbeat;
+      old.totalWidth != totalWidth;
 }
