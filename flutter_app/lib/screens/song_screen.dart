@@ -447,7 +447,7 @@ class TimelinePainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
     final barsTop = h * 0.16;
-    final barsHeight = h * 0.52;
+    final barsHeight = math.min(h * 0.42, 150.0);
 
     // ---- waveform band (drawn first 45% of the reveal)
     final wavePhase = (reveal / 0.45).clamp(0.0, 1.0);
