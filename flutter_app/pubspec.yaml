@@ -9,6 +9,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  audioplayers: ^6.1.0
 
 dev_dependencies:
   flutter_test:
@@ -20,3 +21,4 @@ flutter:
   assets:
     - assets/demo/demo.m4a
     - assets/demo/analysis.json
+    - assets/demo/envelope.json
