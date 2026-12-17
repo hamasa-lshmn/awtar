@@ -172,7 +172,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   }
 }
 
-class _Content extends StatelessWidget {
+class _Content extends StatefulWidget {
   const _Content({
     required this.song,
     required this.position,
@@ -196,7 +196,30 @@ class _Content extends StatelessWidget {
   final VoidCallback onToggle;
 
   @override
+  State<_Content> createState() => _ContentState();
+}
+
+class _ContentState extends State<_Content> {
+  final ScrollController _scroll = ScrollController();
+  int _lastBarIndex = -1;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final song = widget.song;
+    final position = widget.position;
+    final reveal = widget.reveal;
+    final shapeProgress = widget.shapeProgress;
+    final playing = widget.playing;
+    final fps = widget.fps;
+    final rms = widget.rms;
+    final centroid = widget.centroid;
+    final onToggle = widget.onToggle;
     final bar = song.barAt(position);
     final beatIndex = _beatIndex(song, position);
     final beatPhase = _beatPhase(song, position);
@@ -272,10 +295,25 @@ class _Content extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final slots = _layoutSlots(song, bar, constraints.maxWidth);
+              if (bar != null && bar.index != _lastBarIndex) {
+                _lastBarIndex = bar.index;
+                final idx = song.bars.indexWhere((b) => b.index == bar.index);
+                if (idx >= 0 && idx < slots.length) {
+                  final maxScroll = (slots.last.right + 14 - constraints.maxWidth).clamp(0.0, double.infinity);
+                  final target = (slots[idx].center.dx - constraints.maxWidth / 2).clamp(0.0, maxScroll);
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (_scroll.hasClients) {
+                      _scroll.animateTo(target,
+                          duration: const Duration(milliseconds: 420), curve: Curves.easeOutCubic);
+                    }
+                  });
+                }
+              }
               final totalWidth = slots.isEmpty ? constraints.maxWidth : slots.last.right + 14;
               return GestureDetector(
                 onTap: onToggle,
                 child: SingleChildScrollView(
+                  controller: _scroll,
                   scrollDirection: Axis.horizontal,
                   physics: const BouncingScrollPhysics(),
                   padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -519,8 +557,8 @@ class TimelinePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = totalWidth;
     final h = size.height;
-    final barsTop = h * 0.14;
-    final barsHeight = h * 0.80;
+    final barsHeight = math.min(h * 0.78, 260.0);
+    final barsTop = h * 0.14 + ((h * 0.78) - barsHeight) / 2;
 
     // waveform silhouette across the top, drawn during the first 45% of the reveal
     final wavePhase = (reveal / 0.45).clamp(0.0, 1.0);
