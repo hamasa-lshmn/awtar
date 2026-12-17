@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12100f">
+<title>أوتار — ورشة الجيتار: دوزان، كوردات، تاب</title>
+<meta name="description" content="أوتار: أداة مجانية في المتصفح لضبط الجيتار، تحويل الصوت لكوردات مع الإيقاع، وتحويل الشيت أو الصوت لتاب، مع مرجع للمقامات.">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2312100f'/%3E%3Cg stroke='%23e3a44a' stroke-width='1.4'%3E%3Cline x1='6' y1='5' x2='6' y2='27'/%3E%3Cline x1='11' y1='5' x2='11' y2='27'/%3E%3Cline x1='16' y1='5' x2='16' y2='27'/%3E%3Cline x1='21' y1='5' x2='21' y2='27'/%3E%3Cline x1='26' y1='5' x2='26' y2='27'/%3E%3C/g%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#main">تخطي إلى المحتوى</a>
+
+<header class="topbar">
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true"><g stroke="currentColor" stroke-width="1.3"><line x1="4" y1="3" x2="4" y2="25"/><line x1="9" y1="3" x2="9" y2="25"/><line x1="14" y1="3" x2="14" y2="25"/><line x1="19" y1="3" x2="19" y2="25"/><line x1="24" y1="3" x2="24" y2="25"/></g></svg>
+    <span class="brand-name" data-i18n="brand">أوتار</span>
+    <span class="brand-tag" data-i18n="brandTag">ورشة الجيتار</span>
+  </div>
+  <div class="topbar-actions">
+    <div class="field field-inline">
+      <label for="instrumentTop" data-i18n="instrument">الآلة</label>
+      <select id="instrumentTop" class="select"></select>
+    </div>
+    <button id="settingsBtn" class="btn btn-ghost" type="button" aria-haspopup="dialog" data-i18n="settings">settings</button>
+    <button id="langToggle" class="btn btn-ghost" type="button" aria-label="Switch language" lang="en">EN</button>
+  </div>
+</header>
+
+<div id="offlineBanner" class="banner banner-warn" hidden role="status">
+  <span data-i18n="offline">أنت غير متصل. كل الحساب يشتغل على جهازك، لكن تحميل الملفات الكبيرة يحتاج اتصال.</span>
+</div>
+
+<main id="main" class="bench">
+  <nav class="rail" aria-label="أدوات">
+    <button class="rail-item is-active" data-station="tune" type="button" aria-current="page">
+      <span class="rail-num">01</span><span class="rail-lbl" data-i18n="navTune">دوزان</span>
+      <span class="rail-sub" data-i18n="navTuneSub">ضبط الأوتار بالميكروفون</span>
+    </button>
+    <button class="rail-item" data-station="analyze" type="button">
+      <span class="rail-num">02</span><span class="rail-lbl" data-i18n="navAnalyze">تحليل</span>
+      <span class="rail-sub" data-i18n="navAnalyzeSub">كوردات وإيقاع ومقام</span>
+    </button>
+    <button class="rail-item" data-station="tab" type="button">
+      <span class="rail-num">03</span><span class="rail-lbl" data-i18n="navTab">تاب</span>
+      <span class="rail-sub" data-i18n="navTabSub">من شيت أو من صوت</span>
+    </button>
+    <button class="rail-item" data-station="maqam" type="button">
+      <span class="rail-num">04</span><span class="rail-lbl" data-i18n="navMaqam">مقامات</span>
+      <span class="rail-sub" data-i18n="navMaqamSub">السلالم على زند الجيتار</span>
+    </button>
+    <button class="rail-item" data-station="library" type="button">
+      <span class="rail-num">05</span><span class="rail-lbl" data-i18n="navLibrary">مكتبتي</span>
+      <span class="rail-sub" data-i18n="navLibrarySub">محفوظة على جهازك</span>
+    </button>
+  </nav>
+
+  <div class="stage" id="stage">
+
+    <!-- ============ 01 TUNER ============ -->
+    <section class="panel" id="panel-tune" aria-labelledby="tuneTitle">
+      <header class="panel-head">
+        <h1 id="tuneTitle" data-i18n="tuneTitle">دوزان</h1>
+        <p class="panel-lede" data-i18n="tuneLede">اضغط واسمح للميكروفون، واضرب الوتر. الأداة تقرا النوتة والفرق بالسنت.</p>
+      </header>
+
+      <div class="tuner">
+        <div class="gauge" id="gauge">
+          <div class="gauge-readout">
+            <div class="note" id="noteName">—</div>
+            <div class="cents" id="centsValue">0¢</div>
+          </div>
+          <svg viewBox="0 0 200 120" class="gauge-svg" aria-hidden="true">
+            <path class="gauge-arc" d="M20 105 A 80 80 0 0 1 180 105" />
+            <path class="gauge-arc gauge-arc-ok" id="gaugeOk" d="M86 108 A 80 80 0 0 1 114 108" />
+            <g class="gauge-ticks" id="gaugeTicks"></g>
+            <line class="gauge-needle" id="gaugeNeedle" x1="100" y1="105" x2="100" y2="45" />
+            <circle class="gauge-hub" cx="100" cy="105" r="4" />
+          </svg>
+          <div class="gauge-status" id="tunerStatus" role="status" aria-live="polite" data-i18n="tuneIdle">الميكروفون مقفول</div>
+        </div>
+
+        <div class="strings" id="stringRow" role="list" aria-label="الأوتار"></div>
+
+        <div class="controls">
+          <button id="micBtn" class="btn btn-primary" type="button" data-i18n="startMic">شغّل الميكروفون</button>
+          <p class="hint" data-i18n="tuneHint">الصوت بيتحلل على جهازك بس. مفيش تسجيل بيتبعت لأي مكان.</p>
+        </div>
+      </div>
+      <aside class="limits">
+        <strong data-i18n="limits">الحدود</strong>
+        <p data-i18n="tuneLimits">الدوزان أدق مع وتر واحد في المرة، وأهدى مكان. ضوضاء الغرفة أو الكوردات الكاملة بتلخبط القراية.</p>
+      </aside>
+    </section>
+
+    <!-- ============ 02 ANALYZE ============ -->
+    <section class="panel" id="panel-analyze" hidden aria-labelledby="analyzeTitle">
+      <header class="panel-head">
+        <h1 id="analyzeTitle" data-i18n="analyzeTitle">تحليل</h1>
+        <p class="panel-lede" data-i18n="analyzeLede">هات ملف صوت أو سجّل من الميكروفون، وتطلع لك الكوردات على البارات، السرعة، السلّم، وأقسام الأغنية.</p>
+      </header>
+
+      <div class="dropzone" id="audioDrop" tabindex="0" role="button" aria-describedby="dropHelp">
+        <input type="file" id="audioInput" accept="audio/*" hidden>
+        <svg viewBox="0 0 24 24" class="dz-icon" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <p class="dz-main" data-i18n="dropMain">اسحب ملف صوت هنا أو اضغط للاختيار</p>
+        <p class="dz-help" id="dropHelp" data-i18n="dropHelp">MP3, WAV, M4A, OGG — يشتغل على جهازك، مفيش رفع لسيرفر.</p>
+      </div>
+
+      <div class="row-actions">
+        <button id="recordBtn" class="btn" type="button" data-i18n="record">سجّل من الميكروفون</button>
+        <button id="recordStopBtn" class="btn btn-danger" type="button" hidden data-i18n="stop">وقّف</button>
+        <span class="hint" id="recordHint" hidden data-i18n="recording">جاري التسجيل…</span>
+      </div>
+
+      <div class="progress" id="analyzeProgress" hidden>
+        <div class="progress-bar"><span id="progressFill"></span></div>
+        <p class="progress-label" id="progressLabel" data-i18n="working">جاري التحليل…</p>
+      </div>
+
+      <div id="analyzeError" class="banner banner-error" hidden role="alert"></div>
+
+      <div id="analyzeResult" hidden>
+        <div class="summary">
+          <div class="stat stat-big">
+            <span class="stat-label" data-i18n="tempo">السرعة</span>
+            <span class="stat-value" id="bpmValue">—</span>
+            <span class="chip" id="bpmChip"></span>
+          </div>
+          <div class="stat">
+            <span class="stat-label" data-i18n="key">السلّم</span>
+            <span class="stat-value stat-md" id="keyValue">—</span>
+            <span class="chip" id="keyChip"></span>
+          </div>
+          <div class="stat">
+            <span class="stat-label" data-i18n="bars">البارات</span>
+            <span class="stat-value stat-md" id="barsValue">—</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label" data-i18n="maqamGuess">أقرب مقام</span>
+            <span class="stat-value stat-md" id="maqamValue">—</span>
+          </div>
+        </div>
+
+        <div class="block">
+          <div class="block-head">
+            <h2 data-i18n="chordsTitle">الكوردات على البارات</h2>
+            <div class="legend">
+              <span class="legend-item"><i class="dot dot-high"></i><span data-i18n="confHigh">واثق</span></span>
+              <span class="legend-item"><i class="dot dot-mid"></i><span data-i18n="confMid">متوسط</span></span>
+              <span class="legend-item"><i class="dot dot-low"></i><span data-i18n="confLow">مش واثق</span></span>
+            </div>
+          </div>
+          <div class="bars" id="barsGrid"></div>
+          <p class="hint" id="tempoNote"></p>
+        </div>
+
+        <div class="block">
+          <h2 data-i18n="sectionsTitle">أقسام الأغنية</h2>
+          <div class="sections" id="sectionsStrip"></div>
+        </div>
+
+        <div class="block">
+          <h2 data-i18n="playTitle">شغّل وتابع</h2>
+          <audio id="player" controls preload="metadata"></audio>
+        </div>
+
+        <div class="row-actions">
+          <button class="btn btn-primary" id="toTabBtn" type="button" data-i18n="toTab">حوّلها تاب</button>
+          <button class="btn" id="exportTxtBtn" type="button" data-i18n="exportTxt">نزّل الكوردات نص</button>
+          <button class="btn" id="exportJsonBtn" type="button" data-i18n="exportJson">نزّل JSON</button>
+          <button class="btn" id="saveLibBtn" type="button" data-i18n="saveToLib">احفظ في مكتبتي</button>
+        </div>
+      </div>
+
+      <aside class="limits">
+        <strong data-i18n="limits">الحدود</strong>
+        <p data-i18n="analyzeLimits">الكوردات بتتقرا من نغمات التسجيل نفسه، فالتشبع والطبول والغنا بيقللوا الدقة. كل كورد بيظهر جنبه مستوى الثقة، والبار اللي الثقة فيه ضعيفة بيتعلّم.</p>
+      </aside>
+    </section>
+
+    <!-- ============ 03 TAB ============ -->
+    <section class="panel" id="panel-tab" hidden aria-labelledby="tabTitle">
+      <header class="panel-head">
+        <h1 id="tabTitle" data-i18n="tabTitle">تاب</h1>
+        <p class="panel-lede" data-i18n="tabLede">من شيت MusicXML أو MIDI، أو من نفس الصوت اللي حللته. التاب بيطلع بستة خطوط زي تاب الفرقة.</p>
+      </header>
+
+      <div class="segmented" role="tablist" aria-label="مصدر التاب">
+        <button class="seg is-active" data-source="audio" role="tab" aria-selected="true" type="button" data-i18n="srcAudio">من الصوت</button>
+        <button class="seg" data-source="sheet" role="tab" aria-selected="false" type="button" data-i18n="srcSheet">من شيت</button>
+      </div>
+
+      <div id="tabFromAudio" class="tab-source">
+        <p class="hint" data-i18n="tabAudioHint">يستخدم نفس ملف الصوت اللي حللته في «تحليل». لو لسه، ابدأ من هناك.</p>
+        <button class="btn btn-primary" id="tabFromAudioBtn" type="button" data-i18n="buildTabAudio">ابني التاب من الصوت</button>
+      </div>
+
+      <div id="tabFromSheet" class="tab-source" hidden>
+        <div class="dropzone dropzone-sm" id="sheetDrop" tabindex="0" role="button">
+          <input type="file" id="sheetInput" accept=".xml,.musicxml,.mxl,.mid,.midi" hidden>
+          <p class="dz-main" data-i18n="sheetMain">اختار ملف MusicXML أو MIDI</p>
+          <p class="dz-help" data-i18n="sheetHelp">.xml .musicxml .mxl .mid .midi</p>
+        </div>
+        <div class="field" id="partField" hidden>
+          <label for="partSelect" data-i18n="part">الجزء</label>
+          <select id="partSelect" class="select"></select>
+        </div>
+        <p class="banner banner-info" data-i18n="omrNote">صور الشيت و PDF لسه مش مدعومة: مفيش طريقة مجانية مضمونة لقراءة النوتة من صورة، ومش هنوعد بحاجة مش شغالة.</p>
+      </div>
+
+      <div id="tabProgress" class="progress" hidden>
+        <div class="progress-bar"><span id="tabProgressFill"></span></div>
+        <p class="progress-label" id="tabProgressLabel"></p>
+      </div>
+      <div id="tabError" class="banner banner-error" hidden role="alert"></div>
+
+      <div id="tabResult" hidden>
+        <div class="tab-meta" id="tabMeta"></div>
+        <pre class="tab-output" id="tabOutput" tabindex="0" aria-label="التاب"></pre>
+        <div class="row-actions">
+          <button class="btn btn-primary" id="copyTabBtn" type="button" data-i18n="copyTab">انسخ التاب</button>
+          <button class="btn" id="downloadTabBtn" type="button" data-i18n="downloadTab">نزّل .txt</button>
+        </div>
+        <div id="tabWarnings" class="banner banner-warn" hidden></div>
+      </div>
+
+      <aside class="limits">
+        <strong data-i18n="limits">الحدود</strong>
+        <p data-i18n="tabLimits">التاب من الشيت دقيق لأنه بيقرا النوتة نفسها. التاب من الصوت بيعدّي على كشف النغمات (Basic Pitch)، وده بيطلع كويس على جيتار نضيف، وأقل بكتير على تسجيل فيه غنا وطبول.</p>
+      </aside>
+    </section>
+
+    <!-- ============ 04 MAQAM ============ -->
+    <section class="panel" id="panel-maqam" hidden aria-labelledby="maqamTitle">
+      <header class="panel-head">
+        <h1 id="maqamTitle" data-i18n="maqamTitle">مقامات</h1>
+        <p class="panel-lede" data-i18n="maqamLede">السلالم بالعربي والإنجليزي، ونغماتها بالسنت، ومكانها على زند الآلة اللي مختارها.</p>
+      </header>
+      <div class="maqam-controls">
+        <div class="field">
+          <label for="maqamSearch" data-i18n="search">بحث</label>
+          <input id="maqamSearch" class="input" type="search" placeholder="راست، حجاز…">
+        </div>
+        <p class="hint" data-i18n="maqamSource">المصدر: maqamworld.com — السلالم من نغمات الصفحة نفسها بالسنت.</p>
+      </div>
+      <div id="maqamList" class="maqam-list"></div>
+      <aside class="limits">
+        <strong data-i18n="limits">الحدود</strong>
+        <p data-i18n="maqamLimits">الجيتار فيه دساتير، فأنصاف الأرباع (زي سيكاه وسابا) مش بتتعزف مضبوطة عليه. الخريطة بتوريك أقرب دسّتة، مش النغمة الأصلية.</p>
+      </aside>
+    </section>
+
+
+    <section class="panel" id="panel-library" hidden aria-labelledby="libTitle">
+      <header class="panel-head">
+        <h1 id="libTitle" data-i18n="libTitle">مكتبتي</h1>
+        <p class="panel-lede" data-i18n="libLede">كل أغنية حللتها بتتخزن على جهازك بس. ارجع لها أو امسحها في أي وقت.</p>
+      </header>
+      <div id="libList" class="lib-list"></div>
+      <p class="hint" id="libEmpty" data-i18n="libEmpty">لسه مفيش حاجة محفوظة. حلّل أغنية من «تحليل» وهتلاقيها هنا.</p>
+      <aside class="limits">
+        <strong data-i18n="limits">الحدود</strong>
+        <p data-i18n="libLimits">التخزين على المتصفح نفسه. لو مسحت بيانات الموقع، المكتبة بتتمسح معاها.</p>
+      </aside>
+    </section>
+  </div>
+</main>
+
+
+<dialog class="sheet" id="settingsDialog" aria-labelledby="settingsTitle">
+  <h2 id="settingsTitle" data-i18n="settingsTitle">إعدادات</h2>
+  <div class="field">
+    <label for="refPitch" data-i18n="refPitch">نغمة المرجع (A4)</label>
+    <select id="refPitch" class="select">
+      <option value="440">440 Hz</option>
+      <option value="432">432 Hz</option>
+      <option value="442">442 Hz</option>
+    </select>
+  </div>
+  <div class="setting-row">
+    <label for="reducedMotion" data-i18n="reducedMotion">تقليل الحركة</label>
+    <button class="switch" id="reducedMotion" role="switch" aria-checked="false" type="button"></button>
+  </div>
+  <div class="setting-row">
+    <label for="themeToggle" data-i18n="theme">الوضع الفاتح</label>
+    <button class="switch" id="themeToggle" role="switch" aria-checked="false" type="button"></button>
+  </div>
+  <div class="row-actions">
+    <button class="btn btn-primary" id="settingsClose" type="button" data-i18n="close">قفل</button>
+  </div>
+</dialog>
+<footer class="foot">
+  <p data-i18n="footNote">أوتار مجاني، وكل الحساب على جهازك. مفيش حسابات ولا رفع ملفات.</p>
+  <p class="foot-src">
+    <span data-i18n="footBuilt">مبني على:</span>
+    <a href="https://github.com/ianprime0509/pitchy" target="_blank" rel="noopener">pitchy</a> ·
+    <a href="https://github.com/spotify/basic-pitch" target="_blank" rel="noopener">Basic Pitch</a> ·
+    <a href="https://github.com/Tonejs/Midi" target="_blank" rel="noopener">@tonejs/midi</a> ·
+    <a href="https://www.maqamworld.com/" target="_blank" rel="noopener">MaqamWorld</a>
+  </p>
+</footer>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
