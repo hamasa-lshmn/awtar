@@ -522,17 +522,24 @@ class TimelinePainter extends CustomPainter {
       // confidence strip: solid / hatched / dotted, never colour alone
       _confidenceStrip(canvas, r, bar.band, color);
       // chord text
-      final tp = TextPainter(
-        text: TextSpan(
-          text: bar.chord,
-          style: TextStyle(
-            color: kTextHigh.withValues(alpha: local),
-            fontSize: isCurrent ? 22 : 18,
-            fontWeight: FontWeight.w700,
+      var fontSize = isCurrent ? 22.0 : 18.0;
+      late TextPainter tp;
+      do {
+        tp = TextPainter(
+          text: TextSpan(
+            text: bar.chord,
+            style: TextStyle(
+              color: kTextHigh.withValues(alpha: local),
+              fontSize: fontSize,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout(maxWidth: r.width - 8);
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout(maxWidth: r.width - 8);
+        if (!tp.didExceedMaxLines) break;
+        fontSize -= 1;
+      } while (fontSize > 10);
       tp.paint(canvas, Offset(r.center.dx - tp.width / 2, r.center.dy - tp.height / 2 - 6));
     }
 
