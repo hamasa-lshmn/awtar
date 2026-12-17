@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'models/song_analysis.dart';
+import '../models/song_analysis.dart';
 
 /// Song screen — first pass.
 ///
