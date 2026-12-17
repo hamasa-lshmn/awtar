@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
@@ -32,6 +33,7 @@ class SongScreen extends StatefulWidget {
 
 class _SongScreenState extends State<SongScreen> with SingleTickerProviderStateMixin {
   final AudioPlayer _player = AudioPlayer();
+  StreamSubscription<Duration>? _posSub;
   late final Ticker _ticker;
   late final AnimationController _reveal;
 
@@ -56,6 +58,9 @@ class _SongScreenState extends State<SongScreen> with SingleTickerProviderStateM
       duration: const Duration(milliseconds: 2600),
     );
     _ticker = createTicker(_onTick)..start();
+    _posSub = _player.onPositionChanged.listen((d) {
+      _position = d.inMicroseconds / 1e6;
+    });
     _load();
   }
 
@@ -78,6 +83,7 @@ class _SongScreenState extends State<SongScreen> with SingleTickerProviderStateM
 
   @override
   void dispose() {
+    _posSub?.cancel();
     _ticker.dispose();
     _reveal.dispose();
     _player.dispose();
@@ -110,7 +116,15 @@ class _SongScreenState extends State<SongScreen> with SingleTickerProviderStateM
       _fpsWindowStart = now;
     }
 
-    final pos = _playing ? _player.position.inMicroseconds / 1e6 : _position;
+    var pos = _position;
+    if (_playing) {
+      pos += dt;
+      final dur = _song?.duration ?? 0;
+      if (dur > 0 && pos > dur) {
+        pos = dur;
+        _playing = false;
+      }
+    }
     final env = _env;
     if (env != null) {
       final targetRms = env.rmsAt(pos);
