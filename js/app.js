@@ -248,7 +248,7 @@ function renderAnalysis(a) {
   kchip.className = 'chip ' + (a.key.confidence === 'high' ? 'is-high' : a.key.confidence === 'medium' ? 'is-mid' : 'is-low');
   $('#barsValue').textContent = String(a.bars.length);
   const mq = a.maqam && a.maqam[0];
-  $('#maqamValue').textContent = mq ? `${mq.ar} (${mq.tonicName})` : '—';
+  $('#maqamValue').textContent = mq ? `${mq.ar} (${mq.tonicName}) · ${t('approxMaqam')}` : '—';
 
   const grid = $('#barsGrid');
   grid.innerHTML = '';
@@ -485,10 +485,10 @@ document.addEventListener('input', (e) => { if (e.target.id === 'maqamSearch') r
 /* ---------------- misc ---------------- */
 function wireOffline() {
   const banner = $('#offlineBanner');
-  const update = () => { banner.hidden = navigator.onLine; };
-  window.addEventListener('online', update);
-  window.addEventListener('offline', update);
-  update();
+  banner.hidden = true;
+  window.addEventListener('offline', () => { banner.hidden = false; });
+  window.addEventListener('online', () => { banner.hidden = true; });
+  if (navigator.onLine === false) banner.hidden = false;
 }
 function fmt(sec) { const m = Math.floor(sec / 60), s = Math.floor(sec % 60); return `${m}:${String(s).padStart(2, '0')}`; }
 function stamp() { return new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-'); }

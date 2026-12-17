@@ -301,3 +301,6 @@ dialog.sheet .row-actions { margin-block: var(--s-4) 0; }
 .lib-item b { font-weight: 500; }
 .lib-meta { color: var(--muted); font-size: var(--step--1); font-family: var(--font-mono); }
 html[data-reduced="true"] * { animation: none !important; transition-duration: 0.001ms !important; }
+
+[hidden] { display: none !important; }
+@media (max-width: 430px) { .brand-tag { display: none; } }

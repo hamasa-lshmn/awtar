@@ -24,7 +24,7 @@ export async function transcribeAudio(samples, onProgress = () => {}) {
     for (const row of o) onsets.push(row);
     for (const row of c) contours.push(row);
   }, (p) => onProgress(0.05 + p * 0.9));
-  const raw = lib.outputToNotesPoly(frames, onsets, 0.5, 0.3, 5, true);
+  const raw = lib.outputToNotesPoly(frames, onsets, 0.6, 0.35, 7, true);
   const withBends = lib.addPitchBendsToNoteEvents(contours, raw);
   const notes = lib.noteFramesToTime(withBends).map((n) => ({
     midi: Math.round(n.pitchMidi),
