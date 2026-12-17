@@ -586,34 +586,69 @@ class TimelinePainter extends CustomPainter {
         ConfidenceBand.unsure => kUnsure,
         ConfidenceBand.guessing => kGuessing,
       };
+
+      final rrect = RRect.fromRectAndRadius(r, const Radius.circular(10));
+
+      // confidence as the bar's own surface: a quiet tint, never competing with the chord
+      final surfaceTint = switch (bar.band) {
+        ConfidenceBand.sure => 0.055,
+        ConfidenceBand.unsure => 0.065,
+        ConfidenceBand.guessing => 0.075,
+      };
+      canvas.drawRRect(rrect, Paint()..color = isCurrent ? kRaised : kSurface);
+      canvas.drawRRect(rrect, Paint()..color = color.withValues(alpha: surfaceTint));
       canvas.drawRRect(
-        RRect.fromRectAndRadius(r, const Radius.circular(10)),
-        Paint()..color = isCurrent ? kRaised : kSurface,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(r, const Radius.circular(10)),
+        rrect,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = isCurrent ? 1.8 : 0.8
-          ..color = color.withValues(alpha: isCurrent ? 0.95 : 0.4),
+          ..strokeWidth = isCurrent ? 1.8 : 0.9
+          ..color = color.withValues(alpha: isCurrent ? 0.95 : 0.45),
       );
+
+      // the rhythm: four beat subdivisions inside the bar, the downbeat stronger
+      final beatsInBar = 4;
+      for (var b = 1; b < beatsInBar; b++) {
+        final x = r.left + r.width * b / beatsInBar;
+        canvas.drawLine(
+          Offset(x, r.top + 10),
+          Offset(x, r.bottom - 14),
+          Paint()
+            ..strokeWidth = 0.8
+            ..color = kBrass.withValues(alpha: b == 0 ? 0.22 : 0.10),
+        );
+      }
+      canvas.drawLine(
+        Offset(r.left + 1.5, r.top + 10),
+        Offset(r.left + 1.5, r.bottom - 14),
+        Paint()
+          ..strokeWidth = 1.4
+          ..color = kBrass.withValues(alpha: 0.26),
+      );
+
       _confidenceStrip(canvas, r, bar.band, color);
 
-      var fontSize = isCurrent ? 24.0 : 18.0;
+      // the chord is the bar: centred, sized from the bar itself, largest in the row
+      var fontSize = math.min(r.height * 0.26, r.width * 0.46).clamp(14.0, 46.0);
+      if (isCurrent) fontSize *= 1.15;
       late TextPainter tp;
       do {
         tp = TextPainter(
           text: TextSpan(
             text: bar.chord,
-            style: TextStyle(color: kTextHigh.withValues(alpha: local), fontSize: fontSize, fontWeight: FontWeight.w700),
+            style: TextStyle(
+              color: kTextHigh.withValues(alpha: local),
+              fontSize: fontSize,
+              fontWeight: FontWeight.w700,
+              height: 1.0,
+            ),
           ),
           textDirection: TextDirection.ltr,
           maxLines: 1,
-        )..layout(maxWidth: r.width - 12);
+        )..layout(maxWidth: r.width - 10);
         if (!tp.didExceedMaxLines) break;
         fontSize -= 1;
       } while (fontSize > 9);
-      tp.paint(canvas, Offset(r.center.dx - tp.width / 2, r.center.dy - tp.height / 2 - 4));
+      tp.paint(canvas, Offset(r.center.dx - tp.width / 2, r.center.dy - tp.height / 2));
     }
 
     // beat pulse at the playhead
