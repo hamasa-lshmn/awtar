@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'screens/song_screen.dart';
+
 /// Placeholder screen.
 ///
 /// This exists only to prove the toolchain end to end: a Flutter project that builds a
@@ -19,7 +21,7 @@ class AwtarPlaceholderApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFE0A54A)),
         useMaterial3: true,
       ),
-      home: const PlaceholderScreen(),
+      home: const SongScreen(),
     );
   }
 }

@@ -1,0 +1,132 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart' show rootBundle;
+
+/// One bar of the song: which chord, when, and how sure the analysis was.
+class Bar {
+  const Bar({
+    required this.index,
+    required this.start,
+    required this.end,
+    required this.chord,
+    required this.confidence,
+  });
+
+  final int index;
+  final double start;
+  final double end;
+  final String chord;
+  final double confidence;
+
+  /// Confidence bands. Three levels, and the UI must show the band three ways
+  /// (colour + strip pattern + motion), never colour alone.
+  ConfidenceBand get band => confidence >= 0.62
+      ? ConfidenceBand.sure
+      : confidence >= 0.42
+          ? ConfidenceBand.unsure
+          : ConfidenceBand.guessing;
+
+  factory Bar.fromJson(Map<String, dynamic> json) => Bar(
+        index: json['index'] as int,
+        start: (json['start'] as num).toDouble(),
+        end: (json['end'] as num).toDouble(),
+        chord: json['chord'] as String,
+        confidence: (json['confidence'] as num).toDouble(),
+      );
+}
+
+enum ConfidenceBand { sure, unsure, guessing }
+
+class Section {
+  const Section({required this.label, required this.start, required this.end});
+  final String label;
+  final double start;
+  final double end;
+
+  factory Section.fromJson(Map<String, dynamic> json) => Section(
+        label: json['label'] as String,
+        start: (json['start'] as num).toDouble(),
+        end: (json['end'] as num).toDouble(),
+      );
+}
+
+class MaqamGuess {
+  const MaqamGuess({required this.ar, required this.en, required this.tonic, required this.score});
+  final String ar;
+  final String en;
+  final String tonic;
+  final double score;
+
+  factory MaqamGuess.fromJson(Map<String, dynamic> json) => MaqamGuess(
+        ar: json['ar'] as String,
+        en: json['en'] as String,
+        tonic: json['tonic'] as String,
+        score: (json['score'] as num).toDouble(),
+      );
+}
+
+/// Precomputed analysis of the bundled demo clip.
+///
+/// The first APK ships this instead of running the pipeline on the phone, so the
+/// animations react to real data on the first frame. On-device analysis replaces it
+/// only once it is measured at 60 fps on a mid-range device.
+class SongAnalysis {
+  const SongAnalysis({
+    required this.id,
+    required this.title,
+    required this.duration,
+    required this.bpm,
+    required this.tempoStable,
+    required this.tempoConfidence,
+    required this.beats,
+    required this.bars,
+    required this.key,
+    required this.keyConfidence,
+    required this.sections,
+    required this.maqam,
+    required this.note,
+  });
+
+  final String id;
+  final String title;
+  final double duration;
+  final double bpm;
+  final bool tempoStable;
+  final double tempoConfidence;
+  final List<double> beats;
+  final List<Bar> bars;
+  final String key;
+  final String keyConfidence;
+  final List<Section> sections;
+  final List<MaqamGuess> maqam;
+  final String note;
+
+  static Future<SongAnalysis> loadAsset(String path) async {
+    final raw = await rootBundle.loadString(path);
+    return SongAnalysis.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+  }
+
+  factory SongAnalysis.fromJson(Map<String, dynamic> json) => SongAnalysis(
+        id: json['id'] as String,
+        title: json['title'] as String,
+        duration: (json['duration'] as num).toDouble(),
+        bpm: (json['bpm'] as num).toDouble(),
+        tempoStable: json['tempoStable'] as bool,
+        tempoConfidence: (json['tempoConfidence'] as num).toDouble(),
+        beats: (json['beats'] as List).map((e) => (e as num).toDouble()).toList(),
+        bars: (json['bars'] as List).map((e) => Bar.fromJson(e as Map<String, dynamic>)).toList(),
+        key: (json['key'] as Map<String, dynamic>)['name'] as String,
+        keyConfidence: (json['key'] as Map<String, dynamic>)['confidence'] as String,
+        sections: (json['sections'] as List).map((e) => Section.fromJson(e as Map<String, dynamic>)).toList(),
+        maqam: (json['maqam'] as List).map((e) => MaqamGuess.fromJson(e as Map<String, dynamic>)).toList(),
+        note: json['note'] as String,
+      );
+
+  /// The bar that contains [position], or the last bar before it.
+  Bar? barAt(double position) {
+    for (final b in bars) {
+      if (position >= b.start && position < b.end) return b;
+    }
+    return bars.isEmpty ? null : bars.last;
+  }
+}
