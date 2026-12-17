@@ -285,9 +285,9 @@ class _ContentState extends State<_Content> {
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final slots = _layoutSlots(song, bar, constraints.maxWidth);
+              final slots = _layoutSlots(song, bar, constraints.maxWidth - 24);
 
-              final totalWidth = slots.isEmpty ? constraints.maxWidth : slots.last.right + 14;
+              final totalWidth = slots.isEmpty ? constraints.maxWidth - 24 : slots.last.right;
               return GestureDetector(
                 onTap: onToggle,
                 child: Padding(
