@@ -22,7 +22,7 @@ class _TabScreenState extends State<TabScreen> {
   String? _fileName;
   String? _error;
   ParsedScore? _score;
-  TabModel? _tab;
+  tablib.Tab? _tab;
   bool _busy = false;
 
   Future<void> _pick() async {
