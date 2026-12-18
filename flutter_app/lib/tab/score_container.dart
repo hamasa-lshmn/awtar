@@ -51,7 +51,7 @@ Uint8List? unzipMxl(List<int> bytes) {
     if (start + compSize > data.length) continue;
     final raw = data.sublist(start, start + compSize);
     try {
-      final decoded = method == 0 ? raw : Uint8List.fromList(const ZLibDecoder(raw: true).convert(raw));
+      final decoded = method == 0 ? raw : Uint8List.fromList(ZLibDecoder(raw: true).convert(raw));
       if (decoded.length > (best?.length ?? 0)) {
         best = decoded;
         bestScore = score;
