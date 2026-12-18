@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../analysis/platform_audio.dart';
 import '../tab/score_parser.dart';
-import '../tab/tab.dart';
+import '../tab/tab.dart' as tablib;
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
 /// Tab from a score: pick a MusicXML or MIDI file, choose the instrument, read the tab.
@@ -22,7 +22,7 @@ class _TabScreenState extends State<TabScreen> {
   String? _fileName;
   String? _error;
   ParsedScore? _score;
-  Tab? _tab;
+  TabModel? _tab;
   bool _busy = false;
 
   Future<void> _pick() async {
@@ -42,7 +42,7 @@ class _TabScreenState extends State<TabScreen> {
       setState(() {
         _fileName = picked.name;
         _score = score;
-        _tab = buildTab(score.notes, _tuningId, bpm: score.bpm);
+        _tab = tablib.buildTab(score.notes, _tuningId, bpm: score.bpm);
         _busy = false;
       });
     } on ParseException catch (e) {
@@ -70,13 +70,13 @@ class _TabScreenState extends State<TabScreen> {
     setState(() {
       _tuningId = id;
       final score = _score;
-      if (score != null) _tab = buildTab(score.notes, id, bpm: score.bpm);
+      if (score != null) _tab = tablib.buildTab(score.notes, id, bpm: score.bpm);
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final tab = _tab;
+    final tablib.Tab? tab = _tab;
     final score = _score;
     return Scaffold(
       backgroundColor: kPaper,
@@ -118,7 +118,7 @@ class _TabScreenState extends State<TabScreen> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final t in tunings.values)
+                for (final t in tablib.tunings.values)
                   GestureDetector(
                     onTap: () => _setTuning(t.id),
                     child: Container(
@@ -147,7 +147,7 @@ class _TabScreenState extends State<TabScreen> {
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Text(
-                    renderTabText(tab),
+                    tablib.renderTabText(tab),
                     style: const TextStyle(fontFamily: 'TabMono', fontSize: 10, height: 1.45, color: kInk),
                   ),
                 ),

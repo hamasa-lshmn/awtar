@@ -120,7 +120,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
       return;
     }
     final path = widget.audioPath;
-    final source = path == null ? const AssetSource('demo/demo.m4a') : DeviceFileSource(path);
+    final source = path == null ? AssetSource('demo/demo.m4a') : DeviceFileSource(path);
     if (!_started) {
       // start where the playhead is, so a tap on a bar starts from that bar
       await _player.play(source, position: Duration(milliseconds: (_position * 1000).round()));
