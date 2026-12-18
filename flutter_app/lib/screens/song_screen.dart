@@ -9,16 +9,12 @@ import '../models/envelope.dart';
 import '../models/song_analysis.dart';
 import '../widgets/fretboard.dart';
 
-const kGround = Color(0xFF10140F);
-const kSurface = Color(0xFF171C15);
-const kRaised = Color(0xFF1F261C);
-const kBrass = Color(0xFFE2A33C);
-const kTextHigh = Color(0xFFF2EDE3);
-const kTextMid = Color(0xFFA9A79B);
-const kTextLow = Color(0xFF6F7268);
-const kSure = Color(0xFF8FA86B);
-const kUnsure = Color(0xFFC9A227);
-const kGuessing = Color(0xFFB4552F);
+// The musician's notebook: warm paper, ink, one pencil accent.
+const kPaper = Color(0xFFF7F2E7);
+const kInk = Color(0xFF191612);
+const kInkSoft = Color(0xFF6B6154);
+const kRule = Color(0xFFD8CEBD);
+const kAccent = Color(0xFFC0412B);
 
 class SongScreen extends StatefulWidget {
   const SongScreen({super.key, this.revealOnStart = true});
@@ -33,7 +29,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   StreamSubscription<Duration>? _posSub;
   late final Ticker _ticker;
   late final AnimationController _reveal;
-  late final AnimationController _shapeSpring;
+  late final AnimationController _landing;
 
   SongAnalysis? _song;
   Envelope? _env;
@@ -42,18 +38,19 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   double _position = 0;
   double _smoothRms = 0;
   double _smoothCentroid = 0;
+  double _kick = 0;
+  String _lastChord = '';
   int _fps = 0;
   int _framesThisSecond = 0;
   double _fpsWindowStart = 0;
   double _lastTick = 0;
   bool _playing = false;
-  String _lastChord = '';
 
   @override
   void initState() {
     super.initState();
-    _reveal = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600));
-    _shapeSpring = AnimationController(vsync: this, duration: const Duration(milliseconds: 340));
+    _reveal = AnimationController(vsync: this, duration: const Duration(milliseconds: 2200));
+    _landing = AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
     _ticker = createTicker(_onTick)..start();
     _posSub = _player.onPositionChanged.listen((d) => _position = d.inMicroseconds / 1e6);
     _load();
@@ -81,7 +78,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     _posSub?.cancel();
     _ticker.dispose();
     _reveal.dispose();
-    _shapeSpring.dispose();
+    _landing.dispose();
     _player.dispose();
     super.dispose();
   }
@@ -123,13 +120,17 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     }
     final env = _env;
     if (env != null) {
-      _smoothRms += (env.rmsAt(pos) - _smoothRms) * math.min(1, dt * 14);
+      final target = env.rmsAt(pos);
+      _smoothRms += (target - _smoothRms) * math.min(1, dt * 18);
       _smoothCentroid += (env.centroidAt(pos) - _smoothCentroid) * math.min(1, dt * 6);
+      // an onset (this frame louder than the recent average) is a pluck: kick the strings
+      final attack = math.max(0.0, target - _smoothRms);
+      _kick = math.max(_kick * (1 - dt * 6), attack * 3.2);
     }
-    final chord = _song?.barAt(pos)?.chord ?? '';
-    if (chord != _lastChord && chord.isNotEmpty) {
-      _lastChord = chord;
-      _shapeSpring.forward(from: 0);
+    final chordNow = _song?.barAt(pos)?.chord ?? '';
+    if (chordNow.isNotEmpty && chordNow != _lastChord) {
+      _lastChord = chordNow;
+      _landing.forward(from: 0);
     }
     if (mounted) setState(() => _position = pos);
   }
@@ -141,25 +142,26 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     final env = _env;
 
     return Scaffold(
-      backgroundColor: kGround,
+      backgroundColor: kPaper,
       body: SafeArea(
         child: Directionality(
           textDirection: TextDirection.rtl,
           child: _error != null
-              ? Center(child: Text('مش قادر أحمّل التحليل: $_error', style: const TextStyle(color: kTextMid)))
+              ? Center(child: Text('مش قادر أحمّل التحليل: $_error', style: const TextStyle(color: kInkSoft)))
               : song == null || env == null
-                  ? const Center(child: CircularProgressIndicator(color: kBrass))
+                  ? const Center(child: CircularProgressIndicator(color: kInk))
                   : AnimatedBuilder(
-                      animation: Listenable.merge([_reveal, _shapeSpring]),
+                      animation: Listenable.merge([_reveal, _landing]),
                       builder: (context, _) {
                         final reveal = reduceMotion ? 1.0 : Curves.easeOutCubic.transform(_reveal.value);
-                        return _Content(
+                        return _Notebook(
                           song: song,
                           position: _position,
                           rms: _smoothRms,
+                          kick: _kick,
                           centroid: _smoothCentroid,
                           reveal: reveal,
-                          shapeProgress: reduceMotion ? 1.0 : _shapeSpring.value,
+                          landing: reduceMotion ? 1.0 : Curves.easeOutBack.transform(_landing.value),
                           playing: _playing,
                           fps: _fps,
                           onToggle: _toggle,
@@ -172,14 +174,15 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   }
 }
 
-class _Content extends StatefulWidget {
-  const _Content({
+class _Notebook extends StatelessWidget {
+  const _Notebook({
     required this.song,
     required this.position,
     required this.rms,
+    required this.kick,
     required this.centroid,
     required this.reveal,
-    required this.shapeProgress,
+    required this.landing,
     required this.playing,
     required this.fps,
     required this.onToggle,
@@ -188,198 +191,141 @@ class _Content extends StatefulWidget {
   final SongAnalysis song;
   final double position;
   final double rms;
+  final double kick;
+  final double landing;
   final double centroid;
   final double reveal;
-  final double shapeProgress;
   final bool playing;
   final int fps;
   final VoidCallback onToggle;
 
   @override
-  State<_Content> createState() => _ContentState();
-}
-
-class _ContentState extends State<_Content> {
-  @override
   Widget build(BuildContext context) {
-    final song = widget.song;
-    final position = widget.position;
-    final reveal = widget.reveal;
-    final shapeProgress = widget.shapeProgress;
-    final playing = widget.playing;
-    final fps = widget.fps;
-    final rms = widget.rms;
-    final centroid = widget.centroid;
-    final onToggle = widget.onToggle;
     final bar = song.barAt(position);
-    final beatIndex = _beatIndex(song, position);
-    final beatPhase = _beatPhase(song, position);
-    final isDownbeat = beatIndex % 4 == 0;
-
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // ---------- hero ----------
-        SizedBox(
-          height: 168,
-          child: Stack(
+        // ---------- masthead ----------
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Positioned.fill(
-                child: CustomPaint(
-                  painter: LivingStringPainter(rms: rms, centroid: centroid, position: position, reveal: reveal),
+              Row(
+                children: [
+                  Text('أوتار',
+                      style: const TextStyle(
+                          fontFamily: 'PlexArabic',
+                          fontSize: 12,
+                          letterSpacing: 1.2,
+                          color: kInkSoft,
+                          fontWeight: FontWeight.w500)),
+                  const SizedBox(width: 8),
+                  Container(width: 3, height: 3, decoration: const BoxDecoration(color: kInkSoft, shape: BoxShape.circle)),
+                  const SizedBox(width: 8),
+                  const Text('دفتر العزف',
+                      style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
+                  const Spacer(),
+                  _MicMark(rms: rms, active: playing),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                song.title,
+                style: const TextStyle(
+                  fontFamily: 'Amiri',
+                  fontWeight: FontWeight.w700,
+                  fontSize: 27,
+                  height: 1.1,
+                  color: kInk,
                 ),
               ),
-              Positioned(
-                top: 14,
-                right: 20,
-                left: 20,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(song.title,
-                              style: const TextStyle(color: kTextHigh, fontSize: 14, fontWeight: FontWeight.w600)),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${song.bpm.toStringAsFixed(0)} BPM · ${song.key} · ${song.tempoStable ? "إيقاع ثابت" : "إيقاع مش ثابت"}',
-                            style: const TextStyle(color: kTextLow, fontSize: 10, fontFamily: 'monospace'),
-                          ),
-                        ],
-                      ),
-                    ),
-                    _RecordPill(rms: rms, active: playing),
-                  ],
-                ),
+              const SizedBox(height: 6),
+              Text(
+                '${song.bpm.toStringAsFixed(0)} نبضة · ${song.key} · ${song.tempoStable ? "إيقاع ثابت" : "إيقاع مش ثابت"}',
+                style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft),
               ),
-              Positioned(
-                left: 20,
-                bottom: 10,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    AnimatedScale(
-                      scale: playing ? 1.0 + 0.10 * (1 - beatPhase) : 1.0,
-                      duration: const Duration(milliseconds: 90),
-                      curve: Curves.easeOut,
-                      child: Text(
-                        bar?.chord ?? '—',
-                        style: const TextStyle(
-                            color: kTextHigh, fontSize: 52, height: 1, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: _ConfidenceLabel(bar: bar),
-                    ),
-                  ],
-                ),
+              const SizedBox(height: 12),
+              // the rule draws itself, like a line pulled with a ruler
+              Align(
+                alignment: Alignment.centerRight,
+                child: Container(height: 1.2, width: 320 * reveal, color: kRule),
               ),
             ],
           ),
         ),
 
-        // ---------- timeline: bars own the body of the screen ----------
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final slots = _layoutSlots(song, bar, constraints.maxWidth - 24);
-
-              final totalWidth = slots.isEmpty ? constraints.maxWidth - 24 : slots.last.right;
-              return GestureDetector(
-                onTap: onToggle,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: SizedBox(
-                    width: totalWidth,
-                    height: constraints.maxHeight,
-                    child: CustomPaint(
-                      painter: TimelinePainter(
-                        song: song,
-                        slots: slots,
-                        totalWidth: totalWidth,
-                        position: position,
-                        reveal: reveal,
-                        beatPhase: beatPhase,
-                        isDownbeat: isDownbeat,
-                        playing: playing,
-                      ),
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-
-        // ---------- fretboard: dots spring to the new chord shape ----------
-        Container(
-          height: 104,
-          margin: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: kSurface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: kBrass.withValues(alpha: 0.10)),
-          ),
-          child: Fretboard(chord: bar?.chord ?? 'C', progress: shapeProgress, accent: kBrass),
-        ),
-
-        // ---------- transport ----------
+        // ---------- the living string, in ink ----------
         SizedBox(
-          height: 62,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              children: [
-                IconButton(
-                  onPressed: onToggle,
-                  iconSize: 32,
-                  icon: Icon(playing ? Icons.pause_circle_filled : Icons.play_circle_filled, color: kBrass),
-                ),
-                const SizedBox(width: 6),
-                Text('${_fmt(position)} / ${_fmt(song.duration)}',
-                    style: const TextStyle(color: kTextMid, fontSize: 12, fontFamily: 'monospace')),
-                const Spacer(),
-                Text('fps $fps',
-                    style: const TextStyle(color: kTextLow, fontSize: 11, fontFamily: 'monospace')),
-              ],
+          height: 58,
+          child: CustomPaint(
+            painter: InkStringPainter(rms: rms + kick, centroid: centroid, position: position, reveal: reveal),
+          ),
+        ),
+
+        // ---------- the sheet ----------
+        Expanded(
+          child: GestureDetector(
+            onTap: onToggle,
+            behavior: HitTestBehavior.opaque,
+            child: CustomPaint(
+              painter: SheetPainter(
+                song: song,
+                position: position,
+                reveal: reveal,
+                playing: playing,
+                landing: landing,
+                beatPhase: _beatPhase(song, position),
+                isDownbeat: _beatIndex(song, position) % 4 == 0,
+              ),
+              child: const SizedBox.expand(),
             ),
+          ),
+        ),
+
+        // ---------- footer: legend + transport ----------
+        Container(
+          decoration: const BoxDecoration(
+            border: Border(top: BorderSide(color: kRule, width: 1)),
+          ),
+          padding: const EdgeInsets.fromLTRB(22, 10, 22, 12),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  _LegendMark(kind: 0, label: 'واثق'),
+                  const SizedBox(width: 14),
+                  _LegendMark(kind: 1, label: 'متوسط'),
+                  const SizedBox(width: 14),
+                  _LegendMark(kind: 2, label: 'مش واثق'),
+                  const Spacer(),
+                  Text('fps $fps',
+                      style: const TextStyle(fontFamily: 'TabMono', fontSize: 10, color: kInkSoft)),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  InkWell(
+                    onTap: onToggle,
+                    child: Icon(playing ? Icons.pause : Icons.play_arrow, size: 30, color: kInk),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(_fmt(position),
+                      style: const TextStyle(fontFamily: 'TabMono', fontSize: 12, color: kInk)),
+                  const Text(' / ', style: TextStyle(fontFamily: 'TabMono', fontSize: 12, color: kInkSoft)),
+                  Text(_fmt(song.duration),
+                      style: const TextStyle(fontFamily: 'TabMono', fontSize: 12, color: kInkSoft)),
+                  const Spacer(),
+                  Text('بار ${bar?.index ?? 0}',
+                      style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
+                ],
+              ),
+            ],
           ),
         ),
       ],
     );
-  }
-
-  /// One slot per bar: the current bar gets 1.7x the width of the others, and the row is
-  /// stretched to fill the screen when it fits, scrolled when it does not.
-  static List<Rect> _layoutSlots(SongAnalysis song, Bar? current, double available) {
-    if (song.bars.isEmpty) return const [];
-    const gap = 5.0;
-    final n = song.bars.length;
-    final usable = available - gap * (n - 1);
-    // weights: the current bar is 1.55x a normal one, so the eye lands on it
-    final weights = song.bars
-        .map<double>((b) => (current != null && b.index == current.index) ? 1.55 : 1.0)
-        .toList();
-    final wsum = weights.fold<double>(0, (a, b) => a + b);
-    final out = <Rect>[];
-    var x = 0.0;
-    for (var i = 0; i < n; i++) {
-      final w = usable * weights[i] / wsum;
-      out.add(Rect.fromLTWH(x, 0, w, 1));
-      x += w + gap;
-    }
-    return out;
-  }
-
-  static String _fmt(double s) {
-    final m = s ~/ 60;
-    final sec = (s % 60).floor();
-    return '$m:${sec.toString().padLeft(2, '0')}';
   }
 
   static int _beatIndex(SongAnalysis song, double position) {
@@ -395,68 +341,84 @@ class _ContentState extends State<_Content> {
     if (i >= song.beats.length) return 0;
     final start = song.beats[i];
     final end = i + 1 < song.beats.length ? song.beats[i + 1] : start + 0.66;
-    final span = (end - start).clamp(0.05, 2.0);
-    return ((position - start) / span).clamp(0.0, 1.0);
+    return ((position - start) / (end - start).clamp(0.05, 2.0)).clamp(0.0, 1.0);
+  }
+
+  static String _fmt(double s) {
+    final m = s ~/ 60;
+    final sec = (s % 60).floor();
+    return '$m:${sec.toString().padLeft(2, '0')}';
   }
 }
 
-class _RecordPill extends StatelessWidget {
-  const _RecordPill({required this.rms, required this.active});
+class _MicMark extends StatelessWidget {
+  const _MicMark({required this.rms, required this.active});
   final double rms;
   final bool active;
 
   @override
   Widget build(BuildContext context) {
-    final scale = 1 + rms * 0.35;
-    return Transform.scale(
-      scale: scale,
-      child: Container(
-        width: 30,
-        height: 30,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: kRaised,
-          border: Border.all(color: kBrass.withValues(alpha: 0.25 + 0.5 * rms), width: 1 + rms * 1.6),
-        ),
-        child: Icon(Icons.mic_none, size: 15, color: kBrass.withValues(alpha: 0.5 + 0.5 * rms)),
+    return Container(
+      width: 26,
+      height: 26,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: kInk.withValues(alpha: 0.25 + 0.55 * rms), width: 1 + rms * 1.4),
       ),
+      child: Icon(Icons.mic_none, size: 13, color: kInk.withValues(alpha: 0.45 + 0.5 * rms)),
     );
   }
 }
 
-class _ConfidenceLabel extends StatelessWidget {
-  const _ConfidenceLabel({required this.bar});
-  final Bar? bar;
+class _LegendMark extends StatelessWidget {
+  const _LegendMark({required this.kind, required this.label});
+  final int kind;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
-    if (bar == null) return const SizedBox.shrink();
-    final (color, label) = switch (bar!.band) {
-      ConfidenceBand.sure => (kSure, 'واثق'),
-      ConfidenceBand.unsure => (kUnsure, 'متوسط'),
-      ConfidenceBand.guessing => (kGuessing, 'مش واثق'),
-    };
     return Row(
-      mainAxisSize: MainAxisSize.min,
       children: [
-        Container(width: 7, height: 7, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-        const SizedBox(width: 5),
-        Text(label, style: TextStyle(color: color, fontSize: 10)),
-        const SizedBox(width: 5),
-        Text('بار ${bar!.index}',
-            style: const TextStyle(color: kTextLow, fontSize: 10, fontFamily: 'monospace')),
+        CustomPaint(size: const Size(18, 6), painter: _MarkPainter(kind)),
+        const SizedBox(width: 4),
+        Text(label, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft)),
       ],
     );
   }
 }
 
-class LivingStringPainter extends CustomPainter {
-  LivingStringPainter({
-    required this.rms,
-    required this.centroid,
-    required this.position,
-    required this.reveal,
-  });
+class _MarkPainter extends CustomPainter {
+  _MarkPainter(this.kind);
+  final int kind;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = kInk
+      ..strokeWidth = 1.2;
+    final y = size.height / 2;
+    switch (kind) {
+      case 0:
+        canvas.drawLine(Offset(0, y), Offset(size.width, y), p);
+      case 1:
+        for (var x = 0.0; x < size.width; x += 5) {
+          canvas.drawLine(Offset(x, y), Offset(x + 2.6, y), p);
+        }
+      default:
+        for (var x = 1.0; x < size.width; x += 5) {
+          canvas.drawCircle(Offset(x, y), 1, p..style = PaintingStyle.fill);
+        }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MarkPainter old) => old.kind != kind;
+}
+
+/// Six strings drawn as ink lines: thickness from the string, amplitude from the real RMS,
+/// wobble from the spectral centroid. No glow, no gradient — a pen that moves.
+class InkStringPainter extends CustomPainter {
+  InkStringPainter({required this.rms, required this.centroid, required this.position, required this.reveal});
 
   final double rms;
   final double centroid;
@@ -465,244 +427,296 @@ class LivingStringPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final top = size.height * 0.46;
-    final gap = size.height * 0.072;
-    final amplitude = 3 + rms * 22;
-    final rippleFreq = 1.5 + centroid * 3.5;
+    // the beat moves the page itself, not one element: fast attack, quick settle,
+    // stronger on the downbeat
+    if (playing) {
+      final lift = math.pow(1 - beatPhase, 3).toDouble() * (isDownbeat ? 3.4 : 1.6);
+      canvas.translate(0, -lift);
+    }
+    final left = 22.0;
+    final right = size.width - 22;
+    final top = size.height * 0.22;
+    final gap = size.height * 0.11;
     for (var i = 0; i < 6; i++) {
-      final thickness = 0.6 + (5 - i) * 0.28;
       final y = top + i * gap;
-      final phase = position * (2.4 + i * 0.18) + i * 0.9;
+      final amplitude = (0.6 + rms * 5.5) * (0.5 + 0.5 * (i / 5));
       final path = Path();
-      const segments = 48;
+      const segments = 40;
       for (var k = 0; k <= segments; k++) {
         final t = k / segments;
-        final x = t * size.width;
-        final envelope = math.sin(math.pi * t);
-        final wave = math.sin(t * math.pi * 2 * rippleFreq + phase) * amplitude * envelope;
-        final yv = y + wave * (0.4 + 0.6 * (i / 5)) * reveal;
+        final x = left + (right - left) * t;
+        final env = math.sin(math.pi * t);
+        final wobble = math.sin(t * math.pi * 2 * (1.6 + centroid * 2.4) + position * 2.1 + i * 0.7);
+        final dy = wobble * amplitude * env * reveal;
         if (k == 0) {
-          path.moveTo(x, yv);
+          path.moveTo(x, y + dy);
         } else {
-          path.lineTo(x, yv);
+          path.lineTo(x, y + dy);
         }
       }
       canvas.drawPath(
         path,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = thickness
-          ..color = kBrass.withValues(alpha: (0.16 + 0.10 * i) * reveal + 0.06 * rms),
+          ..strokeWidth = 0.7 + (5 - i) * 0.22
+          ..color = kInk.withValues(alpha: 0.55 + 0.25 * (i / 5)),
       );
     }
   }
 
   @override
-  bool shouldRepaint(covariant LivingStringPainter old) =>
+  bool shouldRepaint(covariant InkStringPainter old) =>
       old.rms != rms || old.centroid != centroid || old.position != position || old.reveal != reveal;
 }
 
-class TimelinePainter extends CustomPainter {
-  TimelinePainter({
+/// The sheet: bar numbers, chord symbols in Amiri, a six-line tab staff carrying each chord's
+/// voicing, confidence as the chord's underline (solid / dashed / dotted), the playhead in
+/// pencil red, and a hand-drawn circle around the chord being played.
+class SheetPainter extends CustomPainter {
+  SheetPainter({
     required this.song,
-    required this.slots,
-    required this.totalWidth,
     required this.position,
     required this.reveal,
+    required this.playing,
+    required this.landing,
     required this.beatPhase,
     required this.isDownbeat,
-    required this.playing,
   });
 
   final SongAnalysis song;
-  final List<Rect> slots;
-  final double totalWidth;
   final double position;
   final double reveal;
+  final bool playing;
+  final double landing;
   final double beatPhase;
   final bool isDownbeat;
-  final bool playing;
+
+  static const _barsPerSystem = 4;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final w = totalWidth;
-    final h = size.height;
-    final barsHeight = h * 0.80;
-    final barsTop = h * 0.14;
+    // the beat moves the page itself, not one element: fast attack, quick settle,
+    // stronger on the downbeat
+    if (playing) {
+      final lift = math.pow(1 - beatPhase, 3).toDouble() * (isDownbeat ? 3.4 : 1.6);
+      canvas.translate(0, -lift);
+    }
+    final left = 22.0;
+    final right = size.width - 22;
+    final usable = right - left;
+    final systems = <List<Bar>>[];
+    for (var i = 0; i < song.bars.length; i += _barsPerSystem) {
+      systems.add(song.bars.sublist(i, math.min(i + _barsPerSystem, song.bars.length)));
+    }
+    if (systems.isEmpty) return;
 
-    // waveform silhouette across the top, drawn during the first 45% of the reveal
-    final wavePhase = (reveal / 0.45).clamp(0.0, 1.0);
-    canvas.save();
-    canvas.clipRect(Rect.fromLTWH(0, 0, w * wavePhase, h * 0.11));
+    final systemHeight = math.min(150.0, (size.height - 10) / systems.length);
+    final barNoH = 14.0;
+    final chordH = 38.0;
+    final staffH = 52.0;
+
+    for (var s = 0; s < systems.length; s++) {
+      final system = systems[s];
+      final top = 6 + s * systemHeight;
+      // each system is drawn in sequence: staff lines first, then the chord marks land
+      final sysReveal = ((reveal - s * 0.18) / 0.55).clamp(0.0, 1.0);
+      final slotW = usable / system.length;
+
+      for (var b = 0; b < system.length; b++) {
+        final bar = system[b];
+        final x0 = left + b * slotW;
+        final isCurrent = position >= bar.start && position < bar.end;
+
+        // bar number
+        final barReveal = ((reveal - (s * 0.18 + b * 0.06)) / 0.4).clamp(0.0, 1.0);
+        final no = TextPainter(
+          text: TextSpan(
+            text: '${bar.index}',
+            style: const TextStyle(fontFamily: 'TabMono', fontSize: 9, color: kInkSoft),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        no.paint(canvas, Offset(x0 + 2, top));
+
+        // chord symbol
+        final land = isCurrent ? (0.92 + 0.08 * landing) : 1.0;
+        final chordSize = (isCurrent ? 30.0 : 24.0) * land;
+        final chord = TextPainter(
+          text: TextSpan(
+            text: bar.chord,
+            style: TextStyle(
+              fontFamily: 'Amiri',
+              fontWeight: FontWeight.w700,
+              fontSize: chordSize,
+              color: kInk.withValues(alpha: 0.12 + 0.88 * barReveal),
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout(maxWidth: slotW - 6);
+        final cx = x0 + (slotW - chord.width) / 2;
+        final cy = top + barNoH + (chordH - chord.height) / 2;
+        chord.paint(canvas, Offset(cx, cy));
+
+        // confidence underline under the chord, in ink
+        final markY = top + barNoH + chordH - 2;
+        final markW = math.min(chord.width, slotW - 14);
+        final markX = cx + (chord.width - markW) / 2;
+        _confidenceMark(canvas, Offset(markX, markY), markW, bar.band, sysReveal);
+
+        // hand-drawn circle around the chord being played
+        if (isCurrent && playing) {
+          _pencilCircle(canvas, Rect.fromLTWH(cx - 6, cy - 4, chord.width + 12, chord.height + 6));
+        }
+
+        // tab staff with the chord's voicing
+        final staffTop = top + barNoH + chordH + 8;
+        final stringGap = staffH / 5;
+        for (var i = 0; i < 6; i++) {
+          final y = staffTop + i * stringGap;
+          final lineW = (slotW - 10) * sysReveal;
+          canvas.drawLine(
+            Offset(x0 + 2, y),
+            Offset(x0 + 2 + lineW, y),
+            Paint()
+              ..strokeWidth = 0.8
+              ..color = kInk.withValues(alpha: 0.45),
+          );
+        }
+        final shape = voicingFor(bar.chord);
+        for (var i = 0; i < 6; i++) {
+          final fret = shape[i];
+          if (fret == null) continue;
+          final y = staffTop + i * stringGap;
+          final label = fret == 0 ? '0' : '$fret';
+          final tp = TextPainter(
+            text: TextSpan(
+              text: label,
+              style: TextStyle(
+                fontFamily: 'TabMono',
+                fontSize: 10,
+                color: kInk.withValues(alpha: 0.2 + 0.8 * sysReveal),
+              ),
+            ),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          final tx = x0 + 6 + ((slotW - 22) / 2) * (fret == 0 ? 0.0 : 1.0) + (fret == 0 ? 0 : fret * 0.6);
+          tp.paint(canvas, Offset(tx, y - tp.height - 1));
+        }
+
+        // barline
+        canvas.drawLine(
+          Offset(x0 + slotW - 1, top + barNoH),
+          Offset(x0 + slotW - 1, staffTop + staffH),
+          Paint()
+            ..strokeWidth = 0.9
+            ..color = kInk.withValues(alpha: 0.35),
+        );
+      }
+
+      // beat marks stamp down under the staff, one by one
+      final stampReveal = ((reveal - 0.45) / 0.3).clamp(0.0, 1.0);
+      if (stampReveal > 0) {
+        final staffTop = top + barNoH + chordH + 8;
+        for (var i = 0; i < song.beats.length; i++) {
+          final t = song.beats[i];
+          final idx = song.bars.indexWhere((b) => t >= b.start && t < b.end);
+          if (idx < 0) continue;
+          final sysIdx = idx ~/ _barsPerSystem;
+          if (sysIdx != s) continue;
+          final local = ((stampReveal * song.beats.length) - i).clamp(0.0, 1.0);
+          if (local <= 0) continue;
+          final inSys = idx % _barsPerSystem;
+          final slotW2 = usable / system.length;
+          final bx = left + inSys * slotW2 + ((t - song.bars[idx].start) / (song.bars[idx].end - song.bars[idx].start)) * slotW2;
+          final h = 6 * Curves.easeOutBack.transform(local);
+          canvas.drawLine(
+            Offset(bx, staffTop + staffH + 2),
+            Offset(bx, staffTop + staffH + 2 + h),
+            Paint()
+              ..strokeWidth = (i % 4 == 0) ? 1.4 : 0.9
+              ..color = kInk.withValues(alpha: 0.5 * local),
+          );
+        }
+      }
+
+      // system rule (the bottom line of the staff)
+      final staffTop = top + barNoH + chordH + 8;
+      canvas.drawLine(
+        Offset(left, staffTop + staffH),
+        Offset(left + usable * sysReveal, staffTop + staffH),
+        Paint()
+          ..strokeWidth = 1.1
+          ..color = kInk.withValues(alpha: 0.5),
+      );
+    }
+
+    // playhead: a pencil line down the current bar's column
+    final currentIdx = song.bars.indexWhere((b) => position >= b.start && position < b.end);
+    if (currentIdx >= 0) {
+      final sys = currentIdx ~/ _barsPerSystem;
+      final inSys = currentIdx % _barsPerSystem;
+      final system = systems[sys];
+      final slotW = usable / system.length;
+      final bar = system[inSys];
+      final frac = ((position - bar.start) / (bar.end - bar.start)).clamp(0.0, 1.0);
+      final x = left + inSys * slotW + frac * slotW;
+      final top = 6 + sys * systemHeight;
+      final bottom = top + barNoH + chordH + 8 + staffH;
+      canvas.drawLine(
+        Offset(x, top + 2),
+        Offset(x, bottom),
+        Paint()
+          ..strokeWidth = 1.4
+          ..color = kAccent.withValues(alpha: 0.85),
+      );
+    }
+  }
+
+  void _confidenceMark(Canvas canvas, Offset at, double width, ConfidenceBand band, double reveal) {
+    final p = Paint()
+      ..color = kInk.withValues(alpha: 0.55 * reveal)
+      ..strokeWidth = 1.2;
+    switch (band) {
+      case ConfidenceBand.sure:
+        canvas.drawLine(at, Offset(at.dx + width, at.dy), p);
+      case ConfidenceBand.unsure:
+        for (var x = 0.0; x < width; x += 5) {
+          canvas.drawLine(Offset(at.dx + x, at.dy), Offset(at.dx + math.min(x + 2.8, width), at.dy), p);
+        }
+      case ConfidenceBand.guessing:
+        for (var x = 1.0; x < width; x += 5) {
+          canvas.drawCircle(Offset(at.dx + x, at.dy), 1.0, Paint()..color = kInk.withValues(alpha: 0.55 * reveal));
+        }
+    }
+  }
+
+  void _pencilCircle(Canvas canvas, Rect r) {
     final path = Path();
-    const points = 200;
-    for (var i = 0; i <= points; i++) {
-      final t = i / points;
-      final v = _waveAt(song.duration * t);
-      final y = h * 0.055 - v * h * 0.045;
+    const steps = 36;
+    final cx = r.center.dx;
+    final cy = r.center.dy;
+    for (var i = 0; i <= steps; i++) {
+      final a = (i / steps) * math.pi * 2;
+      final wobble = 1 + 0.045 * math.sin(a * 3 + 1.2) + 0.02 * math.sin(a * 7);
+      final x = cx + math.cos(a) * (r.width / 2 + 3) * wobble;
+      final y = cy + math.sin(a) * (r.height / 2 + 3) * wobble;
       if (i == 0) {
-        path.moveTo(t * w, y);
+        path.moveTo(x, y);
       } else {
-        path.lineTo(t * w, y);
+        path.lineTo(x, y);
       }
     }
     canvas.drawPath(
       path,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.1
-        ..color = kBrass.withValues(alpha: 0.45),
+        ..strokeWidth = 1.3
+        ..color = kAccent.withValues(alpha: 0.75),
     );
-    canvas.restore();
-
-    // beat markers
-    final beatReveal = ((reveal - 0.45) / 0.2).clamp(0.0, 1.0);
-    if (beatReveal > 0) {
-      final paint = Paint()..color = kBrass.withValues(alpha: 0.3 * beatReveal);
-      for (var i = 0; i < song.beats.length; i++) {
-        final x = (song.beats[i] / song.duration) * w;
-        final local = ((beatReveal * song.beats.length) - i).clamp(0.0, 1.0);
-        canvas.drawRect(Rect.fromLTWH(x, h * 0.115, 1, 5 * local), paint);
-      }
-    }
-
-    // bars
-    final barReveal = ((reveal - 0.65) / 0.35).clamp(0.0, 1.0);
-    for (var i = 0; i < song.bars.length && i < slots.length; i++) {
-      final bar = song.bars[i];
-      final slot = slots[i];
-      final local = ((barReveal * song.bars.length) - i).clamp(0.0, 1.0);
-      if (local <= 0) continue;
-      final scale = Curves.easeOutBack.transform(local);
-      final isCurrent = position >= bar.start && position < bar.end;
-      final rect = Rect.fromLTWH(slot.left, barsTop, slot.width, barsHeight);
-      final r = Rect.fromCenter(
-        center: rect.center,
-        width: rect.width * scale,
-        height: rect.height * (isCurrent ? 1.0 : 0.94),
-      );
-      final color = switch (bar.band) {
-        ConfidenceBand.sure => kSure,
-        ConfidenceBand.unsure => kUnsure,
-        ConfidenceBand.guessing => kGuessing,
-      };
-
-      final rrect = RRect.fromRectAndRadius(r, const Radius.circular(10));
-
-      // confidence as the bar's own surface: a quiet tint, never competing with the chord
-      final surfaceTint = switch (bar.band) {
-        ConfidenceBand.sure => 0.055,
-        ConfidenceBand.unsure => 0.065,
-        ConfidenceBand.guessing => 0.075,
-      };
-      canvas.drawRRect(rrect, Paint()..color = isCurrent ? kRaised : kSurface);
-      canvas.drawRRect(rrect, Paint()..color = color.withValues(alpha: surfaceTint));
-      canvas.drawRRect(
-        rrect,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = isCurrent ? 1.8 : 0.9
-          ..color = color.withValues(alpha: isCurrent ? 0.95 : 0.45),
-      );
-
-      // the rhythm: four beat subdivisions inside the bar, the downbeat stronger
-      final beatsInBar = 4;
-      for (var b = 1; b < beatsInBar; b++) {
-        final x = r.left + r.width * b / beatsInBar;
-        canvas.drawLine(
-          Offset(x, r.top + 10),
-          Offset(x, r.bottom - 14),
-          Paint()
-            ..strokeWidth = 0.8
-            ..color = kBrass.withValues(alpha: b == 0 ? 0.22 : 0.10),
-        );
-      }
-      canvas.drawLine(
-        Offset(r.left + 1.5, r.top + 10),
-        Offset(r.left + 1.5, r.bottom - 14),
-        Paint()
-          ..strokeWidth = 1.4
-          ..color = kBrass.withValues(alpha: 0.26),
-      );
-
-      _confidenceStrip(canvas, r, bar.band, color);
-
-      // the chord is the bar: centred, sized from the bar itself, largest in the row
-      var fontSize = math.min(r.height * 0.26, r.width * 0.46).clamp(14.0, 46.0);
-      if (isCurrent) fontSize *= 1.15;
-      late TextPainter tp;
-      do {
-        tp = TextPainter(
-          text: TextSpan(
-            text: bar.chord,
-            style: TextStyle(
-              color: kTextHigh.withValues(alpha: local),
-              fontSize: fontSize,
-              fontWeight: FontWeight.w700,
-              height: 1.0,
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-          maxLines: 1,
-        )..layout(maxWidth: r.width - 10);
-        if (!tp.didExceedMaxLines) break;
-        fontSize -= 1;
-      } while (fontSize > 9);
-      tp.paint(canvas, Offset(r.center.dx - tp.width / 2, r.center.dy - tp.height / 2));
-    }
-
-    // beat pulse at the playhead
-    final px = (position / song.duration) * w;
-    if (playing && reveal >= 0.99) {
-      final strength = isDownbeat ? 1.0 : 0.55;
-      canvas.drawCircle(
-        Offset(px, barsTop + barsHeight / 2),
-        6 + 26 * beatPhase * strength,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6
-          ..color = kBrass.withValues(alpha: (1 - beatPhase) * 0.35 * strength),
-      );
-    }
-    canvas.drawLine(
-      Offset(px, barsTop - 6),
-      Offset(px, barsTop + barsHeight + 6),
-      Paint()
-        ..color = kBrass.withValues(alpha: 0.9)
-        ..strokeWidth = 1.6,
-    );
-  }
-
-  void _confidenceStrip(Canvas canvas, Rect r, ConfidenceBand band, Color color) {
-    final strip = Rect.fromLTWH(r.left + 10, r.bottom - 12, r.width - 20, 3);
-    switch (band) {
-      case ConfidenceBand.sure:
-        canvas.drawRect(strip, Paint()..color = color);
-      case ConfidenceBand.unsure:
-        for (var x = strip.left; x < strip.right; x += 5) {
-          canvas.drawRect(Rect.fromLTWH(x, strip.top, 2.6, 3), Paint()..color = color);
-        }
-      case ConfidenceBand.guessing:
-        for (var x = strip.left; x < strip.right; x += 5) {
-          canvas.drawCircle(Offset(x + 1, strip.top + 1.5), 1.1, Paint()..color = color);
-        }
-    }
-  }
-
-  double _waveAt(double seconds) {
-    var bestD = double.infinity;
-    for (final b in song.beats) {
-      final d = (b - seconds).abs();
-      if (d < bestD) bestD = d;
-    }
-    return (1 - (bestD / 0.16).clamp(0.0, 1.0)) * 0.8 + 0.1;
   }
 
   @override
-  bool shouldRepaint(covariant TimelinePainter old) =>
-      old.position != position ||
-      old.reveal != reveal ||
-      old.beatPhase != beatPhase ||
-      old.playing != playing ||
-      old.totalWidth != totalWidth;
+  bool shouldRepaint(covariant SheetPainter old) =>
+      old.position != position || old.reveal != reveal || old.playing != playing;
 }
