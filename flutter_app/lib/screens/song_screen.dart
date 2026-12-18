@@ -427,12 +427,6 @@ class InkStringPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // the beat moves the page itself, not one element: fast attack, quick settle,
-    // stronger on the downbeat
-    if (playing) {
-      final lift = math.pow(1 - beatPhase, 3).toDouble() * (isDownbeat ? 3.4 : 1.6);
-      canvas.translate(0, -lift);
-    }
     final left = 22.0;
     final right = size.width - 22;
     final top = size.height * 0.22;
