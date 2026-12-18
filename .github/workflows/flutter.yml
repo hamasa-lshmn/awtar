@@ -91,7 +91,8 @@ jobs:
           MD
           )
           gh release view latest >/dev/null 2>&1 ||             gh release create latest --prerelease --title "Awtar — latest debug build" --notes "$NOTES"
-          gh release upload latest "$APK" --clobber
+          cp "$APK" awtar-arm64-debug.apk
+          gh release upload latest awtar-arm64-debug.apk --clobber
 
       # Web build exists only so the animations can be recorded on this machine
       # (there is no Android device or emulator here). The APK above is the deliverable.
