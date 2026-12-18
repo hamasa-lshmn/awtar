@@ -8,6 +8,9 @@ on:
       - '.github/workflows/flutter.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -67,6 +70,28 @@ jobs:
           path: flutter_app/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      # One stable public download link: a rolling prerelease that always carries the
+      # newest arm64 debug APK. Release assets are public and do not need a GitHub account.
+      - name: Attach APK to the rolling release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK=flutter_app/build/app/outputs/flutter-apk/app-debug.apk
+          NOTES=$(cat <<'MD'
+          **Debug build for testing. Not a published app.**
+
+          Sideload it on an Android phone to try the latest build. Debug-signed: it cannot be
+          published to any store, and a later signed build cannot update over it without
+          uninstalling first.
+
+          Download the `.apk` asset below, open it on the phone, and allow "install unknown apps"
+          for the app you downloaded it with.
+          MD
+          )
+          gh release view latest >/dev/null 2>&1 ||             gh release create latest --prerelease --title "Awtar — latest debug build" --notes "$NOTES"
+          gh release upload latest "$APK" --clobber
 
       # Web build exists only so the animations can be recorded on this machine
       # (there is no Android device or emulator here). The APK above is the deliverable.
