@@ -69,11 +69,16 @@ jobs:
         working-directory: flutter_app
         run: flutter build apk --debug --target-platform android-arm64
 
-      - name: Build the release APK (arm64)
+      - name: Build the release APKs (arm64 and universal)
         working-directory: flutter_app
-        run: flutter build apk --release --target-platform android-arm64
+        run: |
+          set -euo pipefail
+          flutter build apk --release --target-platform android-arm64
+          cp build/app/outputs/flutter-apk/app-release.apk /tmp/arm64-unsigned.apk
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk /tmp/universal-unsigned.apk
 
-      - name: Sign the release APK with the app's own key
+      - name: Sign both release APKs with the app's own key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -84,18 +89,22 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
           BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
           echo "build-tools: $BT"
-          APK=flutter_app/build/app/outputs/flutter-apk/app-release.apk
-          ls -la "$APK"
-          "$ANDROID_HOME/build-tools/$BT/zipalign" -p -f 4 "$APK" "$RUNNER_TEMP/aligned.apk"
-          "$ANDROID_HOME/build-tools/$BT/apksigner" sign \
-            --ks "$RUNNER_TEMP/release.keystore" \
-            --ks-key-alias "$KEY_ALIAS" \
-            --ks-pass env:KEYSTORE_PASSWORD \
-            --key-pass env:KEY_PASSWORD \
-            --out awtar-arm64-release.apk \
-            "$RUNNER_TEMP/aligned.apk"
-          echo "--- signature on the file we are about to ship ---"
-          "$ANDROID_HOME/build-tools/$BT/apksigner" verify --print-certs awtar-arm64-release.apk | head -20
+          sign_one() {
+            local src="$1" out="$2"
+            "$ANDROID_HOME/build-tools/$BT/zipalign" -p -f 4 "$src" "$RUNNER_TEMP/aligned.apk"
+            "$ANDROID_HOME/build-tools/$BT/apksigner" sign \
+              --ks "$RUNNER_TEMP/release.keystore" \
+              --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass env:KEYSTORE_PASSWORD \
+              --key-pass env:KEY_PASSWORD \
+              --out "$out" \
+              "$RUNNER_TEMP/aligned.apk"
+            echo "--- $out ---"
+            ls -la "$out"
+            "$ANDROID_HOME/build-tools/$BT/apksigner" verify --print-certs "$out" | head -4
+          }
+          sign_one /tmp/arm64-unsigned.apk awtar-arm64-release.apk
+          sign_one /tmp/universal-unsigned.apk awtar-universal-release.apk
           rm -f "$RUNNER_TEMP/release.keystore"
 
       - name: Upload APK
@@ -130,29 +139,7 @@ jobs:
           gh release view latest >/dev/null 2>&1 ||             gh release create latest --prerelease --title "Awtar — latest debug build" --notes "$NOTES"
           cp "$APK" awtar-arm64-debug.apk
           gh release upload latest awtar-arm64-debug.apk --clobber
-          if [ -f awtar-arm64-release.apk ]; then gh release upload latest awtar-arm64-release.apk --clobber; fi
-
-      # The newest signed build also lives in the repository root, so it can be downloaded
-      # straight from the file list. GitHub does not run workflows for pushes made with the
-      # job token, and the message carries [skip ci] as a second guard against a loop.
-      - name: Publish awtar.apk into the repository root
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          cp awtar-arm64-release.apk awtar.apk
-          git config user.name "hamasa lshmn"
-          git config user.email "hamasa-lshmn@users.noreply.github.com"
-          git add -f awtar.apk
-          if git diff --cached --quiet; then
-            echo "awtar.apk is unchanged; nothing to commit"
-            exit 0
-          fi
-          git commit -m "awtar.apk: newest signed arm64 build [skip ci]"
-          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git pull --rebase --autostash origin main
-          git push origin HEAD:main
+          gh release upload latest awtar-arm64-release.apk awtar-universal-release.apk --clobber
 
       # Web build exists only so the animations can be recorded on this machine
       # (there is no Android device or emulator here). The APK above is the deliverable.
