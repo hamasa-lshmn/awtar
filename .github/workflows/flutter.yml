@@ -45,8 +45,8 @@ jobs:
           # file_picker needs a newer compileSdk than the template ships with
           for f in flutter_app/android/app/build.gradle flutter_app/android/app/build.gradle.kts; do
             if [ -f "$f" ]; then
-              sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' "$f"
-              sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/' "$f"
+              sed -i 's/compileSdk = 37/compileSdk = 36/' "$f"
+              sed -i 's/compileSdkVersion 37/compileSdkVersion 36/' "$f"
               grep -n "compileSdk" "$f"
             fi
           done
