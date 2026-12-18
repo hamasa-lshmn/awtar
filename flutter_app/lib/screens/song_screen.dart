@@ -20,8 +20,22 @@ const kRule = Color(0xFFD8CEBD);
 const kAccent = Color(0xFFC0412B);
 
 class SongScreen extends StatefulWidget {
-  const SongScreen({super.key, this.revealOnStart = true});
+  const SongScreen({
+    super.key,
+    this.revealOnStart = true,
+    this.initialSong,
+    this.initialEnvelope,
+    this.audioPath,
+  });
+
   final bool revealOnStart;
+
+  /// An analysed file, when the screen is opened from the analyser. Null means the demo asset.
+  final SongAnalysis? initialSong;
+  final Envelope? initialEnvelope;
+
+  /// Path to the audio file on the device. Null means the bundled demo clip.
+  final String? audioPath;
 
   @override
   State<SongScreen> createState() => _SongScreenState();
@@ -51,6 +65,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   double _fpsWindowStart = 0;
   double _lastTick = 0;
   bool _playing = false;
+  bool _started = false;
 
   @override
   void initState() {
@@ -63,6 +78,14 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   }
 
   Future<void> _load() async {
+    if (widget.initialSong != null && widget.initialEnvelope != null) {
+      setState(() {
+        _song = widget.initialSong;
+        _env = widget.initialEnvelope;
+      });
+      if (widget.revealOnStart) _reveal.forward();
+      return;
+    }
     try {
       final results = await Future.wait([
         SongAnalysis.loadAsset('assets/demo/analysis.json'),
@@ -96,12 +119,28 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
       if (mounted) setState(() => _playing = false);
       return;
     }
-    if (_position == 0) {
-      await _player.play(AssetSource('demo/demo.m4a'));
+    final path = widget.audioPath;
+    final source = path == null ? const AssetSource('demo/demo.m4a') : DeviceFileSource(path);
+    if (!_started) {
+      // start where the playhead is, so a tap on a bar starts from that bar
+      await _player.play(source, position: Duration(milliseconds: (_position * 1000).round()));
+      _started = true;
     } else {
       await _player.resume();
     }
     if (mounted) setState(() => _playing = true);
+  }
+
+  Future<void> _seek(double seconds) async {
+    final song = _song;
+    if (song == null) return;
+    final target = seconds.clamp(0.0, song.duration);
+    try {
+      await _player.seek(Duration(milliseconds: (target * 1000).round()));
+    } catch (_) {
+      // a player that refuses a seek must not break the screen
+    }
+    if (mounted) setState(() => _position = target);
   }
 
   Future<void> _playBar(int index) async {
@@ -112,12 +151,15 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
       _tappedBar = index;
       _tappedAt = _position;
     });
+    // the strum says what the chord is; the seek puts the music where he pointed
     try {
       await _chordPlayer.stop();
       await _chordPlayer.play(BytesSource(ChordSynth.strum(bar.chord)), volume: 0.9);
     } catch (_) {
       // a device that refuses audio must not break the screen
     }
+    await _seek(bar.start);
+    if (!_playing) await _toggle();
     Future<void>.delayed(const Duration(milliseconds: 700), () {
       if (mounted && _tappedBar == index) setState(() => _tappedBar = -1);
     });
@@ -193,6 +235,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
                           onToggle: _toggle,
                           tappedBar: _tappedBar,
                           onPlayBar: _playBar,
+                          onSeek: _seek,
                         );
                       },
                     ),
@@ -216,6 +259,7 @@ class _Notebook extends StatelessWidget {
     required this.onToggle,
     required this.onPlayBar,
     required this.tappedBar,
+    required this.onSeek,
   });
 
   final SongAnalysis song;
@@ -230,6 +274,7 @@ class _Notebook extends StatelessWidget {
   final VoidCallback onToggle;
   final void Function(int barIndex) onPlayBar;
   final int tappedBar;
+  final void Function(double seconds) onSeek;
 
   @override
   Widget build(BuildContext context) {
@@ -342,9 +387,30 @@ class _Notebook extends StatelessWidget {
           decoration: const BoxDecoration(
             border: Border(top: BorderSide(color: kRule, width: 1)),
           ),
-          padding: const EdgeInsets.fromLTRB(22, 10, 22, 12),
+          padding: const EdgeInsets.fromLTRB(22, 8, 22, 12),
           child: Column(
             children: [
+              // seek: tap or drag anywhere on the line
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final frac = song.duration <= 0 ? 0.0 : (position / song.duration).clamp(0.0, 1.0);
+                  void seekTo(Offset local) {
+                    final f = (local.dx / constraints.maxWidth).clamp(0.0, 1.0);
+                    onSeek(f * song.duration);
+                  }
+
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (d) => seekTo(d.localPosition),
+                    onHorizontalDragUpdate: (d) => seekTo(d.localPosition),
+                    child: SizedBox(
+                      height: 22,
+                      child: CustomPaint(painter: _SeekPainter(progress: frac)),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 2),
               Row(
                 children: [
                   _LegendMark(kind: 0, label: 'واثق'),
@@ -826,4 +892,35 @@ class SheetPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant SheetPainter old) =>
       old.position != position || old.reveal != reveal || old.playing != playing || old.tappedBar != tappedBar;
+}
+
+
+/// The seek line: a ruled pencil line with the played part in ink and a small mark at the playhead.
+class _SeekPainter extends CustomPainter {
+  _SeekPainter({required this.progress});
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final y = size.height / 2;
+    canvas.drawLine(
+      Offset(0, y),
+      Offset(size.width, y),
+      Paint()
+        ..strokeWidth = 1.2
+        ..color = kRule,
+    );
+    canvas.drawLine(
+      Offset(0, y),
+      Offset(size.width * progress, y),
+      Paint()
+        ..strokeWidth = 1.6
+        ..color = kInk.withValues(alpha: 0.75),
+    );
+    final x = size.width * progress;
+    canvas.drawCircle(Offset(x, y), 3.2, Paint()..color = kAccent);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SeekPainter old) => old.progress != progress;
 }

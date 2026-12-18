@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 
 import '../analysis/pipeline.dart';
 import '../analysis/platform_audio.dart';
+import '../analysis/to_song.dart';
+import 'song_screen.dart';
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
 /// Analyse a file from the phone, with every state visible.
@@ -29,6 +31,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
   String _detail = 'اختار ملف صوتي من الموبايل';
   double _progress = 0;
   String? _fileName;
+  String? _pickedPath;
   String? _errorTitle;
   String? _errorHint;
   AnalysisResult? _result;
@@ -88,6 +91,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
       return;
     }
     _fileName = picked.name;
+    _pickedPath = picked.path;
     await _analyse(picked.path);
   }
 
@@ -177,6 +181,18 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
       _detail = 'خلص في ${_elapsed.toStringAsFixed(1)} ثانية';
     });
     widget.onResult?.call(result, _fileName ?? '');
+
+    // the result is playable, not a printed list: open the sheet on the file that was analysed
+    final title = (_fileName ?? 'أغنية').replaceAll(RegExp(r'\.(mp3|m4a|wav|ogg|opus|flac|aac)$', caseSensitive: false), '');
+    if (mounted) {
+      Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => SongScreen(
+          initialSong: toSongAnalysis(result, title: title),
+          initialEnvelope: toEnvelope(result),
+          audioPath: _pickedPath,
+        ),
+      ));
+    }
   }
 
   static void _runAnalysis(Map<String, dynamic> args) {

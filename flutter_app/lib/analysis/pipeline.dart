@@ -16,6 +16,8 @@ class AnalysisResult {
     required this.keyName,
     required this.sections,
     required this.duration,
+    required this.rms,
+    required this.hopSeconds,
   });
 
   final double bpm;
@@ -24,6 +26,11 @@ class AnalysisResult {
   final String keyName;
   final List<AnalyzedSection> sections;
   final double duration;
+
+  /// Loudness per analysis hop, 0..1. The screen uses this instead of a timer, so the string and
+  /// the beat react to the file that was actually analysed.
+  final List<double> rms;
+  final double hopSeconds;
 }
 
 class AnalyzedBar {
@@ -97,7 +104,15 @@ class Analyzer {
     final fft = _Fft(win);
     final frames = _spectra(pcm, fft);
     if (frames.isEmpty) {
-      return AnalysisResult(bpm: 0, beats: const [], bars: const [], keyName: 'C major', sections: const [], duration: duration);
+      return AnalysisResult(
+          bpm: 0,
+          beats: const [],
+          bars: const [],
+          keyName: 'C major',
+          sections: const [],
+          duration: duration,
+          rms: const [],
+          hopSeconds: hop / sampleRate);
     }
 
     final frameRate = sampleRate / hop;
@@ -132,6 +147,22 @@ class Analyzer {
       ));
     }
 
+    // loudness per hop, normalised: the same signal the visuals follow
+    final rms = <double>[];
+    var peak = 1e-9;
+    for (var start = 0; start + win <= pcm.length; start += hop) {
+      var sum = 0.0;
+      for (var i = 0; i < win; i++) {
+        sum += pcm[start + i] * pcm[start + i];
+      }
+      final v = math.sqrt(sum / win);
+      rms.add(v);
+      if (v > peak) peak = v;
+    }
+    for (var i = 0; i < rms.length; i++) {
+      rms[i] = rms[i] / peak;
+    }
+
     return AnalysisResult(
       bpm: bpm,
       beats: beats,
@@ -139,6 +170,8 @@ class Analyzer {
       keyName: key,
       sections: sections,
       duration: duration,
+      rms: rms,
+      hopSeconds: hop / sampleRate,
     );
   }
 
