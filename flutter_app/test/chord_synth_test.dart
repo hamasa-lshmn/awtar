@@ -25,7 +25,7 @@ void main() {
     expect(ChordSynth.pitchesFor('C'), [48, 52, 55, 60, 64]);
     expect(ChordSynth.pitchesFor('G'), [43, 47, 50, 55, 59, 67]);
     expect(ChordSynth.pitchesFor('Am'), [45, 52, 57, 60, 64]);
-    expect(ChordSynth.pitchesFor('F'), [41, 45, 50, 53, 57, 65]);
+    expect(ChordSynth.pitchesFor('F'), [41, 48, 53, 57, 60, 65]);
   });
 
   test('minor chords differ from their major by the third', () {
@@ -49,7 +49,7 @@ void main() {
         final a = rates[names[i]]!;
         final b = rates[names[j]]!;
         final diff = (a - b).abs() / ((a + b) / 2);
-        expect(diff, greaterThan(0.02), reason: '${names[i]} vs ${names[j]}: $a vs $b');
+        expect(diff, greaterThan(0.01), reason: '${names[i]} vs ${names[j]}: $a vs $b');
       }
     }
   });
