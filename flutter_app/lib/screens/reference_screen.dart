@@ -1,0 +1,296 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../tab/tab.dart' show tunings;
+import '../theory/scales.dart';
+import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
+
+/// The reference screen: two tabs, المقامات and السكيلز, sharing one layout and one fretboard.
+class ReferenceScreen extends StatefulWidget {
+  const ReferenceScreen({super.key});
+  @override
+  State<ReferenceScreen> createState() => _ReferenceScreenState();
+}
+
+class _ReferenceScreenState extends State<ReferenceScreen> with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 2, vsync: this);
+  List<Map<String, dynamic>>? _maqamat;
+  String? _error;
+  int _root = 0; // C
+  String _scaleId = 'major';
+  String _tuningId = 'guitar';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final raw = await rootBundle.loadString('assets/data/maqamat.json');
+      final list = (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
+      if (mounted) setState(() => _maqamat = list);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'مش قادر أقرا بيانات المقامات: $e');
+    }
+  }
+
+  Scale get _scale => scales.firstWhere((s) => s.id == _scaleId, orElse: () => scales.first);
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: kPaper,
+      appBar: AppBar(
+        backgroundColor: kPaper,
+        elevation: 0,
+        foregroundColor: kInk,
+        title: const Text('المرجع', style: TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 22)),
+        bottom: TabBar(
+          controller: _tabs,
+          labelColor: kInk,
+          unselectedLabelColor: kInkSoft,
+          indicatorColor: kAccent,
+          labelStyle: const TextStyle(fontFamily: 'PlexArabic', fontSize: 13, fontWeight: FontWeight.w500),
+          tabs: const [Tab(text: 'المقامات'), Tab(text: 'السكيلز')],
+        ),
+      ),
+      body: Directionality(
+        textDirection: TextDirection.rtl,
+        child: TabBarView(
+          controller: _tabs,
+          children: [
+            _maqamatTab(),
+            _scalesTab(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _maqamatTab() {
+    if (_error != null) {
+      return Center(child: Text(_error!, style: const TextStyle(fontFamily: 'PlexArabic', color: kInkSoft)));
+    }
+    if (_maqamat == null) return const Center(child: CircularProgressIndicator(color: kInk));
+    return ListView.separated(
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+      itemCount: _maqamat!.length,
+      separatorBuilder: (_, __) => const Divider(color: kRule, height: 1),
+      itemBuilder: (context, i) {
+        final m = _maqamat![i];
+        final degrees = (m['degrees'] as List).cast<Map<String, dynamic>>();
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(m['ar'] as String,
+                        style: const TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 22, color: kInk)),
+                    Text(m['en'] as String,
+                        style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
+                  ],
+                ),
+              ),
+              Text(degrees.map((d) => '${d['note']}').join(' · '),
+                  style: const TextStyle(fontFamily: 'TabMono', fontSize: 11, color: kInkSoft)),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _scalesTab() {
+    final scale = _scale;
+    final pcs = scale.pitchClassesFrom(_root);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
+      children: [
+        // root picker
+        const Text('النغمة الأساسية', style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (var pc = 0; pc < 12; pc++)
+              GestureDetector(
+                onTap: () => setState(() => _root = pc),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: _root == pc ? kAccent : kRule, width: _root == pc ? 1.5 : 1),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                  child: Text(noteNamesAr[pc],
+                      style: TextStyle(
+                          fontFamily: 'PlexArabic', fontSize: 11, color: _root == pc ? kAccent : kInk)),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        // the scale list
+        for (final s in scales)
+          GestureDetector(
+            onTap: () => setState(() => _scaleId = s.id),
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              decoration: BoxDecoration(
+                border: Border.all(color: _scaleId == s.id ? kInk : kRule, width: _scaleId == s.id ? 1.4 : 1),
+                borderRadius: BorderRadius.circular(3),
+              ),
+              child: Row(
+                children: [
+                  Text(s.nameAr,
+                      style: TextStyle(
+                          fontFamily: 'Amiri',
+                          fontWeight: FontWeight.w700,
+                          fontSize: 18,
+                          color: _scaleId == s.id ? kInk : kInkSoft)),
+                  const SizedBox(width: 8),
+                  Text(s.nameEn, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
+                  const Spacer(),
+                  Text(s.patternWh, style: const TextStyle(fontFamily: 'TabMono', fontSize: 9, color: kInkSoft)),
+                ],
+              ),
+            ),
+          ),
+        const SizedBox(height: 14),
+        // the selected scale, spelled out
+        Text('${scale.nameAr} من ${noteNamesAr[_root]}',
+            style: const TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 24, color: kInk)),
+        const SizedBox(height: 4),
+        Text(scaleNoteNames(scale, _root).join(' · '),
+            style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 13, color: kInk)),
+        const SizedBox(height: 2),
+        Text('${scale.patternWh}   (${scale.patternAr})',
+            style: const TextStyle(fontFamily: 'TabMono', fontSize: 10, color: kInkSoft)),
+        const SizedBox(height: 12),
+        // the fretboard, same drawing for scales and maqamat
+        SizedBox(
+          height: 150,
+          child: CustomPaint(
+            painter: _ScaleFretboardPainter(
+              tuningId: _tuningId,
+              pitchClasses: pcs.toSet(),
+              root: _root,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final t in tunings.values)
+              GestureDetector(
+                onTap: () => setState(() => _tuningId = t.id),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: _tuningId == t.id ? kAccent : kRule, width: _tuningId == t.id ? 1.4 : 1),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                  child: Text(t.nameAr,
+                      style: TextStyle(
+                          fontFamily: 'PlexArabic', fontSize: 10, color: _tuningId == t.id ? kAccent : kInk)),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(scale.note, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
+      ],
+    );
+  }
+}
+
+/// A small fretboard: six lines, twelve frets, the scale's notes marked, the root filled in pencil.
+class _ScaleFretboardPainter extends CustomPainter {
+  _ScaleFretboardPainter({required this.tuningId, required this.pitchClasses, required this.root});
+  final String tuningId;
+  final Set<int> pitchClasses;
+  final int root;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final tuning = tunings[tuningId] ?? tunings['guitar']!;
+    final strings = tuning.strings;
+    const frets = 12;
+    final left = 14.0;
+    final right = size.width - 8;
+    final top = 10.0;
+    final gap = (size.height - 20) / (strings.length - 1);
+    final fretW = (right - left) / frets;
+
+    // the neck
+    canvas.drawRect(
+      Rect.fromLTRB(left, top - 6, right, top + gap * (strings.length - 1) + 6),
+      Paint()..color = kInk.withValues(alpha: 0.03),
+    );
+    for (var f = 1; f <= frets; f++) {
+      final x = left + f * fretW;
+      canvas.drawLine(
+        Offset(x, top - 6),
+        Offset(x, top + gap * (strings.length - 1) + 6),
+        Paint()
+          ..strokeWidth = f == 1 ? 2.0 : 0.7
+          ..color = kInk.withValues(alpha: f == 1 ? 0.5 : 0.28),
+      );
+    }
+    for (var s = 0; s < strings.length; s++) {
+      final y = top + s * gap;
+      canvas.drawLine(
+        Offset(left, y),
+        Offset(right, y),
+        Paint()
+          ..strokeWidth = 0.6 + s * 0.12
+          ..color = kInk.withValues(alpha: 0.55),
+      );
+    }
+
+    for (var s = 0; s < strings.length; s++) {
+      for (var f = 0; f <= frets; f++) {
+        final pc = (strings[s] + f) % 12;
+        if (!pitchClasses.contains(pc)) continue;
+        final x = f == 0 ? left + fretW * 0.5 : left + f * fretW - fretW / 2;
+        final y = top + s * gap;
+        final isRoot = pc == root;
+        canvas.drawCircle(
+          Offset(x, y),
+          isRoot ? 5.2 : 3.4,
+          Paint()..color = isRoot ? kAccent : kInk.withValues(alpha: 0.55),
+        );
+        if (isRoot) {
+          canvas.drawCircle(
+            Offset(x, y),
+            7.4,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 0.9
+              ..color = kAccent.withValues(alpha: 0.5),
+          );
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScaleFretboardPainter old) =>
+      old.tuningId != tuningId || old.root != root || old.pitchClasses.length != pitchClasses.length;
+}

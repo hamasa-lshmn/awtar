@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'analyse_screen.dart';
-import 'maqamat_screen.dart';
+import 'reference_screen.dart';
 import 'song_screen.dart';
 import 'tab_screen.dart';
 import 'tuner_screen.dart';
@@ -71,10 +71,10 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 10),
               _Entry(
-                title: 'المقامات',
-                subtitle: 'ستاشر مقام بدرجاتهم',
+                title: 'المرجع',
+                subtitle: 'المقامات والسكيلز، مع الفريتبورد',
                 icon: Icons.library_music_outlined,
-                onTap: () => _open(const MaqamatScreen()),
+                onTap: () => _open(const ReferenceScreen()),
               ),
               const SizedBox(height: 10),
               _Entry(

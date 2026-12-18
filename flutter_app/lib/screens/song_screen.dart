@@ -634,6 +634,7 @@ class SheetPainter extends CustomPainter {
   SheetPainter({
     required this.song,
     required this.tappedBar,
+    required this.page,
     this.capo = 0,
     required this.position,
     required this.reveal,
@@ -645,6 +646,10 @@ class SheetPainter extends CustomPainter {
 
   final SongAnalysis song;
   final int tappedBar;
+
+  /// Which page of bars this painter draws. A page is [_barsPerPage] bars, which is what fits
+  /// readably on a phone; a 157-bar song is 40 pages, not one wall of slivers.
+  final int page;
   final int capo;
   final double position;
   final double reveal;
@@ -653,24 +658,28 @@ class SheetPainter extends CustomPainter {
   final double beatPhase;
   final bool isDownbeat;
 
-  static const _barsPerSystem = 4;
+  static const barsPerPage = 4;
 
-  /// Which bar sits under a tap, using the same geometry the painter uses.
-  static int barIndexAt(Offset p, Size size, SongAnalysis song) {
+  /// The bars on one page: a window, never the whole song.
+  static List<Bar> barsForPage(SongAnalysis song, int page) {
+    final start = page * barsPerPage;
+    if (start >= song.bars.length) return const [];
+    final end = (start + barsPerPage).clamp(0, song.bars.length);
+    return song.bars.sublist(start, end);
+  }
+
+  static int pageCount(SongAnalysis song) => (song.bars.length / barsPerPage).ceil();
+
+  /// Which bar sits under a tap on this page.
+  static int barIndexAt(Offset p, Size size, SongAnalysis song, int page) {
     const left = 22.0;
     final right = size.width - 22;
     if (p.dx < left || p.dx > right) return -1;
-    final systems = (song.bars.length / _barsPerSystem).ceil();
-    if (systems == 0) return -1;
-    final systemHeight = (size.height - 8) / systems;
-    final system = ((p.dy - 4) / systemHeight).floor();
-    if (system < 0 || system >= systems) return -1;
-    final barsInSystem = (song.bars.length - system * _barsPerSystem).clamp(0, _barsPerSystem);
-    if (barsInSystem == 0) return -1;
-    final slotW = (right - left) / barsInSystem;
-    final inSystem = ((p.dx - left) / slotW).floor();
-    if (inSystem < 0 || inSystem >= barsInSystem) return -1;
-    return system * _barsPerSystem + inSystem;
+    final bars = barsForPage(song, page);
+    if (bars.isEmpty) return -1;
+    final slotW = (right - left) / bars.length;
+    final inPage = ((p.dx - left) / slotW).floor().clamp(0, bars.length - 1);
+    return page * barsPerPage + inPage;
   }
 
   @override
@@ -681,51 +690,43 @@ class SheetPainter extends CustomPainter {
       final lift = math.pow(1 - beatPhase, 3).toDouble() * (isDownbeat ? 3.4 : 1.6);
       canvas.translate(0, -lift);
     }
-    final left = 22.0;
+
+    final bars = barsForPage(song, page);
+    if (bars.isEmpty) return;
+
+    const left = 22.0;
     final right = size.width - 22;
     final usable = right - left;
-    final systems = <List<Bar>>[];
-    for (var i = 0; i < song.bars.length; i += _barsPerSystem) {
-      systems.add(song.bars.sublist(i, math.min(i + _barsPerSystem, song.bars.length)));
-    }
-    if (systems.isEmpty) return;
-
-    // the sheet owns the page: each system fills its band, so the page has no hole in it
-    final systemHeight = (size.height - 8) / systems.length;
-    final barNoH = 16.0;
-    final inner = systemHeight - barNoH - 26;
+    const top = 6.0;
+    const barNoH = 16.0;
+    final inner = size.height - barNoH - 26;
     final chordH = inner * 0.36;
     final staffH = inner * 0.54;
+    final slotW = usable / bars.length;
 
-    for (var s = 0; s < systems.length; s++) {
-      final system = systems[s];
-      final top = 4 + s * systemHeight;
-      // each system is drawn in sequence: staff lines first, then the chord marks land
-      final sysReveal = ((reveal - s * 0.18) / 0.55).clamp(0.0, 1.0);
-      final slotW = usable / system.length;
+    for (var b = 0; b < bars.length; b++) {
+      final bar = bars[b];
+      final x0 = left + b * slotW;
+      final isCurrent = position >= bar.start && position < bar.end;
+      final barReveal = ((reveal - b * 0.06) / 0.4).clamp(0.0, 1.0);
 
-      for (var b = 0; b < system.length; b++) {
-        final bar = system[b];
-        final x0 = left + b * slotW;
-        final isCurrent = position >= bar.start && position < bar.end;
+      // bar number
+      final no = TextPainter(
+        text: TextSpan(
+          text: '${bar.index}',
+          style: const TextStyle(fontFamily: 'TabMono', fontSize: 9, color: kInkSoft),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      no.paint(canvas, Offset(x0 + 2, top));
 
-        // bar number
-        final barReveal = ((reveal - (s * 0.18 + b * 0.06)) / 0.4).clamp(0.0, 1.0);
-        final no = TextPainter(
-          text: TextSpan(
-            text: '${bar.index}',
-            style: const TextStyle(fontFamily: 'TabMono', fontSize: 9, color: kInkSoft),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        no.paint(canvas, Offset(x0 + 2, top));
-
-        // chord symbol
-        final land = isCurrent ? (0.92 + 0.08 * landing) : 1.0;
-        final base = (chordH * 0.78).clamp(22.0, 48.0);
-        final chordSize = (isCurrent ? base * 1.18 : base) * land;
-        final displayChord = shapeFor(bar.chord, capo);
-        final chord = TextPainter(
+      // the chord: one per bar, sized to the slot so it can never overlap its neighbour
+      final displayChord = shapeFor(bar.chord, capo);
+      final land = isCurrent ? (0.92 + 0.08 * landing) : 1.0;
+      var chordSize = (chordH * 0.78).clamp(20.0, 44.0) * land;
+      TextPainter chord;
+      while (true) {
+        chord = TextPainter(
           text: TextSpan(
             text: displayChord,
             style: TextStyle(
@@ -737,166 +738,154 @@ class SheetPainter extends CustomPainter {
           ),
           textDirection: TextDirection.ltr,
           maxLines: 1,
-        )..layout(maxWidth: slotW - 6);
-        final cx = x0 + (slotW - chord.width) / 2;
-        final cy = top + barNoH + (chordH - chord.height) / 2;
-        chord.paint(canvas, Offset(cx, cy));
+        )..layout();
+        if (chord.width <= slotW - 12 || chordSize <= 15) break;
+        chordSize -= 1;
+      }
+      final cx = x0 + (slotW - chord.width) / 2;
+      final cy = top + barNoH + (chordH - chord.height) / 2;
+      chord.paint(canvas, Offset(cx, cy));
 
-        if (capo > 0) {
-          final sounding = TextPainter(
-            text: TextSpan(
-              text: bar.chord,
-              style: TextStyle(fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft.withValues(alpha: 0.85)),
-            ),
-            textDirection: TextDirection.ltr,
-          )..layout();
-          sounding.paint(canvas, Offset(cx + (chord.width - sounding.width) / 2, cy + chord.height - 2));
-        }
+      if (capo > 0) {
+        final sounding = TextPainter(
+          text: TextSpan(
+            text: bar.chord,
+            style: TextStyle(fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft.withValues(alpha: 0.85)),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        sounding.paint(canvas, Offset(cx + (chord.width - sounding.width) / 2, cy + chord.height - 2));
+      }
 
-        // confidence underline under the chord, in ink
-        final markY = top + barNoH + chordH - 6;
-        final markW = math.min(chord.width, slotW - 14);
-        final markX = cx + (chord.width - markW) / 2;
-        _confidenceMark(canvas, Offset(markX, markY), markW, bar.band, sysReveal);
+      // confidence underline under the chord, in ink
+      final markY = top + barNoH + chordH - 6;
+      final markW = math.min(chord.width, slotW - 14);
+      final markX = cx + (chord.width - markW) / 2;
+      _confidenceMark(canvas, Offset(markX, markY), markW, bar.band, barReveal);
 
-        // hand-drawn circle around the chord being played, or the one just tapped
-        final isTapped = bar.index - 1 == tappedBar;
-        if ((isCurrent && playing) || isTapped) {
-          _pencilCircle(canvas, Rect.fromLTWH(cx - 6, cy - 4, chord.width + 12, chord.height + 6));
-        }
+      // hand-drawn circle around the chord being played, or the one just tapped
+      final isTapped = bar.index - 1 == tappedBar;
+      if ((isCurrent && playing) || isTapped) {
+        _pencilCircle(canvas, Rect.fromLTWH(cx - 6, cy - 4, chord.width + 12, chord.height + 6));
+      }
 
-        // tab staff with the chord's voicing
-        final staffTop = top + barNoH + chordH + 8;
-        final stringGap = staffH / 5;
-        for (var i = 0; i < 6; i++) {
-          final y = staffTop + i * stringGap;
-          final lineW = (slotW - 10) * sysReveal;
-          canvas.drawLine(
-            Offset(x0 + 2, y),
-            Offset(x0 + 2 + lineW, y),
-            Paint()
-              ..strokeWidth = 0.8
-              ..color = kInk.withValues(alpha: 0.45),
-          );
-        }
-        // real tab: numbers only on the strings that are played, centred on their line,
-        // the column sitting in the middle of the bar. While the bar is playing, the string
-        // that the strum is on lights, with a short trail behind it.
-        final shape = voicingFor(bar.chord);
-        final colX = x0 + slotW / 2;
-        final played = <int>[for (var i = 0; i < 6; i++) if (shape[i] != null) i];
-        var litIndex = -1;
-        var litFade = 0.0;
-        if (isCurrent && playing && played.isNotEmpty) {
-          final beatLen = (bar.end - bar.start) / 4;
-          final phase = ((position - bar.start) / beatLen).clamp(0.0, 3.999);
-          final strum = (phase * played.length).floor() % played.length;
-          litIndex = played[strum];
-          litFade = 1 - ((phase * played.length) % 1.0);
-        }
-        for (var i = 0; i < 6; i++) {
-          final fret = shape[i];
-          if (fret == null) continue;
-          final y = staffTop + i * stringGap;
-          final lit = i == litIndex;
-          final tp = TextPainter(
-            text: TextSpan(
-              text: '$fret',
-              style: TextStyle(
-                fontFamily: 'TabMono',
-                fontSize: math.min(11.0, stringGap * 1.35),
-                color: lit ? kAccent : kInk.withValues(alpha: 0.25 + 0.75 * sysReveal),
-              ),
-            ),
-            textDirection: TextDirection.ltr,
-          )..layout();
-          if (lit) {
-            // the mark glows like fresh ink: a soft accent blot behind the number, no neon
-            canvas.drawCircle(
-              Offset(colX, y),
-              math.min(stringGap * 0.95, 9) * (0.85 + 0.15 * litFade),
-              Paint()..color = kAccent.withValues(alpha: 0.10 + 0.12 * litFade),
-            );
-          }
-          canvas.drawRect(
-            Rect.fromCenter(center: Offset(colX, y), width: tp.width + 3, height: tp.height * 0.9),
-            Paint()..color = kPaper,
-          );
-          tp.paint(canvas, Offset(colX - tp.width / 2, y - tp.height / 2));
-          // trail: the string just played keeps a thin accent line for a moment
-          if (lit) {
-            canvas.drawLine(
-              Offset(colX - 16, y),
-              Offset(colX + 16, y),
-              Paint()
-                ..strokeWidth = 1.6
-                ..color = kAccent.withValues(alpha: 0.35 * litFade),
-            );
-          }
-        }
-
-        // barline
+      // tab staff with the chord's voicing
+      final staffTop = top + barNoH + chordH + 8;
+      final stringGap = staffH / 5;
+      for (var i = 0; i < 6; i++) {
+        final y = staffTop + i * stringGap;
         canvas.drawLine(
-          Offset(x0 + slotW - 1, top + barNoH),
-          Offset(x0 + slotW - 1, staffTop + staffH + 5),
+          Offset(x0 + 2, y),
+          Offset(x0 + 2 + (slotW - 10) * barReveal, y),
           Paint()
-            ..strokeWidth = 0.9
-            ..color = kInk.withValues(alpha: 0.35),
+            ..strokeWidth = 0.8
+            ..color = kInk.withValues(alpha: 0.45),
         );
       }
-
-      // beat marks stamp down under the staff, one by one
-      final stampReveal = ((reveal - 0.45) / 0.3).clamp(0.0, 1.0);
-      if (stampReveal > 0) {
-        final staffTop = top + barNoH + chordH + 8;
-        for (var i = 0; i < song.beats.length; i++) {
-          final t = song.beats[i];
-          final idx = song.bars.indexWhere((b) => t >= b.start && t < b.end);
-          if (idx < 0) continue;
-          final sysIdx = idx ~/ _barsPerSystem;
-          if (sysIdx != s) continue;
-          final local = ((stampReveal * song.beats.length) - i).clamp(0.0, 1.0);
-          if (local <= 0) continue;
-          final inSys = idx % _barsPerSystem;
-          final slotW2 = usable / system.length;
-          final bx = left + inSys * slotW2 + ((t - song.bars[idx].start) / (song.bars[idx].end - song.bars[idx].start)) * slotW2;
-          final h = 6 * Curves.easeOutBack.transform(local);
+      final shape = voicingFor(bar.chord);
+      final colX = x0 + slotW / 2;
+      final played = <int>[for (var i = 0; i < 6; i++) if (shape[i] != null) i];
+      var litIndex = -1;
+      var litFade = 0.0;
+      if (isCurrent && playing && played.isNotEmpty) {
+        final beatLen = (bar.end - bar.start) / 4;
+        final phase = ((position - bar.start) / beatLen).clamp(0.0, 3.999);
+        final strum = (phase * played.length).floor() % played.length;
+        litIndex = played[strum];
+        litFade = 1 - ((phase * played.length) % 1.0);
+      }
+      for (var i = 0; i < 6; i++) {
+        final fret = shape[i];
+        if (fret == null) continue;
+        final y = staffTop + i * stringGap;
+        final lit = i == litIndex;
+        final tp = TextPainter(
+          text: TextSpan(
+            text: '$fret',
+            style: TextStyle(
+              fontFamily: 'TabMono',
+              fontSize: math.min(11.0, stringGap * 1.35),
+              color: lit ? kAccent : kInk.withValues(alpha: 0.25 + 0.75 * barReveal),
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        if (lit) {
+          canvas.drawCircle(
+            Offset(colX, y),
+            math.min(stringGap * 0.95, 9) * (0.85 + 0.15 * litFade),
+            Paint()..color = kAccent.withValues(alpha: 0.10 + 0.12 * litFade),
+          );
+        }
+        canvas.drawRect(
+          Rect.fromCenter(center: Offset(colX, y), width: tp.width + 3, height: tp.height * 0.9),
+          Paint()..color = kPaper,
+        );
+        tp.paint(canvas, Offset(colX - tp.width / 2, y - tp.height / 2));
+        if (lit) {
           canvas.drawLine(
-            Offset(bx, staffTop + staffH + 2),
-            Offset(bx, staffTop + staffH + 2 + h),
+            Offset(colX - 16, y),
+            Offset(colX + 16, y),
             Paint()
-              ..strokeWidth = (i % 4 == 0) ? 1.4 : 0.9
-              ..color = kInk.withValues(alpha: 0.5 * local),
+              ..strokeWidth = 1.6
+              ..color = kAccent.withValues(alpha: 0.35 * litFade),
           );
         }
       }
 
-      // system rule (the bottom line of the staff)
-      final staffTop = top + barNoH + chordH + 8;
+      // barline
       canvas.drawLine(
-        Offset(left, staffTop + staffH + 5),
-        Offset(left + usable * sysReveal, staffTop + staffH + 5),
+        Offset(x0 + slotW - 1, top + barNoH),
+        Offset(x0 + slotW - 1, staffTop + staffH + 5),
         Paint()
-          ..strokeWidth = 1.1
-          ..color = kInk.withValues(alpha: 0.5),
+          ..strokeWidth = 0.9
+          ..color = kInk.withValues(alpha: 0.35),
       );
     }
 
-    // playhead: a pencil line down the current bar's column
+    // beat marks under the staff, for the beats that fall on this page
+    final staffTop = top + barNoH + chordH + 8;
+    final stampReveal = ((reveal - 0.45) / 0.3).clamp(0.0, 1.0);
+    if (stampReveal > 0) {
+      for (var i = 0; i < song.beats.length; i++) {
+        final t = song.beats[i];
+        final idx = song.bars.indexWhere((b) => t >= b.start && t < b.end);
+        if (idx < 0 || idx ~/ barsPerPage != page) continue;
+        final local = ((stampReveal * song.beats.length) - i).clamp(0.0, 1.0);
+        if (local <= 0) continue;
+        final inPage = idx - page * barsPerPage;
+        final bar = song.bars[idx];
+        final bx = left + inPage * slotW + ((t - bar.start) / (bar.end - bar.start)) * slotW;
+        final h = 6 * Curves.easeOutBack.transform(local);
+        canvas.drawLine(
+          Offset(bx, staffTop + staffH + 2),
+          Offset(bx, staffTop + staffH + 2 + h),
+          Paint()
+            ..strokeWidth = (i % 4 == 0) ? 1.4 : 0.9
+            ..color = kInk.withValues(alpha: 0.5 * local),
+        );
+      }
+    }
+
+    // system rule
+    canvas.drawLine(
+      Offset(left, staffTop + staffH + 5),
+      Offset(left + usable, staffTop + staffH + 5),
+      Paint()
+        ..strokeWidth = 1.1
+        ..color = kInk.withValues(alpha: 0.5),
+    );
+
+    // playhead: a pencil line down the current bar, when it is on this page
     final currentIdx = song.bars.indexWhere((b) => position >= b.start && position < b.end);
-    if (currentIdx >= 0) {
-      final sys = currentIdx ~/ _barsPerSystem;
-      final inSys = currentIdx % _barsPerSystem;
-      final system = systems[sys];
-      final slotW = usable / system.length;
-      final bar = system[inSys];
+    if (currentIdx >= 0 && currentIdx ~/ barsPerPage == page) {
+      final inPage = currentIdx - page * barsPerPage;
+      final bar = song.bars[currentIdx];
       final frac = ((position - bar.start) / (bar.end - bar.start)).clamp(0.0, 1.0);
-      final x = left + inSys * slotW + frac * slotW;
-      final top = 6 + sys * systemHeight;
-      final bottom = top + barNoH + chordH + 8 + staffH;
+      final x = left + inPage * slotW + frac * slotW;
       canvas.drawLine(
         Offset(x, top + 2),
-        Offset(x, bottom),
+        Offset(x, staffTop + staffH + 5),
         Paint()
           ..strokeWidth = 1.4
           ..color = kAccent.withValues(alpha: 0.85),
