@@ -1,0 +1,570 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+/// The analysis pipeline, ported from the JavaScript reference implementation.
+///
+/// Input is mono PCM at 22050 Hz. Output is tempo, beats, bars with a chord and a confidence,
+/// a key, and sections — the same shape the song screen already draws.
+///
+/// Everything here is deterministic and pure Dart, so it runs in an isolate and can be tested
+/// against synthetic signals with known answers.
+class AnalysisResult {
+  AnalysisResult({
+    required this.bpm,
+    required this.beats,
+    required this.bars,
+    required this.keyName,
+    required this.sections,
+    required this.duration,
+  });
+
+  final double bpm;
+  final List<double> beats;
+  final List<AnalyzedBar> bars;
+  final String keyName;
+  final List<AnalyzedSection> sections;
+  final double duration;
+}
+
+class AnalyzedBar {
+  AnalyzedBar({required this.index, required this.start, required this.end, required this.chord, required this.confidence});
+  final int index;
+  final double start;
+  final double end;
+  final String chord;
+  final double confidence;
+}
+
+class AnalyzedSection {
+  AnalyzedSection({required this.label, required this.start, required this.end});
+  final String label;
+  final double start;
+  final double end;
+}
+
+class Analyzer {
+  Analyzer({this.sampleRate = 22050, this.hop = 512, this.win = 2048});
+
+  final int sampleRate;
+  final int hop;
+  final int win;
+
+  static const _chordTemplates = <String, List<int>>{
+    'C': [0, 4, 7],
+    'C#': [1, 5, 8],
+    'D': [2, 6, 9],
+    'D#': [3, 7, 10],
+    'E': [4, 8, 11],
+    'F': [5, 9, 0],
+    'F#': [6, 10, 1],
+    'G': [7, 11, 2],
+    'G#': [8, 0, 3],
+    'A': [9, 1, 4],
+    'A#': [10, 2, 5],
+    'B': [11, 3, 6],
+  };
+
+  AnalysisResult analyse(Float64List pcm) {
+    final duration = pcm.length / sampleRate;
+    final frames = <Float64List>[];
+    final fft = _Fft(win);
+
+    for (var start = 0; start + win <= pcm.length; start += hop) {
+      final re = Float64List(win);
+      final im = Float64List(win);
+      for (var i = 0; i < win; i++) {
+        // Hann window
+        final w = 0.5 - 0.5 * math.cos(2 * math.pi * i / (win - 1));
+        re[i] = pcm[start + i] * w;
+      }
+      fft.transform(re, im);
+      final mag = Float64List(win ~/ 2);
+      for (var k = 0; k < win ~/ 2; k++) {
+        mag[k] = math.sqrt(re[k] * re[k] + im[k] * im[k]);
+      }
+      frames.add(mag);
+    }
+    if (frames.isEmpty) {
+      return AnalysisResult(bpm: 0, beats: const [], bars: const [], keyName: 'C major', sections: const [], duration: duration);
+    }
+
+    final frameRate = sampleRate / hop;
+    final onsets = _onsetEnvelope(frames);
+    final bpm = _tempo(onsets, frameRate);
+    final beats = _trackBeats(onsets, frameRate, bpm);
+    final chroma = _chroma(frames, fft);
+    final chords = _chords(chroma, beats, frameRate);
+    final key = _key(chroma);
+    final sections = _sections(chroma, frameRate, beats, frameRate);
+
+    final bars = <AnalyzedBar>[];
+    for (var i = 0; i < beats.length - 1; i += 4) {
+      final end = math.min(i + 4, beats.length - 1);
+      if (end <= i) break;
+      // the chord that dominates the bar
+      final counts = <String, double>{};
+      for (var b = i; b < end; b++) {
+        final c = b < chords.length ? chords[b] : null;
+        if (c == null) continue;
+        counts[c.chord] = (counts[c.chord] ?? 0) + c.score;
+      }
+      if (counts.isEmpty) continue;
+      final best = counts.entries.reduce((a, b) => a.value >= b.value ? a : b);
+      final total = counts.values.fold(0.0, (a, b) => a + b);
+      bars.add(AnalyzedBar(
+        index: bars.length + 1,
+        start: beats[i],
+        end: beats[end],
+        chord: best.key,
+        confidence: (best.value / total).clamp(0.0, 1.0),
+      ));
+    }
+
+    return AnalysisResult(
+      bpm: bpm,
+      beats: beats,
+      bars: bars,
+      keyName: key,
+      sections: sections,
+      duration: duration,
+    );
+  }
+
+  // ---------------------------------------------------------------- onsets
+
+  List<double> _onsetEnvelope(List<Float64List> frames) {
+    final flux = List<double>.filled(frames.length, 0);
+    for (var t = 1; t < frames.length; t++) {
+      var sum = 0.0;
+      for (var k = 0; k < frames[t].length; k++) {
+        final d = frames[t][k] - frames[t - 1][k];
+        if (d > 0) sum += d;
+      }
+      flux[t] = sum;
+    }
+    // normalise and remove the local mean so quiet sections do not vanish
+    final out = List<double>.filled(flux.length, 0);
+    for (var t = 0; t < flux.length; t++) {
+      final lo = math.max(0, t - 8);
+      final hi = math.min(flux.length - 1, t + 8);
+      var mean = 0.0;
+      for (var i = lo; i <= hi; i++) {
+        mean += flux[i];
+      }
+      mean /= (hi - lo + 1);
+      out[t] = math.max(0, flux[t] - mean);
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- tempo
+
+  double _tempo(List<double> onsets, double frameRate) {
+    const minBpm = 60.0;
+    const maxBpm = 180.0;
+    final minLag = (frameRate * 60 / maxBpm).floor();
+    final maxLag = (frameRate * 60 / minBpm).ceil();
+    var bestLag = minLag;
+    var best = -1.0;
+    for (var lag = minLag; lag <= maxLag; lag++) {
+      var sum = 0.0;
+      for (var i = 0; i + lag < onsets.length; i++) {
+        sum += onsets[i] * onsets[i + lag];
+      }
+      // a mild prior around 110 BPM keeps octave errors in check
+      final bpm = 60 * frameRate / lag;
+      final prior = math.exp(-0.5 * math.pow(math.log(bpm / 110.0) / 0.6, 2).toDouble());
+      final score = sum * prior;
+      if (score > best) {
+        best = score;
+        bestLag = lag;
+      }
+    }
+    return 60 * frameRate / bestLag;
+  }
+
+  // ---------------------------------------------------------------- beats
+
+  List<double> _trackBeats(List<double> onsets, double frameRate, double bpm) {
+    final period = frameRate * 60 / bpm;
+    if (period <= 1 || onsets.isEmpty) return const [];
+    // dynamic programming: each beat prefers a strong onset near the expected position
+    final n = onsets.length;
+    final score = List<double>.filled(n, 0);
+    final back = List<int>.filled(n, -1);
+    for (var t = 0; t < n; t++) {
+      score[t] = onsets[t];
+      final lo = (t - period * 1.6).floor();
+      final hi = (t - period * 0.4).floor();
+      for (var p = math.max(0, lo); p <= hi && p < t; p++) {
+        final penalty = 0.5 * math.pow(math.log((t - p) / period), 2).toDouble();
+        final candidate = score[p] + onsets[t] - penalty;
+        if (candidate > score[t]) {
+          score[t] = candidate;
+          back[t] = p;
+        }
+      }
+    }
+    var end = 0;
+    for (var t = 1; t < n; t++) {
+      if (score[t] > score[end]) end = t;
+    }
+    final beatsFrames = <int>[end];
+    var cur = end;
+    while (back[cur] >= 0) {
+      cur = back[cur];
+      beatsFrames.add(cur);
+    }
+    final beats = beatsFrames.reversed.map((f) => f / frameRate).toList();
+    // fill any long gaps so the grid stays even
+    final out = <double>[];
+    for (var i = 0; i < beats.length; i++) {
+      out.add(beats[i]);
+      if (i + 1 < beats.length) {
+        final gap = beats[i + 1] - beats[i];
+        if (gap > period / frameRate * 1.6) {
+          var t = beats[i] + period / frameRate;
+          while (t < beats[i + 1] - period / frameRate * 0.5) {
+            out.add(t);
+            t += period / frameRate;
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- chroma
+
+  List<Float64List> _chroma(List<Float64List> frames, _Fft fft) {
+    final out = <Float64List>[];
+    final binHz = sampleRate / win;
+    for (final mag in frames) {
+      final chroma = Float64List(12);
+      for (var k = 1; k < mag.length; k++) {
+        final hz = k * binHz;
+        if (hz < 60 || hz > 2000) continue;
+        final midi = 69 + 12 * (math.log(hz / 440.0) / math.ln2);
+        final pc = ((midi.round() % 12) + 12) % 12;
+        chroma[pc] += mag[k] / math.sqrt(hz / 110.0);
+      }
+      var sum = 0.0;
+      for (final v in chroma) {
+        sum += v;
+      }
+      if (sum > 0) {
+        for (var i = 0; i < 12; i++) {
+          chroma[i] /= sum;
+        }
+      }
+      out.add(chroma);
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- chords
+
+  List<_ChordFrame> _chords(List<Float64List> chroma, List<double> beats, double frameRate) {
+    // average chroma per beat, then Viterbi over the 12 major and 12 minor triads
+    final names = <String>[];
+    final templates = <List<double>>[];
+    for (final e in _chordTemplates.entries) {
+      final t = List<double>.filled(12, 0);
+      for (final pc in e.value) {
+        t[pc] = 1;
+      }
+      names.add(e.key);
+      templates.add(t);
+      final m = List<double>.filled(12, 0);
+      for (final pc in e.value) {
+        m[pc] = 1;
+      }
+      m[(e.value[1] - 4 + 12) % 12] = 0; // third
+      m[(e.value[1] - 3 + 12) % 12] = 1; // minor third
+      names.add('${e.key}m');
+      templates.add(m);
+    }
+
+    final perBeat = <Float64List>[];
+    for (var i = 0; i < beats.length - 1; i++) {
+      final a = (beats[i] * frameRate).round();
+      final b = (beats[i + 1] * frameRate).round();
+      final acc = Float64List(12);
+      var count = 0;
+      for (var f = a; f < b && f < chroma.length; f++) {
+        for (var k = 0; k < 12; k++) {
+          acc[k] += chroma[f][k];
+        }
+        count++;
+      }
+      if (count > 0) {
+        for (var k = 0; k < 12; k++) {
+          acc[k] /= count;
+        }
+      }
+      perBeat.add(acc);
+    }
+
+    final n = perBeat.length;
+    final scores = List<List<double>>.generate(n, (_) => List<double>.filled(names.length, 0));
+    for (var i = 0; i < n; i++) {
+      for (var c = 0; c < names.length; c++) {
+        var dot = 0.0;
+        var norm = 0.0;
+        for (var k = 0; k < 12; k++) {
+          dot += perBeat[i][k] * templates[c][k];
+          norm += templates[c][k] * templates[c][k];
+        }
+        scores[i][c] = dot / math.sqrt(norm == 0 ? 1 : norm);
+      }
+    }
+    // Viterbi with a switching penalty so the chord does not flicker
+    final dp = List<List<double>>.generate(n, (_) => List<double>.filled(names.length, 0));
+    final back = List<List<int>>.generate(n, (_) => List<int>.filled(names.length, 0));
+    if (n > 0) {
+      for (var c = 0; c < names.length; c++) {
+        dp[0][c] = scores[0][c];
+      }
+      for (var i = 1; i < n; i++) {
+        for (var c = 0; c < names.length; c++) {
+          var best = -1e9;
+          var bestPrev = c;
+          for (var p = 0; p < names.length; p++) {
+            final penalty = p == c ? 0.0 : 0.12;
+            final v = dp[i - 1][p] - penalty;
+            if (v > best) {
+              best = v;
+              bestPrev = p;
+            }
+          }
+          dp[i][c] = best + scores[i][c];
+          back[i][c] = bestPrev;
+        }
+      }
+    }
+    var bestLast = 0;
+    var bestScore = -1e9;
+    for (var c = 0; c < names.length; c++) {
+      if (n > 0 && dp[n - 1][c] > bestScore) {
+        bestScore = dp[n - 1][c];
+        bestLast = c;
+      }
+    }
+    final path = List<int>.filled(n, 0);
+    var cur = bestLast;
+    for (var i = n - 1; i >= 0; i--) {
+      path[i] = cur;
+      cur = back[i][cur];
+    }
+    return [
+      for (var i = 0; i < n; i++) _ChordFrame(names[path[i]], scores[i][path[i]]),
+    ];
+  }
+
+  // ---------------------------------------------------------------- key
+
+  String _key(List<Float64List> chroma) {
+    const major = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+    const minor = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+    final avg = Float64List(12);
+    for (final c in chroma) {
+      for (var i = 0; i < 12; i++) {
+        avg[i] += c[i];
+      }
+    }
+    var best = -1e9;
+    var bestName = 'C major';
+    const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    for (var root = 0; root < 12; root++) {
+      for (final isMinor in [false, true]) {
+        final profile = isMinor ? minor : major;
+        var score = 0.0;
+        for (var i = 0; i < 12; i++) {
+          score += avg[(root + i) % 12] * profile[i];
+        }
+        if (score > best) {
+          best = score;
+          bestName = '${names[root]} ${isMinor ? "minor" : "major"}';
+        }
+      }
+    }
+    return bestName;
+  }
+
+  // ---------------------------------------------------------------- sections
+
+  List<AnalyzedSection> _sections(List<Float64List> chroma, double frameRate, List<double> beats, double beatRate) {
+    if (beats.length < 8) {
+      return [AnalyzedSection(label: 'A', start: 0, end: chroma.length / frameRate)];
+    }
+    // novelty: distance between the average chroma of consecutive 4-bar windows
+    final barLen = 4;
+    final scores = <double>[];
+    for (var i = barLen; i < beats.length - barLen; i += barLen) {
+      final a = _avgChroma(chroma, frameRate, beats[i - barLen], beats[i]);
+      final b = _avgChroma(chroma, frameRate, beats[i], beats[math.min(i + barLen, beats.length - 1)]);
+      var d = 0.0;
+      for (var k = 0; k < 12; k++) {
+        d += (a[k] - b[k]).abs();
+      }
+      scores.add(d);
+    }
+    final sections = <AnalyzedSection>[];
+    var start = 0.0;
+    var label = 0;
+    for (var i = 0; i < scores.length; i++) {
+      final threshold = scores.reduce(math.max) * 0.55;
+      if (scores[i] >= threshold) {
+        final t = beats[math.min((i + 1) * barLen, beats.length - 1)];
+        if (t - start > 2) {
+          sections.add(AnalyzedSection(
+            label: String.fromCharCode(65 + (label % 4)),
+            start: start,
+            end: t,
+          ));
+          label++;
+          start = t;
+        }
+      }
+    }
+    sections.add(AnalyzedSection(
+      label: String.fromCharCode(65 + (label % 4)),
+      start: start,
+      end: chroma.length / frameRate,
+    ));
+    return sections;
+  }
+
+  Float64List _avgChroma(List<Float64List> chroma, double frameRate, double from, double to) {
+    final out = Float64List(12);
+    final a = (from * frameRate).round();
+    final b = (to * frameRate).round();
+    var n = 0;
+    for (var f = a; f < b && f < chroma.length; f++) {
+      for (var k = 0; k < 12; k++) {
+        out[k] += chroma[f][k];
+      }
+      n++;
+    }
+    if (n > 0) {
+      for (var k = 0; k < 12; k++) {
+        out[k] /= n;
+      }
+    }
+    return out;
+  }
+}
+
+class _ChordFrame {
+  _ChordFrame(this.chord, this.score);
+  final String chord;
+  final double score;
+}
+
+/// In-place iterative radix-2 FFT.
+class _Fft {
+  _Fft(int n) : _n = n {
+    _rev = Int32List(n);
+    var bits = 0;
+    while ((1 << bits) < n) {
+      bits++;
+    }
+    for (var i = 0; i < n; i++) {
+      var r = 0;
+      for (var b = 0; b < bits; b++) {
+        if ((i & (1 << b)) != 0) r |= 1 << (bits - 1 - b);
+      }
+      _rev[i] = r;
+    }
+  }
+
+  final int _n;
+  late final Int32List _rev;
+
+  void transform(Float64List re, Float64List im) {
+    for (var i = 0; i < _n; i++) {
+      final j = _rev[i];
+      if (j > i) {
+        final tr = re[i];
+        re[i] = re[j];
+        re[j] = tr;
+        final ti = im[i];
+        im[i] = im[j];
+        im[j] = ti;
+      }
+    }
+    for (var len = 2; len <= _n; len <<= 1) {
+      final ang = -2 * math.pi / len;
+      final wRe = math.cos(ang);
+      final wIm = math.sin(ang);
+      for (var i = 0; i < _n; i += len) {
+        var curRe = 1.0;
+        var curIm = 0.0;
+        for (var k = 0; k < len ~/ 2; k++) {
+          final uRe = re[i + k];
+          final uIm = im[i + k];
+          final vRe = re[i + k + len ~/ 2] * curRe - im[i + k + len ~/ 2] * curIm;
+          final vIm = re[i + k + len ~/ 2] * curIm + im[i + k + len ~/ 2] * curRe;
+          re[i + k] = uRe + vRe;
+          im[i + k] = uIm + vIm;
+          re[i + k + len ~/ 2] = uRe - vRe;
+          im[i + k + len ~/ 2] = uIm - vIm;
+          final nextRe = curRe * wRe - curIm * wIm;
+          curIm = curRe * wIm + curIm * wRe;
+          curRe = nextRe;
+        }
+      }
+    }
+  }
+}
+
+/// Minimal WAV reader: 16-bit PCM, any sample rate, mono or stereo, downmixed to mono.
+Float64List? decodeWav(Uint8List bytes, {int targetRate = 22050}) {
+  if (bytes.length < 44) return null;
+  final bd = ByteData.sublistView(bytes);
+  if (String.fromCharCodes(bytes.sublist(0, 4)) != 'RIFF') return null;
+  var pos = 12;
+  int? channels;
+  int? rate;
+  int? bits;
+  int? dataStart;
+  int? dataLen;
+  while (pos + 8 <= bytes.length) {
+    final id = String.fromCharCodes(bytes.sublist(pos, pos + 4));
+    final size = bd.getUint32(pos + 4, Endian.little);
+    if (id == 'fmt ') {
+      channels = bd.getUint16(pos + 10, Endian.little);
+      rate = bd.getUint32(pos + 12, Endian.little);
+      bits = bd.getUint16(pos + 22, Endian.little);
+    } else if (id == 'data') {
+      dataStart = pos + 8;
+      dataLen = size;
+      break;
+    }
+    pos += 8 + size + (size.isOdd ? 1 : 0);
+  }
+  if (channels == null || rate == null || bits == null || dataStart == null || dataLen == null) return null;
+  if (bits != 16) return null;
+  final frames = dataLen ~/ (2 * channels);
+  final mono = Float64List(frames);
+  for (var i = 0; i < frames; i++) {
+    var sum = 0.0;
+    for (var c = 0; c < channels; c++) {
+      sum += bd.getInt16(dataStart + (i * channels + c) * 2, Endian.little) / 32768.0;
+    }
+    mono[i] = sum / channels;
+  }
+  if (rate == targetRate) return mono;
+  // linear resample to the pipeline rate
+  final ratio = targetRate / rate;
+  final outLen = (frames * ratio).floor();
+  final out = Float64List(outLen);
+  for (var i = 0; i < outLen; i++) {
+    final src = i / ratio;
+    final i0 = src.floor().clamp(0, frames - 1);
+    final i1 = math.min(i0 + 1, frames - 1);
+    final frac = src - i0;
+    out[i] = mono[i0] * (1 - frac) + mono[i1] * frac;
+  }
+  return out;
+}

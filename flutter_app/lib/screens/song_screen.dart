@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../audio/chord_synth.dart';
+import 'analyse_screen.dart';
 import 'tuner_screen.dart';
 import '../models/envelope.dart';
 import '../models/song_analysis.dart';
@@ -257,6 +258,14 @@ class _Notebook extends StatelessWidget {
                   const Text('دفتر العزف',
                       style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
                   const Spacer(),
+                  GestureDetector(
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const AnalyseScreen()),
+                    ),
+                    child: const Text('حلّل ملف',
+                        style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInk)),
+                  ),
+                  const SizedBox(width: 12),
                   GestureDetector(
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const TunerScreen()),
