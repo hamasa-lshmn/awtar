@@ -1,63 +1,98 @@
-# أوتار — Awtar
+# أوتار · Awtar
 
-A free, browser-only guitar workbench: tune by microphone, turn a recording into chords
-with a tempo and a bar grid, turn a sheet (MusicXML/MIDI) or a clean recording into tab,
-and look up maqamat on the fretboard.
+### [⬇ Download the Android app (APK, 81 MB)](https://github.com/hamasa-lshmn/awtar/releases/download/latest/awtar-arm64-debug.apk)
 
-Everything runs on the device. No accounts, no uploads, no server.
+Debug build for testing — not a published app. Android 8+, arm64. Open the file on the phone and
+allow "install unknown apps" for the app you downloaded it with. It is debug-signed: it cannot go
+to a store, and a later signed build cannot update over it without uninstalling first. Every push
+to `main` replaces the file behind that link, so it always points at the newest build.
 
-**Live:** https://hamasa-lshmn.github.io/awtar/
+![The song screen: a printed sheet on warm paper, chord symbols in a book face, six-line tab staff per bar, a pencil playhead and a hand-drawn circle around the chord being played](docs/screenshot.png)
 
-## What it does
+Awtar is a guitar workbench that reads like a musician's notebook: paper, ink, and one pencil red.
+It analyses a recording, charts the chords, and prints the tab.
 
-| Station | What it does | Honest limit |
-| --- | --- | --- |
-| دوزان / Tuner | Microphone pitch detection (own YIN implementation), note, octave, cents, nearest open string for the chosen tuning | One string at a time, quiet room. Full chords and room noise confuse it. |
-| تحليل / Analyse | Audio file or microphone recording → tempo, bar grid, chord per bar with a confidence strip, key/scale, sections, closest maqam | Chords are read from the recording. Distortion, drums and vocals lower accuracy. Every chord shows its confidence. |
-| تاب / Tab | MusicXML (.xml/.musicxml/.mxl) and MIDI in, or the analysed audio; output is six-line band-style tab (e B G D A E, numbers on lines, `~~~` for held, `|` per bar, `M1` labels) | Sheet → tab is exact. Audio → tab goes through note detection and is much weaker on a full mix. Images/PDFs of sheet music are **not** supported: no free, dependable OMR route exists in the browser. |
-| مقامات / Maqamat | 16 maqamat with Arabic + English names, scale degrees in cents, and the notes on the fretboard of the chosen instrument | Fretted instruments cannot play quarter tones exactly; the map shows the nearest fret. |
-| مكتبتي / Library | Songs you analysed, stored in IndexedDB on this device only | Clearing site data clears the library. |
-| إعدادات / Settings | Language, instrument (standard / drop D / oud / bass), reference pitch 432/440/442, reduced motion, light theme | — |
+## What it does today
 
-## Instruments
+* **The song screen** — a lead-sheet layout: one column per bar, the chord symbol set in a book face,
+  and a six-line tab staff carrying that chord's voicing as fret numbers on the lines.
+* **Confidence you can see** — every chord's certainty is printed as the chord's underline: solid for
+  sure, dashed for medium, dotted for guessing. Confidence is never colour alone.
+* **Playback that moves the page** — the playhead is a pencil line, the chord being played is circled
+  by hand, the string the strum is on lights in the tab, and the beat lifts the whole sheet.
+* **Launch** — six strings draw and tune themselves with synthesised plucks at their open pitches,
+  the title writes itself, then the sheet opens.
 
-* Guitar, standard: E2 A2 D3 G3 B3 E4
-* Guitar, drop D: D2 A2 D3 G3 B3 E4
-* Bass, 4 strings: E1 A1 D2 G2
-* Oud, Arabic tuning: C2 F2 A2 D3 G3 C4
+Not in this build yet: analysing your own audio, sheet-to-tab, the tuner, the maqam reference, and
+the band arrangement screen. The arrangement *model* exists and is tested; it has no UI yet.
 
-## Libraries and licences
+## How it works
 
-| Piece | Licence | Notes |
-| --- | --- | --- |
-| Own DSP (`js/dsp/*`) | MIT (this repo) | FFT, harmonic pitch-class profile, chord templates + Viterbi, onset/tempo/beat tracking, key profiles, section novelty, YIN pitch detection, tab assignment |
-| [Basic Pitch](https://github.com/spotify/basic-pitch) (`@spotify/basic-pitch` 1.0.1) | Apache-2.0 | Audio → note events, runs in the browser on TensorFlow.js |
-| [TensorFlow.js](https://github.com/tensorflow/tfjs) 4.22.0 | Apache-2.0 | Backend for Basic Pitch |
-| [@tonejs/midi](https://github.com/Tonejs/Midi) 2.0.28 | MIT | MIDI parsing |
-| [MaqamWorld](https://www.maqamworld.com/) | reference data, cited per maqam | Scale degrees taken from each page's own note frequencies |
-| Reem Kufi, IBM Plex Sans Arabic, JetBrains Mono, Space Grotesk | SIL Open Font License 1.1 | self-hosted in `fonts/` |
+**Pipeline (as built in the earlier web prototype, being ported to Dart):**
 
-Rejected after testing: `pitchy` (0BSD, maintained, accurate — but its only dependency
-`fft.js` ships without a licence file, so the app uses an own YIN detector that measured
-the same accuracy), `essentia.js` (AGPL-3.0, 3 MB wasm), `@magenta/music` (stale since 2022,
-12 MB), OpenSheetMusicDisplay (BSD-3 but a full notation renderer, unnecessary here),
-Audiveris (AGPL, desktop Java) and oemer (MIT but Python/desktop) for OMR.
+1. **Decode** the audio and resample to 22.05 kHz mono.
+2. **Beats and tempo** first, because everything else is placed on bars: a spectral-flux onset
+   envelope, an autocorrelation tempo estimate with a log-normal prior around 110 BPM, then a
+   dynamic-programming beat tracker whose beats snap to onset peaks. Downbeat phase is chosen by
+   onset energy in 4/4.
+3. **Chroma** per frame — a harmonic pitch-class profile: an FFT, harmonic salience per pitch, folded
+   to twelve bins.
+4. **Chords** by template matching against a harmonic model of each chord (root, third, fifth and
+   seventh with their expected overtones), smoothed with a Viterbi pass so it does not flicker.
+   Confidence comes from the gap between the best and second-best template plus how much of the bar
+   agrees.
+5. **Key and sections** from the same chroma: Krumhansl-style profiles for key, beat-synchronous
+   self-similarity and a novelty curve for sections.
+6. **Transcription** (audio → notes) with Spotify's Basic Pitch on TensorFlow Lite, then **tab
+   assignment**: each note to a string and fret, preferring a small fret span, open strings where they
+   sound right, and the chosen tuning (standard, drop D, bass, Arabic oud).
+7. **Arrangement** — the analysed chart becomes a suggested part per instrument: rhythm voicings with
+   a capo suggestion, bass roots with walking approaches, keyboard pads above the guitar's register,
+   oud inside its range, a 4/4 percussion pattern, and vocal sections. Every part is labelled a
+   suggestion, and a part that depends on a melody says so when the melody is not known.
 
-## Measured accuracy
+**Computed on the device:** the interface, the animation, the fretboard, the arrangement logic, and
+the audio playback. **Precomputed:** the demo clip's analysis (chords, beats, sections, loudness and
+brightness envelopes) is generated offline and shipped as an asset, so the screen animates real data
+on the first frame instead of waiting on on-device analysis. Live analysis is the next stage and will
+replace the asset behind the same model.
 
-Synthetic ground-truth benchmarks live in `bench/`. Numbers and method: `EXPERIMENTS.md`.
+**Stack:** Flutter and Dart. The sheet, the strings and the fretboard are `CustomPainter`s drawing on
+one canvas; the type is Amiri (Arabic book face), IBM Plex Sans Arabic and JetBrains Mono for tab.
+Audio playback is `audioplayers`; the launch plucks are synthesised in Dart as WAV bytes rather than
+shipped as clips. No network calls at runtime.
 
-## Run locally
+**Builds:** every push to `main` runs GitHub Actions (`flutter analyze`, `flutter test`,
+`flutter build apk --debug --target-platform android-arm64`), uploads the APK as a workflow artifact,
+and attaches it to the rolling `latest` prerelease — the download link at the top of this page. The
+same workflow also builds a web bundle, which exists only so the interface can be recorded on a
+machine without an Android device.
 
-```
-python3 -m http.server 8000
-# open http://127.0.0.1:8000
-```
+## Tests
 
-No build step. The note-detection model (`model/`) and its JS bundle (`js/lib/audio-notes.bundle.js`)
-are committed so the app works offline after the first load.
+`flutter test` covers the arrangement model (15 tests): bass roots match every chord, bass approach
+notes move by a step into the next root, keyboard stays above the guitar, guitar voicings are real
+playable shapes, the capo suggestion never makes the shapes harder, oud stays in range, percussion
+has a kick on every downbeat, and every part that needs a melody admits when it does not have one.
 
-## Privacy
+## Limits, stated plainly
 
-No analytics, no cookies, no network calls after the page loads. The microphone is only opened
-when you press the tuner or record button, and audio never leaves the device.
+* Chords are read from the recording, so distortion, drums and vocals lower accuracy; the interface
+  shows the confidence rather than hiding it.
+* Audio-to-tab goes through note detection: good on clean guitar, weak on a full mix.
+* The arrangement parts are musically valid but still generic patterns, not a transcription of the
+  original arrangement.
+* The frame rate has been measured in a headless browser, not on a phone. No device number is claimed.
+
+## Repository layout
+
+| Path | What it is |
+| --- | --- |
+| `flutter_app/` | The Android app (Flutter). `lib/screens/song_screen.dart` is the sheet, `lib/arrange/` the arrangement model, `lib/models/` the analysis and envelope models. |
+| `js/`, `css/`, `index.html` | The earlier browser prototype: the full analysis pipeline in JavaScript, a tuner, sheet-to-tab and a maqam reference. Kept as the reference implementation the Dart port follows. |
+| `.github/workflows/` | The Flutter build and the web prototype's build. |
+| `docs/` | Screenshots. |
+
+## Licence
+
+MIT.
