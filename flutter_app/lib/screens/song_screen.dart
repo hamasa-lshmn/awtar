@@ -504,14 +504,15 @@ class SheetPainter extends CustomPainter {
     }
     if (systems.isEmpty) return;
 
-    final systemHeight = math.min(150.0, (size.height - 10) / systems.length);
-    final barNoH = 14.0;
-    final chordH = 38.0;
-    final staffH = 52.0;
+    // the sheet owns the page: systems share the height instead of clustering at the top
+    final systemHeight = (size.height - 8) / systems.length;
+    final barNoH = 16.0;
+    final chordH = math.min(systemHeight * 0.26, 62.0);
+    final staffH = math.min(systemHeight * 0.36, 120.0);
 
     for (var s = 0; s < systems.length; s++) {
       final system = systems[s];
-      final top = 6 + s * systemHeight;
+      final top = 4 + s * systemHeight;
       // each system is drawn in sequence: staff lines first, then the chord marks land
       final sysReveal = ((reveal - s * 0.18) / 0.55).clamp(0.0, 1.0);
       final slotW = usable / system.length;
@@ -534,7 +535,8 @@ class SheetPainter extends CustomPainter {
 
         // chord symbol
         final land = isCurrent ? (0.92 + 0.08 * landing) : 1.0;
-        final chordSize = (isCurrent ? 30.0 : 24.0) * land;
+        final base = (chordH * 0.78).clamp(22.0, 48.0);
+        final chordSize = (isCurrent ? base * 1.18 : base) * land;
         final chord = TextPainter(
           text: TextSpan(
             text: bar.chord,
