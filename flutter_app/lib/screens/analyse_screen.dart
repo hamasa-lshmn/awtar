@@ -7,6 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../analysis/pipeline.dart';
+import '../analysis/platform_audio.dart';
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
 /// Analyse a file from the phone.
@@ -54,43 +55,54 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
         _progress = 0.15;
       });
 
-      final bytes = await File(path).readAsBytes();
       final lower = path.toLowerCase();
-      if (!lower.endsWith('.wav')) {
+      String? formatLabel;
+      Float64List? pcm;
+      if (lower.endsWith('.wav')) {
+        final bytes = await File(path).readAsBytes();
+        pcm = decodeWav(bytes);
+        formatLabel = 'WAV';
+        if (pcm == null) {
+          setState(() {
+            _busy = false;
+            _status = 'الملف مش WAV صالح (محتاج 16-bit PCM)';
+          });
+          return;
+        }
+      } else {
         setState(() {
-          _busy = false;
-          _status = 'الملف ده (${lower.split(".").last}) لسه مش مدعوم — '
-              'فك الترميز على الجهاز لـ m4a و mp3 جاي في البيلد اللي بعده. جرّب WAV دلوقتي.';
+          _status = 'بفك الترميز بفك الترميز بتاع أندرويد…';
+          _progress = 0.3;
         });
-        return;
+        final info = await PlatformAudio.describe(path);
+        formatLabel = (info['mime'] as String?) ?? lower.split('.').last;
+        final decoded = await PlatformAudio.decodePcm(path);
+        pcm = Float64List.fromList(decoded);
+        if (pcm.isEmpty) {
+          setState(() {
+            _busy = false;
+            _status = 'الجهاز مش قادر يفك ترميز الملف ده ($formatLabel)';
+          });
+          return;
+        }
       }
 
       setState(() {
-        _status = 'بفك الترميز…';
-        _progress = 0.3;
+        _status = 'بحلل…';
+        _progress = 0.55;
       });
+      final samples = pcm;
       final stopwatch = Stopwatch()..start();
-      final result = await Isolate.run(() {
-        final pcm = decodeWav(bytes);
-        if (pcm == null) return null;
-        return Analyzer().analyse(pcm);
-      });
+      final result = await Isolate.run(() => Analyzer().analyse(samples));
       stopwatch.stop();
       if (!mounted) return;
-      if (result == null) {
-        setState(() {
-          _busy = false;
-          _status = 'الملف مش WAV صالح (محتاج 16-bit PCM)';
-        });
-        return;
-      }
       setState(() {
         _busy = false;
         _progress = 1;
         _result = result;
         _elapsed = stopwatch.elapsedMilliseconds / 1000;
         _status = 'خلص';
-        _formatNote = 'WAV · ${result.duration.toStringAsFixed(1)} ثانية · اتحسب على الجهاز';
+        _formatNote = '$formatLabel · ${result.duration.toStringAsFixed(1)} ثانية · اتحسب على الجهاز';
       });
     } catch (e) {
       if (!mounted) return;

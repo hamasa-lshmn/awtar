@@ -47,6 +47,7 @@ class ChordSynth {
       if (fret == null) continue;
       out.add(openMidi[s] + fret);
     }
+    out.sort();
     return out;
   }
 

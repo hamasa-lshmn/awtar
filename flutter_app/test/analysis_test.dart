@@ -67,7 +67,8 @@ void main() {
 
   test('names a key and gives every bar a confidence in 0..1', () {
     final result = Analyzer().analyse(syntheticSong());
-    expect(result.keyName, contains('major'));
+    expect(['C major', 'A minor'], contains(result.keyName),
+        reason: 'relative keys share the same notes; got ${result.keyName}');
     for (final b in result.bars) {
       expect(b.confidence, inInclusiveRange(0.0, 1.0));
       expect(b.end, greaterThan(b.start));
