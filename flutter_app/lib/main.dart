@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'screens/launch_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/reference_screen.dart';
 
 // Awtar: the musician notebook. Paper, ink, one pencil red.
 void main() => runApp(const AwtarApp());
@@ -34,12 +35,15 @@ class _Root extends StatefulWidget {
 
 class _RootState extends State<_Root> {
   bool _launched = false;
+  static const _start = String.fromEnvironment('AWTAR_START');
 
   @override
   Widget build(BuildContext context) {
     if (!_launched) {
       return LaunchScreen(onDone: () => setState(() => _launched = true));
     }
+    // a deterministic start screen for screenshots: --dart-define=AWTAR_START=reference
+    if (_start == 'reference') return const ReferenceScreen();
     return const HomeScreen();
   }
 }
