@@ -64,6 +64,23 @@ The pipeline, as built in the earlier web prototype and being ported to Dart:
 * Audio-to-tab goes through note detection — good on clean guitar, weak on a full mix.
 * The arrangement parts are musically valid but still generic patterns, not a transcription of the original arrangement.
 * The frame rate has been measured in a headless browser, not on a phone. No device number is claimed.
+* **Chord accuracy, measured, not claimed.** Six-case corpus (`tools/corpus.py`, exact ground truth
+  because each case is synthesised): clean acoustic, full band with drums and bass, minor key, slow
+  harmonic rhythm, sevenths, and a hijaz-flavoured progression. Bar boundaries 100%, tempo within
+  1 BPM, and per case:
+
+  | Case | Root | Maj/min | Exact | Bars | BPM |
+  | --- | --- | --- | --- | --- | --- |
+  | clean_acoustic | 75% | 75% | 75% | 8/8 | 92/92 |
+  | full_band | 75% | 75% | 75% | 8/8 | 103/104 |
+  | minor_key | 75% | 75% | 75% | 8/8 | 89/88 |
+  | slow_harmony | 75% | 75% | 75% | 8/8 | 76/76 |
+  | sevenths | 75% | 75% | 75% | 8/8 | 112/112 |
+  | maqam_flavour | 100% | 100% | 100% | 8/8 | 83/84 |
+  | **mean** | **79%** | **79%** | **79%** | **8/8** | |
+
+  The remaining misses are minor chords read as their relative-major seventh (Am heard as Fmaj7: they
+  differ by one note). Run `dart run tools/measure.dart` to reproduce the table.
 
 ## Repository layout
 

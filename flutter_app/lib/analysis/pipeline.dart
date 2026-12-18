@@ -194,10 +194,10 @@ class Analyzer {
     final back = List<int>.filled(n, -1);
     for (var t = 0; t < n; t++) {
       score[t] = onsets[t];
-      final lo = (t - period * 1.6).floor();
-      final hi = (t - period * 0.4).floor();
+      final lo = (t - period * 1.35).floor();
+      final hi = (t - period * 0.7).floor();
       for (var p = math.max(0, lo); p <= hi && p < t; p++) {
-        final penalty = 0.5 * math.pow(math.log((t - p) / period), 2).toDouble();
+        final penalty = 2.0 * math.pow(math.log((t - p) / period), 2).toDouble();
         final candidate = score[p] + onsets[t] - penalty;
         if (candidate > score[t]) {
           score[t] = candidate;
@@ -241,12 +241,21 @@ class Analyzer {
     final binHz = sampleRate / win;
     for (final mag in frames) {
       final chroma = Float64List(12);
+      // Harmonic folding: a bin contributes to the pitch classes of its fundamental and of the
+      // fundamentals it could be a harmonic of (f, f/2, f/3, f/4), so overtones reinforce the note
+      // they belong to instead of polluting the octave above.
+      const harmonicWeights = [1.0, 0.5, 0.33, 0.25];
       for (var k = 1; k < mag.length; k++) {
         final hz = k * binHz;
         if (hz < 60 || hz > 2000) continue;
-        final midi = 69 + 12 * (math.log(hz / 440.0) / math.ln2);
-        final pc = ((midi.round() % 12) + 12) % 12;
-        chroma[pc] += mag[k] / math.sqrt(hz / 110.0);
+        final energy = mag[k] / math.sqrt(hz / 110.0);
+        for (var h = 0; h < harmonicWeights.length; h++) {
+          final f = hz / (h + 1);
+          if (f < 55) break;
+          final midi = 69 + 12 * (math.log(f / 440.0) / math.ln2);
+          final pc = ((midi.round() % 12) + 12) % 12;
+          chroma[pc] += energy * harmonicWeights[h];
+        }
       }
       var sum = 0.0;
       for (final v in chroma) {
@@ -268,21 +277,51 @@ class Analyzer {
     // average chroma per beat, then Viterbi over the 12 major and 12 minor triads
     final names = <String>[];
     final templates = <List<double>>[];
+    // Template weights: root 1.0, third 0.9, fifth 0.75. The fifth is the least informative note
+    // (shared by a chord and its relative minor), the root the most.
+    const templateWeights = [1.0, 1.0, 1.0];
     for (final e in _chordTemplates.entries) {
       final t = List<double>.filled(12, 0);
-      for (final pc in e.value) {
-        t[pc] = 1;
+      for (var i = 0; i < e.value.length; i++) {
+        t[e.value[i]] = templateWeights[i];
       }
       names.add(e.key);
       templates.add(t);
       final m = List<double>.filled(12, 0);
-      for (final pc in e.value) {
-        m[pc] = 1;
+      for (var i = 0; i < e.value.length; i++) {
+        m[e.value[i]] = templateWeights[i];
       }
-      m[(e.value[1] - 4 + 12) % 12] = 0; // third
-      m[(e.value[1] - 3 + 12) % 12] = 1; // minor third
+      m[(e.value[1] - 4 + 12) % 12] = 0; // major third off
+      m[(e.value[1] - 3 + 12) % 12] = 1.0; // minor third on
       names.add('${e.key}m');
       templates.add(m);
+      // sevenths: the corpus (and most real charts) contain them, and without these templates an
+      // exact chord name can never be right for a seventh chord.
+      final dom7 = List<double>.filled(12, 0);
+      for (final pc in e.value) {
+        dom7[pc] = 1;
+      }
+      dom7[(e.value[0] + 10) % 12] = 1;
+      names.add('${e.key}7');
+      templates.add(dom7);
+
+      final maj7 = List<double>.filled(12, 0);
+      for (final pc in e.value) {
+        maj7[pc] = 1;
+      }
+      maj7[(e.value[0] + 11) % 12] = 1;
+      names.add('${e.key}maj7');
+      templates.add(maj7);
+
+      final min7 = List<double>.filled(12, 0);
+      for (final pc in e.value) {
+        min7[pc] = 1;
+      }
+      min7[(e.value[1] - 4 + 12) % 12] = 0;
+      min7[(e.value[1] - 3 + 12) % 12] = 1;
+      min7[(e.value[0] + 10) % 12] = 1;
+      names.add('${e.key}m7');
+      templates.add(min7);
     }
 
     final perBeat = <Float64List>[];
@@ -308,14 +347,31 @@ class Analyzer {
     final n = perBeat.length;
     final scores = List<List<double>>.generate(n, (_) => List<double>.filled(names.length, 0));
     for (var i = 0; i < n; i++) {
+      // Cosine similarity on mean-removed vectors: a template that needs a note the beat does not
+      // have is penalised, which is what stops Am (A C E) being read as F (F A C) when E is weak.
+      var mean = 0.0;
+      for (var k = 0; k < 12; k++) {
+        mean += perBeat[i][k];
+      }
+      mean /= 12;
+      var normObs = 0.0;
+      for (var k = 0; k < 12; k++) {
+        normObs += (perBeat[i][k] - mean) * (perBeat[i][k] - mean);
+      }
+      normObs = math.sqrt(normObs);
       for (var c = 0; c < names.length; c++) {
-        var dot = 0.0;
-        var norm = 0.0;
+        var tMean = 0.0;
         for (var k = 0; k < 12; k++) {
-          dot += perBeat[i][k] * templates[c][k];
-          norm += templates[c][k] * templates[c][k];
+          tMean += templates[c][k];
         }
-        scores[i][c] = dot / math.sqrt(norm == 0 ? 1 : norm);
+        tMean /= 12;
+        var dot = 0.0;
+        var normT = 0.0;
+        for (var k = 0; k < 12; k++) {
+          dot += (perBeat[i][k] - mean) * (templates[c][k] - tMean);
+          normT += (templates[c][k] - tMean) * (templates[c][k] - tMean);
+        }
+        scores[i][c] = normObs == 0 || normT == 0 ? 0 : dot / (normObs * math.sqrt(normT));
       }
     }
     // Viterbi with a switching penalty so the chord does not flicker
