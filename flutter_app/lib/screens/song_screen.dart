@@ -504,11 +504,12 @@ class SheetPainter extends CustomPainter {
     }
     if (systems.isEmpty) return;
 
-    // the sheet owns the page: systems share the height instead of clustering at the top
+    // the sheet owns the page: each system fills its band, so the page has no hole in it
     final systemHeight = (size.height - 8) / systems.length;
     final barNoH = 16.0;
-    final chordH = math.min(systemHeight * 0.26, 62.0);
-    final staffH = math.min(systemHeight * 0.36, 120.0);
+    final inner = systemHeight - barNoH - 18;
+    final chordH = inner * 0.34;
+    final staffH = inner * 0.62;
 
     for (var s = 0; s < systems.length; s++) {
       final system = systems[s];
@@ -579,25 +580,31 @@ class SheetPainter extends CustomPainter {
               ..color = kInk.withValues(alpha: 0.45),
           );
         }
+        // real tab: numbers only on the strings that are played, centred on their line,
+        // the column sitting in the middle of the bar
         final shape = voicingFor(bar.chord);
+        final colX = x0 + slotW / 2;
         for (var i = 0; i < 6; i++) {
           final fret = shape[i];
           if (fret == null) continue;
           final y = staffTop + i * stringGap;
-          final label = fret == 0 ? '0' : '$fret';
           final tp = TextPainter(
             text: TextSpan(
-              text: label,
+              text: '$fret',
               style: TextStyle(
                 fontFamily: 'TabMono',
-                fontSize: 10,
-                color: kInk.withValues(alpha: 0.2 + 0.8 * sysReveal),
+                fontSize: math.min(12.0, stringGap * 1.5),
+                color: kInk.withValues(alpha: 0.25 + 0.75 * sysReveal),
               ),
             ),
             textDirection: TextDirection.ltr,
           )..layout();
-          final tx = x0 + 6 + ((slotW - 22) / 2) * (fret == 0 ? 0.0 : 1.0) + (fret == 0 ? 0 : fret * 0.6);
-          tp.paint(canvas, Offset(tx, y - tp.height - 1));
+          // the number is stamped on the line: clear a little paper behind it, then centre it
+          canvas.drawRect(
+            Rect.fromCenter(center: Offset(colX, y), width: tp.width + 3, height: tp.height * 0.9),
+            Paint()..color = kPaper,
+          );
+          tp.paint(canvas, Offset(colX - tp.width / 2, y - tp.height / 2));
         }
 
         // barline
