@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../audio/chord_synth.dart';
+import '../tab/capo.dart';
 import 'analyse_screen.dart';
 import 'tuner_screen.dart';
 import '../models/envelope.dart';
@@ -66,6 +67,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   double _lastTick = 0;
   bool _playing = false;
   bool _started = false;
+  int _capo = 0;
 
   @override
   void initState() {
@@ -236,6 +238,8 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
                           tappedBar: _tappedBar,
                           onPlayBar: _playBar,
                           onSeek: _seek,
+                          capo: _capo,
+                          onCapo: (c) => setState(() => _capo = c),
                         );
                       },
                     ),
@@ -260,6 +264,8 @@ class _Notebook extends StatelessWidget {
     required this.onPlayBar,
     required this.tappedBar,
     required this.onSeek,
+    required this.capo,
+    required this.onCapo,
   });
 
   final SongAnalysis song;
@@ -275,6 +281,8 @@ class _Notebook extends StatelessWidget {
   final void Function(int barIndex) onPlayBar;
   final int tappedBar;
   final void Function(double seconds) onSeek;
+  final int capo;
+  final void Function(int capo) onCapo;
 
   @override
   Widget build(BuildContext context) {
@@ -370,6 +378,7 @@ class _Notebook extends StatelessWidget {
               painter: SheetPainter(
                 song: song,
                 tappedBar: tappedBar,
+                capo: capo,
                 position: position,
                 reveal: reveal,
                 playing: playing,
@@ -411,6 +420,41 @@ class _Notebook extends StatelessWidget {
                 },
               ),
               const SizedBox(height: 2),
+              // capo: the shapes change, the sounding chord does not
+              Row(
+                children: [
+                  Text('كابو',
+                      style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
+                  const SizedBox(width: 8),
+                  for (var c = 0; c <= 7; c++)
+                    GestureDetector(
+                      onTap: () => onCapo(c),
+                      child: Container(
+                        margin: const EdgeInsets.only(left: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: capo == c ? kAccent : kRule, width: capo == c ? 1.4 : 1),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                        child: Text('$c',
+                            style: TextStyle(
+                                fontFamily: 'TabMono',
+                                fontSize: 10,
+                                color: capo == c ? kAccent : kInk)),
+                      ),
+                    ),
+                  const Spacer(),
+                  if (capo > 0)
+                    Flexible(
+                      child: Text(
+                        'الشكل ${shapeFor(song.bars.isEmpty ? "C" : song.bars.first.chord, capo)} · بيسمع ${song.bars.isEmpty ? "" : song.bars.first.chord}',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 4),
               Row(
                 children: [
                   _LegendMark(kind: 0, label: 'واثق'),
@@ -590,6 +634,7 @@ class SheetPainter extends CustomPainter {
   SheetPainter({
     required this.song,
     required this.tappedBar,
+    this.capo = 0,
     required this.position,
     required this.reveal,
     required this.playing,
@@ -600,6 +645,7 @@ class SheetPainter extends CustomPainter {
 
   final SongAnalysis song;
   final int tappedBar;
+  final int capo;
   final double position;
   final double reveal;
   final bool playing;
@@ -678,9 +724,10 @@ class SheetPainter extends CustomPainter {
         final land = isCurrent ? (0.92 + 0.08 * landing) : 1.0;
         final base = (chordH * 0.78).clamp(22.0, 48.0);
         final chordSize = (isCurrent ? base * 1.18 : base) * land;
+        final displayChord = shapeFor(bar.chord, capo);
         final chord = TextPainter(
           text: TextSpan(
-            text: bar.chord,
+            text: displayChord,
             style: TextStyle(
               fontFamily: 'Amiri',
               fontWeight: FontWeight.w700,
@@ -694,6 +741,17 @@ class SheetPainter extends CustomPainter {
         final cx = x0 + (slotW - chord.width) / 2;
         final cy = top + barNoH + (chordH - chord.height) / 2;
         chord.paint(canvas, Offset(cx, cy));
+
+        if (capo > 0) {
+          final sounding = TextPainter(
+            text: TextSpan(
+              text: bar.chord,
+              style: TextStyle(fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft.withValues(alpha: 0.85)),
+            ),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          sounding.paint(canvas, Offset(cx + (chord.width - sounding.width) / 2, cy + chord.height - 2));
+        }
 
         // confidence underline under the chord, in ink
         final markY = top + barNoH + chordH - 6;
@@ -891,7 +949,11 @@ class SheetPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant SheetPainter old) =>
-      old.position != position || old.reveal != reveal || old.playing != playing || old.tappedBar != tappedBar;
+      old.position != position ||
+      old.reveal != reveal ||
+      old.playing != playing ||
+      old.tappedBar != tappedBar ||
+      old.capo != capo;
 }
 
 
