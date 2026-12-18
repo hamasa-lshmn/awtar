@@ -105,12 +105,27 @@ class MainActivity : FlutterActivity() {
         }
         worker.execute {
             try {
-                val name = displayName(uri) ?: "picked-audio"
-                val out = File(cacheDir, "picked-${System.currentTimeMillis()}-$name")
+                // The picked name can be anything: Arabic, spaces, dots in the middle. Keep the
+                // original extension at the END of a name we build ourselves, so anything that
+                // sniffs the format from the path still works.
+                val original = displayName(uri) ?: "picked-audio"
+                val ext = original.substringAfterLast('.', "").lowercase().filter { it.isLetterOrDigit() }
+                val base = original.substringBeforeLast('.', original)
+                    .replace(Regex("[^\\p{L}\\p{N}]+"), "_")
+                    .take(40)
+                    .ifBlank { "audio" }
+                val safeExt = if (ext.isNotEmpty() && ext.length <= 5) ext else "bin"
+                val out = File(cacheDir, "picked-${System.currentTimeMillis()}-$base.$safeExt")
                 contentResolver.openInputStream(uri)?.use { input ->
                     out.outputStream().use { output -> input.copyTo(output) }
                 } ?: throw IllegalStateException("cannot open the chosen file")
-                main.post { result?.success(out.absolutePath) }
+                main.post {
+                    result?.success(mapOf(
+                        "path" to out.absolutePath,
+                        "name" to original,
+                        "extension" to safeExt,
+                    ))
+                }
             } catch (e: Exception) {
                 main.post { result?.error("copy_failed", e.message ?: "could not read the file", null) }
             }

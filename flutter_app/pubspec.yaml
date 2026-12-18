@@ -38,3 +38,4 @@ flutter:
     - assets/demo/analysis.json
     - assets/demo/envelope.json
     - assets/demo/demo.wav
+    - assets/data/maqamat.json

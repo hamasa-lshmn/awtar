@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'screens/launch_screen.dart';
-import 'screens/song_screen.dart';
+import 'screens/home_screen.dart';
 
 // Awtar: the musician notebook. Paper, ink, one pencil red.
 void main() => runApp(const AwtarApp());
@@ -40,6 +40,6 @@ class _RootState extends State<_Root> {
     if (!_launched) {
       return LaunchScreen(onDone: () => setState(() => _launched = true));
     }
-    return const SongScreen();
+    return const HomeScreen();
   }
 }

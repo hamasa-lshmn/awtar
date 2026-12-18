@@ -1,0 +1,1063 @@
+[
+ {
+  "id": "bastanikar",
+  "en": "Bastanikar",
+  "ar": "بَسته نِكار",
+  "source": "https://www.maqamworld.com/en/maqam/bastanikar.php",
+  "degrees": [
+   {
+    "hz": 243.0,
+    "note": "B",
+    "cents": -28.0,
+    "semi": 0
+   },
+   {
+    "hz": 260.74,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 1
+   },
+   {
+    "hz": 293.33,
+    "note": "D",
+    "cents": -2.0,
+    "semi": 3
+   },
+   {
+    "hz": 320.0,
+    "note": "E♭",
+    "cents": 49.0,
+    "semi": 4
+   },
+   {
+    "hz": 347.65,
+    "note": "F",
+    "cents": -8.0,
+    "semi": 6
+   },
+   {
+    "hz": 368.0,
+    "note": "G♭",
+    "cents": -9.0,
+    "semi": 7
+   },
+   {
+    "hz": 437.0,
+    "note": "A",
+    "cents": -12.0,
+    "semi": 10
+   },
+   {
+    "hz": 463.54,
+    "note": "B♭",
+    "cents": -10.0,
+    "semi": 11
+   }
+  ],
+  "pcs": [
+   11,
+   0,
+   2,
+   3,
+   5,
+   6,
+   9,
+   10,
+   1,
+   4
+  ],
+  "octave": 8
+ },
+ {
+  "id": "bayati",
+  "en": "Bayati",
+  "ar": "بياتي",
+  "source": "https://www.maqamworld.com/en/maqam/bayati.php",
+  "degrees": [
+   {
+    "hz": 293.33,
+    "note": "D",
+    "cents": -2.0,
+    "semi": 0
+   },
+   {
+    "hz": 320.0,
+    "note": "E♭",
+    "cents": 49.0,
+    "semi": 1
+   },
+   {
+    "hz": 345.0,
+    "note": "F",
+    "cents": -21.0,
+    "semi": 3
+   },
+   {
+    "hz": 391.11,
+    "note": "G",
+    "cents": -4.0,
+    "semi": 5
+   },
+   {
+    "hz": 440.0,
+    "note": "A",
+    "cents": 0.0,
+    "semi": 7
+   },
+   {
+    "hz": 463.54,
+    "note": "B♭",
+    "cents": -10.0,
+    "semi": 8
+   },
+   {
+    "hz": 521.48,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 10
+   },
+   {
+    "hz": 586.66,
+    "note": "D",
+    "cents": -2.0,
+    "semi": 12
+   }
+  ],
+  "pcs": [
+   2,
+   3,
+   5,
+   7,
+   9,
+   10,
+   0
+  ],
+  "octave": 8
+ },
+ {
+  "id": "hijaz",
+  "en": "Hijaz",
+  "ar": "حجاز",
+  "source": "https://www.maqamworld.com/en/maqam/hijaz.php",
+  "degrees": [
+   {
+    "hz": 293.33,
+    "note": "D",
+    "cents": -2.0,
+    "semi": 0
+   },
+   {
+    "hz": 315.0,
+    "note": "E♭",
+    "cents": 21.0,
+    "semi": 1
+   },
+   {
+    "hz": 375.0,
+    "note": "G♭",
+    "cents": 23.0,
+    "semi": 4
+   },
+   {
+    "hz": 391.11,
+    "note": "G",
+    "cents": -4.0,
+    "semi": 5
+   },
+   {
+    "hz": 440.0,
+    "note": "A",
+    "cents": 0.0,
+    "semi": 7
+   },
+   {
+    "hz": 463.54,
+    "note": "B♭",
+    "cents": -10.0,
+    "semi": 8
+   },
+   {
+    "hz": 521.48,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 10
+   },
+   {
+    "hz": 586.66,
+    "note": "D",
+    "cents": -2.0,
+    "semi": 12
+   }
+  ],
+  "pcs": [
+   2,
+   3,
+   6,
+   7,
+   9,
+   10,
+   0
+  ],
+  "octave": 8
+ },
+ {
+  "id": "huzam",
+  "en": "Huzam/Rahat al-Arwah",
+  "ar": "هُزام/راحة الارواح",
+  "source": "https://www.maqamworld.com/en/maqam/huzam.php",
+  "degrees": [
+   {
+    "hz": 322.0,
+    "note": "E",
+    "cents": -41.0,
+    "semi": 0
+   },
+   {
+    "hz": 347.65,
+    "note": "F",
+    "cents": -8.0,
+    "semi": 1
+   },
+   {
+    "hz": 391.11,
+    "note": "G",
+    "cents": -4.0,
+    "semi": 3
+   },
+   {
+    "hz": 423.0,
+    "note": "A♭",
+    "cents": 32.0,
+    "semi": 4
+   },
+   {
+    "hz": 492.0,
+    "note": "B",
+    "cents": -7.0,
+    "semi": 7
+   },
+   {
+    "hz": 521.48,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 8
+   },
+   {
+    "hz": 586.66,
+    "note": "D",
+    "cents": -2.0,
+    "semi": 10
+   },
+   {
+    "hz": 644.0,
+    "note": "E",
+    "cents": -41.0,
+    "semi": 12
+   }
+  ],
+  "pcs": [
+   4,
+   5,
+   7,
+   8,
+   11,
+   0,
+   2
+  ],
+  "octave": 8
+ },
+ {
+  "id": "jiharkah",
+  "en": "Jiharkah",
+  "ar": "جهاركاه",
+  "source": "https://www.maqamworld.com/en/maqam/jiharkah.php",
+  "degrees": [
+   {
+    "hz": 321.33,
+    "note": "E",
+    "cents": -44.0,
+    "semi": 0
+   },
+   {
+    "hz": 347.65,
+    "note": "F",
+    "cents": -8.0,
+    "semi": 1
+   },
+   {
+    "hz": 391.11,
+    "note": "G",
+    "cents": -4.0,
+    "semi": 3
+   },
+   {
+    "hz": 433.0,
+    "note": "A",
+    "cents": -28.0,
+    "semi": 5
+   },
+   {
+    "hz": 454.0,
+    "note": "B♭",
+    "cents": -46.0,
+    "semi": 6
+   },
+   {
+    "hz": 521.48,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 8
+   },
+   {
+    "hz": 586.66,
+    "note": "D",
+    "cents": -2.0,
+    "semi": 10
+   },
+   {
+    "hz": 642.66,
+    "note": "E",
+    "cents": -44.0,
+    "semi": 12
+   }
+  ],
+  "pcs": [
+   4,
+   5,
+   7,
+   9,
+   10,
+   0,
+   2
+  ],
+  "octave": 8
+ },
+ {
+  "id": "kurd",
+  "en": "Kurd",
+  "ar": "كُرد",
+  "source": "https://www.maqamworld.com/en/maqam/kurd.php",
+  "degrees": [
+   {
+    "hz": 293.33,
+    "note": "D",
+    "cents": -2.0,
+    "semi": 0
+   },
+   {
+    "hz": 308.25,
+    "note": "E♭",
+    "cents": -16.0,
+    "semi": 1
+   },
+   {
+    "hz": 347.65,
+    "note": "F",
+    "cents": -8.0,
+    "semi": 3
+   },
+   {
+    "hz": 391.11,
+    "note": "G",
+    "cents": -4.0,
+    "semi": 5
+   },
+   {
+    "hz": 440.0,
+    "note": "A",
+    "cents": 0.0,
+    "semi": 7
+   },
+   {
+    "hz": 463.54,
+    "note": "B♭",
+    "cents": -10.0,
+    "semi": 8
+   },
+   {
+    "hz": 521.48,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 10
+   },
+   {
+    "hz": 586.66,
+    "note": "D",
+    "cents": -2.0,
+    "semi": 12
+   }
+  ],
+  "pcs": [
+   2,
+   3,
+   5,
+   7,
+   9,
+   10,
+   0
+  ],
+  "octave": 8
+ },
+ {
+  "id": "lami",
+  "en": "Lami",
+  "ar": "لامي",
+  "source": "https://www.maqamworld.com/en/maqam/lami.php",
+  "degrees": [
+   {
+    "hz": 293.33,
+    "note": "D",
+    "cents": -2.0,
+    "semi": 0
+   },
+   {
+    "hz": 308.25,
+    "note": "E♭",
+    "cents": -16.0,
+    "semi": 1
+   },
+   {
+    "hz": 347.65,
+    "note": "F",
+    "cents": -8.0,
+    "semi": 3
+   },
+   {
+    "hz": 391.11,
+    "note": "G",
+    "cents": -4.0,
+    "semi": 5
+   },
+   {
+    "hz": 420.0,
+    "note": "A♭",
+    "cents": 19.0,
+    "semi": 6
+   },
+   {
+    "hz": 463.54,
+    "note": "B♭",
+    "cents": -10.0,
+    "semi": 8
+   },
+   {
+    "hz": 521.48,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 10
+   },
+   {
+    "hz": 586.66,
+    "note": "D",
+    "cents": -2.0,
+    "semi": 12
+   }
+  ],
+  "pcs": [
+   2,
+   3,
+   5,
+   7,
+   8,
+   10,
+   0
+  ],
+  "octave": 8
+ },
+ {
+  "id": "mustaar",
+  "en": "Musta‘ar",
+  "ar": "مُستعار",
+  "source": "https://www.maqamworld.com/en/maqam/mustaar.php",
+  "degrees": [
+   {
+    "hz": 320.0,
+    "note": "E♭",
+    "cents": 49.0,
+    "semi": 0
+   },
+   {
+    "hz": 375.0,
+    "note": "G♭",
+    "cents": 23.0,
+    "semi": 3
+   },
+   {
+    "hz": 391.11,
+    "note": "G",
+    "cents": -4.0,
+    "semi": 4
+   },
+   {
+    "hz": 440.0,
+    "note": "A",
+    "cents": 0.0,
+    "semi": 6
+   },
+   {
+    "hz": 463.54,
+    "note": "B♭",
+    "cents": -10.0,
+    "semi": 7
+   },
+   {
+    "hz": 521.48,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 9
+   },
+   {
+    "hz": 586.66,
+    "note": "D",
+    "cents": -2.0,
+    "semi": 11
+   },
+   {
+    "hz": 640.0,
+    "note": "E♭",
+    "cents": 49.0,
+    "semi": 12
+   }
+  ],
+  "pcs": [
+   3,
+   6,
+   7,
+   9,
+   10,
+   0,
+   2
+  ],
+  "octave": 8
+ },
+ {
+  "id": "nahawand",
+  "en": "Nahawand",
+  "ar": "نهاوند",
+  "source": "https://www.maqamworld.com/en/maqam/nahawand.php",
+  "degrees": [
+   {
+    "hz": 260.74,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 0
+   },
+   {
+    "hz": 293.33,
+    "note": "D",
+    "cents": -2.0,
+    "semi": 2
+   },
+   {
+    "hz": 308.25,
+    "note": "E♭",
+    "cents": -16.0,
+    "semi": 3
+   },
+   {
+    "hz": 347.65,
+    "note": "F",
+    "cents": -8.0,
+    "semi": 5
+   },
+   {
+    "hz": 391.11,
+    "note": "G",
+    "cents": -4.0,
+    "semi": 7
+   },
+   {
+    "hz": 423.0,
+    "note": "A♭",
+    "cents": 32.0,
+    "semi": 8
+   },
+   {
+    "hz": 492.0,
+    "note": "B",
+    "cents": -7.0,
+    "semi": 11
+   },
+   {
+    "hz": 521.48,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 12
+   }
+  ],
+  "pcs": [
+   0,
+   2,
+   3,
+   5,
+   7,
+   8,
+   11
+  ],
+  "octave": 8
+ },
+ {
+  "id": "nairuz",
+  "en": "Nairuz/ Yakah",
+  "ar": "نيروز/ يَكاه",
+  "source": "https://www.maqamworld.com/en/maqam/nairuz.php",
+  "degrees": [
+   {
+    "hz": 260.74,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 0
+   },
+   {
+    "hz": 293.33,
+    "note": "D",
+    "cents": -2.0,
+    "semi": 2
+   },
+   {
+    "hz": 320.0,
+    "note": "E♭",
+    "cents": 49.0,
+    "semi": 3
+   },
+   {
+    "hz": 347.65,
+    "note": "F",
+    "cents": -8.0,
+    "semi": 5
+   },
+   {
+    "hz": 391.11,
+    "note": "G",
+    "cents": -4.0,
+    "semi": 7
+   },
+   {
+    "hz": 426.67,
+    "note": "A♭",
+    "cents": 47.0,
+    "semi": 8
+   },
+   {
+    "hz": 463.54,
+    "note": "B♭",
+    "cents": -10.0,
+    "semi": 10
+   },
+   {
+    "hz": 521.48,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 12
+   }
+  ],
+  "pcs": [
+   0,
+   2,
+   3,
+   5,
+   7,
+   8,
+   10
+  ],
+  "octave": 8
+ },
+ {
+  "id": "rast",
+  "en": "Rast",
+  "ar": "راسْت",
+  "source": "https://www.maqamworld.com/en/maqam/rast.php",
+  "degrees": [
+   {
+    "hz": 260.74,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 0
+   },
+   {
+    "hz": 293.33,
+    "note": "D",
+    "cents": -2.0,
+    "semi": 2
+   },
+   {
+    "hz": 320.0,
+    "note": "E♭",
+    "cents": 49.0,
+    "semi": 3
+   },
+   {
+    "hz": 347.65,
+    "note": "F",
+    "cents": -8.0,
+    "semi": 5
+   },
+   {
+    "hz": 391.11,
+    "note": "G",
+    "cents": -4.0,
+    "semi": 7
+   },
+   {
+    "hz": 440.0,
+    "note": "A",
+    "cents": 0.0,
+    "semi": 9
+   },
+   {
+    "hz": 482.0,
+    "note": "B",
+    "cents": -42.0,
+    "semi": 11
+   },
+   {
+    "hz": 521.48,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 12
+   }
+  ],
+  "pcs": [
+   0,
+   2,
+   3,
+   5,
+   7,
+   9,
+   11
+  ],
+  "octave": 8
+ },
+ {
+  "id": "saba",
+  "en": "Saba",
+  "ar": "صَبا",
+  "source": "https://www.maqamworld.com/en/maqam/saba.php",
+  "degrees": [
+   {
+    "hz": 293.33,
+    "note": "D",
+    "cents": -2.0,
+    "semi": 0
+   },
+   {
+    "hz": 320.0,
+    "note": "E♭",
+    "cents": 49.0,
+    "semi": 1
+   },
+   {
+    "hz": 347.65,
+    "note": "F",
+    "cents": -8.0,
+    "semi": 3
+   },
+   {
+    "hz": 368.0,
+    "note": "G♭",
+    "cents": -9.0,
+    "semi": 4
+   },
+   {
+    "hz": 437.0,
+    "note": "A",
+    "cents": -12.0,
+    "semi": 7
+   },
+   {
+    "hz": 463.54,
+    "note": "B♭",
+    "cents": -10.0,
+    "semi": 8
+   },
+   {
+    "hz": 521.48,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 10
+   },
+   {
+    "hz": 548.0,
+    "note": "D♭",
+    "cents": -20.0,
+    "semi": 11
+   }
+  ],
+  "pcs": [
+   2,
+   3,
+   5,
+   6,
+   9,
+   10,
+   0,
+   1,
+   4
+  ],
+  "octave": 8
+ },
+ {
+  "id": "sikah",
+  "en": "Sikah",
+  "ar": "سيكاه",
+  "source": "https://www.maqamworld.com/en/maqam/sikah.php",
+  "degrees": [
+   {
+    "hz": 322.0,
+    "note": "E",
+    "cents": -41.0,
+    "semi": 0
+   },
+   {
+    "hz": 347.65,
+    "note": "F",
+    "cents": -8.0,
+    "semi": 1
+   },
+   {
+    "hz": 391.11,
+    "note": "G",
+    "cents": -4.0,
+    "semi": 3
+   },
+   {
+    "hz": 440.0,
+    "note": "A",
+    "cents": 0.0,
+    "semi": 5
+   },
+   {
+    "hz": 482.0,
+    "note": "B",
+    "cents": -42.0,
+    "semi": 7
+   },
+   {
+    "hz": 521.48,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 8
+   },
+   {
+    "hz": 586.66,
+    "note": "D",
+    "cents": -2.0,
+    "semi": 10
+   },
+   {
+    "hz": 644.0,
+    "note": "E",
+    "cents": -41.0,
+    "semi": 12
+   }
+  ],
+  "pcs": [
+   4,
+   5,
+   7,
+   9,
+   11,
+   0,
+   2
+  ],
+  "octave": 8
+ },
+ {
+  "id": "suznak",
+  "en": "Suznak",
+  "ar": "سوزناك",
+  "source": "https://www.maqamworld.com/en/maqam/suznak.php",
+  "degrees": [
+   {
+    "hz": 260.74,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 0
+   },
+   {
+    "hz": 293.33,
+    "note": "D",
+    "cents": -2.0,
+    "semi": 2
+   },
+   {
+    "hz": 320.0,
+    "note": "E♭",
+    "cents": 49.0,
+    "semi": 3
+   },
+   {
+    "hz": 347.65,
+    "note": "F",
+    "cents": -8.0,
+    "semi": 5
+   },
+   {
+    "hz": 391.11,
+    "note": "G",
+    "cents": -4.0,
+    "semi": 7
+   },
+   {
+    "hz": 423.0,
+    "note": "A♭",
+    "cents": 32.0,
+    "semi": 8
+   },
+   {
+    "hz": 492.0,
+    "note": "B",
+    "cents": -7.0,
+    "semi": 11
+   },
+   {
+    "hz": 521.48,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 12
+   }
+  ],
+  "pcs": [
+   0,
+   2,
+   3,
+   5,
+   7,
+   8,
+   11
+  ],
+  "octave": 8
+ },
+ {
+  "id": "ajam",
+  "en": "‘Ajam",
+  "ar": "عجم",
+  "source": "https://www.maqamworld.com/en/maqam/ajam.php",
+  "degrees": [
+   {
+    "hz": 260.74,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 0
+   },
+   {
+    "hz": 293.33,
+    "note": "D",
+    "cents": -2.0,
+    "semi": 2
+   },
+   {
+    "hz": 328.0,
+    "note": "E",
+    "cents": -9.0,
+    "semi": 4
+   },
+   {
+    "hz": 347.65,
+    "note": "F",
+    "cents": -8.0,
+    "semi": 5
+   },
+   {
+    "hz": 391.11,
+    "note": "G",
+    "cents": -4.0,
+    "semi": 7
+   },
+   {
+    "hz": 440.0,
+    "note": "A",
+    "cents": 0.0,
+    "semi": 9
+   },
+   {
+    "hz": 495.0,
+    "note": "B",
+    "cents": 4.0,
+    "semi": 11
+   },
+   {
+    "hz": 521.48,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 12
+   }
+  ],
+  "pcs": [
+   0,
+   2,
+   4,
+   5,
+   7,
+   9,
+   11
+  ],
+  "octave": 8
+ },
+ {
+  "id": "iraq",
+  "en": "‘Iraq",
+  "ar": "عراق",
+  "source": "https://www.maqamworld.com/en/maqam/iraq.php",
+  "degrees": [
+   {
+    "hz": 241.0,
+    "note": "B",
+    "cents": -42.0,
+    "semi": 0
+   },
+   {
+    "hz": 260.74,
+    "note": "C",
+    "cents": -6.0,
+    "semi": 1
+   },
+   {
+    "hz": 293.33,
+    "note": "D",
+    "cents": -2.0,
+    "semi": 3
+   },
+   {
+    "hz": 320.0,
+    "note": "E♭",
+    "cents": 49.0,
+    "semi": 4
+   },
+   {
+    "hz": 347.65,
+    "note": "F",
+    "cents": -8.0,
+    "semi": 6
+   },
+   {
+    "hz": 391.11,
+    "note": "G",
+    "cents": -4.0,
+    "semi": 8
+   },
+   {
+    "hz": 440.0,
+    "note": "A",
+    "cents": 0.0,
+    "semi": 10
+   },
+   {
+    "hz": 482.0,
+    "note": "B",
+    "cents": -42.0,
+    "semi": 12
+   }
+  ],
+  "pcs": [
+   11,
+   0,
+   2,
+   3,
+   5,
+   7,
+   9
+  ],
+  "octave": 8
+ }
+]

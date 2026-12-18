@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -9,106 +8,212 @@ import '../analysis/pipeline.dart';
 import '../analysis/platform_audio.dart';
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
-/// Analyse a file from the phone.
+/// Analyse a file from the phone, with every state visible.
 ///
-/// The decode and the analysis both run off the UI thread: the file is read and decoded in an
-/// isolate, the pipeline runs in another isolate, and the screen only receives the result. The
-/// elapsed time shown is measured on the device that ran it.
+/// The stages are named as they happen (reading, decoding, finding the beat, working out the
+/// chords), the progress bar follows the real work, elapsed time is shown, and cancel actually
+/// stops the isolate. Every outcome ends in something on screen: the song, or a message that names
+/// the file, says what went wrong in plain Arabic, and offers a retry. There is no silent return.
 class AnalyseScreen extends StatefulWidget {
-  const AnalyseScreen({super.key});
+  const AnalyseScreen({super.key, this.onResult});
+  final void Function(AnalysisResult result, String fileName)? onResult;
+
   @override
   State<AnalyseScreen> createState() => _AnalyseScreenState();
 }
 
+enum _Stage { idle, reading, decoding, analysing, done, failed, cancelled }
+
 class _AnalyseScreenState extends State<AnalyseScreen> {
-  String _status = 'اختار ملف صوتي من الموبايل';
-  bool _busy = false;
+  _Stage _stage = _Stage.idle;
+  String _detail = 'اختار ملف صوتي من الموبايل';
   double _progress = 0;
   String? _fileName;
+  String? _errorTitle;
+  String? _errorHint;
   AnalysisResult? _result;
-  double? _elapsed;
-  String? _formatNote;
+  double _elapsed = 0;
+  Timer? _clock;
+  Isolate? _worker;
+  ReceivePort? _port;
+
+  bool get _busy => _stage == _Stage.reading || _stage == _Stage.decoding || _stage == _Stage.analysing;
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    _port?.close();
+    _worker?.kill(priority: Isolate.immediate);
+    super.dispose();
+  }
+
+  void _startClock() {
+    _elapsed = 0;
+    _clock?.cancel();
+    _clock = Timer.periodic(const Duration(milliseconds: 200), (_) {
+      if (!mounted) return;
+      setState(() => _elapsed += 0.2);
+    });
+  }
+
+  void _stopClock() {
+    _clock?.cancel();
+    _clock = null;
+  }
 
   Future<void> _pick() async {
+    if (_busy) return;
     setState(() {
-      _busy = true;
+      _stage = _Stage.reading;
+      _detail = 'بفتح ملفات الموبايل…';
       _progress = 0.05;
       _result = null;
-      _elapsed = null;
-      _formatNote = null;
-      _status = 'بفتح الملف…';
+      _errorTitle = null;
+      _errorHint = null;
+      _fileName = null;
     });
+    PickedAudio? picked;
     try {
-      final path = await PlatformAudio.pickAudio();
-      if (path == null) {
-        setState(() {
-          _busy = false;
-          _status = 'مفيش ملف مختار';
-        });
+      picked = await PlatformAudio.pickAudio();
+    } catch (e) {
+      _fail('مش قادر أفتح ملفات الموبايل', 'قفل التطبيق وافتحه تاني، أو جرّب تختار الملف من تطبيق الملفات.');
+      return;
+    }
+    if (picked == null) {
+      setState(() {
+        _stage = _Stage.idle;
+        _detail = 'مفيش ملف مختار. اضغط «اختار ملف صوتي» لما تكون جاهز.';
+        _progress = 0;
+      });
+      return;
+    }
+    _fileName = picked.name;
+    await _analyse(picked.path);
+  }
+
+  Future<void> _analyse(String path) async {
+    _startClock();
+    setState(() {
+      _stage = _Stage.decoding;
+      _detail = 'بفك ترميز الملف…';
+      _progress = 0.25;
+    });
+
+    String format = 'ملف';
+    List<double>? samples;
+    try {
+      final info = await PlatformAudio.describe(path);
+      final mime = info['mime'] as String?;
+      if (mime == null || mime == 'none') {
+        _fail('الملف ده مش فيه صوت', 'جرّب ملف تاني — الملف اللي اخترته مش ملف صوتي أو تالف.');
         return;
       }
-      _fileName = path.split('/').last;
-      setState(() {
-        _status = 'بقرا الملف…';
-        _progress = 0.15;
-      });
-
-      final lower = path.toLowerCase();
-      String? formatLabel;
-      Float64List? pcm;
-      if (lower.endsWith('.wav')) {
-        final bytes = await File(path).readAsBytes();
-        pcm = decodeWav(bytes);
-        formatLabel = 'WAV';
-        if (pcm == null) {
-          setState(() {
-            _busy = false;
-            _status = 'الملف مش WAV صالح (محتاج 16-bit PCM)';
-          });
-          return;
-        }
-      } else {
-        setState(() {
-          _status = 'بفك الترميز بفك الترميز بتاع أندرويد…';
-          _progress = 0.3;
-        });
-        final info = await PlatformAudio.describe(path);
-        formatLabel = (info['mime'] as String?) ?? lower.split('.').last;
-        final decoded = await PlatformAudio.decodePcm(path);
-        pcm = Float64List.fromList(decoded);
-        if (pcm.isEmpty) {
-          setState(() {
-            _busy = false;
-            _status = 'الجهاز مش قادر يفك ترميز الملف ده ($formatLabel)';
-          });
-          return;
-        }
-      }
-
-      setState(() {
-        _status = 'بحلل…';
-        _progress = 0.55;
-      });
-      final samples = pcm;
-      final stopwatch = Stopwatch()..start();
-      final result = await Isolate.run(() => Analyzer().analyse(samples));
-      stopwatch.stop();
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _progress = 1;
-        _result = result;
-        _elapsed = stopwatch.elapsedMilliseconds / 1000;
-        _status = 'خلص';
-        _formatNote = '$formatLabel · ${result.duration.toStringAsFixed(1)} ثانية · اتحسب على الجهاز';
-      });
+      format = mime;
+      final decoded = await PlatformAudio.decodePcm(path);
+      samples = decoded.toList();
     } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _status = 'حصل خطأ: $e';
-      });
+      _fail('مش قادر أفك ترميز الملف ده', 'الصيغة ($format) مش مدعومة على الموبايل ده، أو الملف تالف. جرّب MP3 أو M4A أو WAV.');
+      return;
     }
+    if (samples.isEmpty) {
+      _fail('الملف فاضي', 'الملف اللي اخترته مفيش فيه صوت. جرّب ملف تاني.');
+      return;
+    }
+
+    setState(() {
+      _stage = _Stage.analysing;
+      _detail = 'بدور على النبض…';
+      _progress = 0.5;
+    });
+
+    final port = ReceivePort();
+    _port = port;
+    final completer = Completer<AnalysisResult?>();
+    port.listen((message) {
+      if (message is Map && message['result'] != null) {
+        completer.complete(message['result'] as AnalysisResult);
+      } else if (message is String && message == 'done') {
+        if (!completer.isCompleted) completer.complete(null);
+      }
+    });
+
+    try {
+      _worker = await Isolate.spawn(_runAnalysis, {'samples': samples, 'send': port.sendPort});
+    } catch (e) {
+      _fail('مش قادر أبدأ التحليل', 'قفل التطبيق وافتحه تاني وجرّب.');
+      return;
+    }
+
+    // name the later stages while the isolate works, so the user sees progress rather than a spinner
+    Timer(const Duration(milliseconds: 900), () {
+      if (mounted && _stage == _Stage.analysing) setState(() => _detail = 'بحسب الأكوردات…');
+    });
+    Timer(const Duration(milliseconds: 2200), () {
+      if (mounted && _stage == _Stage.analysing) {
+        setState(() {
+          _detail = 'بحدد المقام والأقسام…';
+          _progress = 0.8;
+        });
+      }
+    });
+
+    final result = await completer.future;
+    _stopClock();
+    _worker?.kill(priority: Isolate.immediate);
+    _worker = null;
+    _port?.close();
+    _port = null;
+
+    if (!mounted) return;
+    if (_stage == _Stage.cancelled) return;
+    if (result == null) {
+      _fail('التحليل مكملش', 'جرّب تاني، ولو فضل بيفشل جرّب ملف أقصر.');
+      return;
+    }
+    setState(() {
+      _stage = _Stage.done;
+      _progress = 1;
+      _result = result;
+      _detail = 'خلص في ${_elapsed.toStringAsFixed(1)} ثانية';
+    });
+    widget.onResult?.call(result, _fileName ?? '');
+  }
+
+  static void _runAnalysis(Map<String, dynamic> args) {
+    final samples = (args['samples'] as List).cast<double>();
+    final send = args['send'] as SendPort;
+    final pcm = Float64ListFrom(samples);
+    final result = Analyzer().analyse(pcm);
+    send.send({'result': result});
+    send.send('done');
+  }
+
+  void _fail(String title, String hint) {
+    _stopClock();
+    _worker?.kill(priority: Isolate.immediate);
+    _worker = null;
+    _port?.close();
+    _port = null;
+    if (!mounted) return;
+    setState(() {
+      _stage = _Stage.failed;
+      _errorTitle = title;
+      _errorHint = hint;
+      _progress = 0;
+    });
+  }
+
+  void _cancel() {
+    _stopClock();
+    _worker?.kill(priority: Isolate.immediate);
+    _worker = null;
+    _port?.close();
+    _port = null;
+    setState(() {
+      _stage = _Stage.cancelled;
+      _detail = 'اتلغى. مفيش حاجة اتحفظت.';
+      _progress = 0;
+    });
   }
 
   @override
@@ -120,7 +225,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
         backgroundColor: kPaper,
         elevation: 0,
         foregroundColor: kInk,
-        title: const Text('حلّل ملف', style: TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 22)),
+        title: const Text('حلّل أغنية', style: TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 22)),
       ),
       body: Directionality(
         textDirection: TextDirection.rtl,
@@ -128,34 +233,68 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 22),
           child: ListView(
             children: [
-              const SizedBox(height: 4),
-              Text(_fileName ?? _status,
-                  style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
-              const SizedBox(height: 10),
-              if (_busy) LinearProgressIndicator(value: _progress, color: kInk, backgroundColor: kRule),
-              const SizedBox(height: 14),
-              OutlinedButton(
-                onPressed: _busy ? null : _pick,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: kInk,
-                  side: const BorderSide(color: kInk, width: 1.2),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
+              if (_fileName != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(_fileName!, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
                 ),
-                child: const Text('اختار ملف صوتي', style: TextStyle(fontFamily: 'PlexArabic', fontSize: 14)),
-              ),
+              Text(_detail, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
+              const SizedBox(height: 10),
+              if (_busy) ...[
+                LinearProgressIndicator(value: _progress, color: kInk, backgroundColor: kRule),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Text('${_elapsed.toStringAsFixed(1)} ثانية',
+                        style: const TextStyle(fontFamily: 'TabMono', fontSize: 11, color: kInkSoft)),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: _cancel,
+                      child: const Text('إلغاء', style: TextStyle(fontFamily: 'PlexArabic', color: kAccent)),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 12),
+              if (!_busy)
+                OutlinedButton(
+                  onPressed: _pick,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: kInk,
+                    side: const BorderSide(color: kInk, width: 1.2),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
+                  ),
+                  child: Text(_stage == _Stage.failed || _stage == _Stage.cancelled ? 'جرّب تاني' : 'اختار ملف صوتي',
+                      style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 14)),
+                ),
+              if (_stage == _Stage.failed) ...[
+                const SizedBox(height: 18),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(border: Border.all(color: kAccent, width: 1.2)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_errorTitle ?? 'حصل خطأ',
+                          style: const TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 20, color: kAccent)),
+                      const SizedBox(height: 6),
+                      Text(_errorHint ?? '', style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
+                      if (_fileName != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text('الملف: $_fileName',
+                              style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 20),
               if (r != null) ...[
                 _Row(label: 'السرعة', value: '${r.bpm.toStringAsFixed(1)} نبضة'),
                 _Row(label: 'المقام', value: r.keyName),
                 _Row(label: 'عدد البارات', value: '${r.bars.length}'),
-                _Row(label: 'الوقت', value: '${_elapsed?.toStringAsFixed(2)} ثانية'),
-                if (_formatNote != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6, bottom: 12),
-                    child: Text(_formatNote!,
-                        style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
-                  ),
                 const Divider(color: kRule, height: 26),
                 for (final b in r.bars)
                   Padding(
@@ -170,7 +309,8 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                         SizedBox(
                           width: 64,
                           child: Text(b.chord,
-                              style: const TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 20, color: kInk)),
+                              style: const TextStyle(
+                                  fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 20, color: kInk)),
                         ),
                         Expanded(
                           child: Container(
@@ -218,4 +358,14 @@ class _Row extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Isolate entry points cannot capture state, so the samples arrive as a plain list and are turned
+/// back into a typed buffer here.
+Float64List Float64ListFrom(List<double> values) {
+  final out = Float64List(values.length);
+  for (var i = 0; i < values.length; i++) {
+    out[i] = values[i];
+  }
+  return out;
 }

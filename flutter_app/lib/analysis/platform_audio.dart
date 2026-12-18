@@ -7,6 +7,13 @@ import 'package:flutter/services.dart';
 /// Android's own MediaExtractor/MediaCodec do the decoding, so there is no bundled decoder and no
 /// licence question. Whatever the phone can play, this can read; the formats that actually work are
 /// reported by [describe] rather than assumed.
+class PickedAudio {
+  const PickedAudio({required this.path, required this.name, required this.extension});
+  final String path;
+  final String name;
+  final String extension;
+}
+
 class PlatformAudio {
   static const MethodChannel _channel = MethodChannel('awtar/decode');
 
@@ -23,8 +30,14 @@ class PlatformAudio {
   /// Open the system document picker for audio and return the path of a local copy, or null if
   /// the user cancels. No third-party picker and no storage permission: the platform copies the
   /// chosen file into the app's own cache.
-  static Future<String?> pickAudio() async {
-    return _channel.invokeMethod<String>('pickAudio');
+  static Future<PickedAudio?> pickAudio() async {
+    final map = await _channel.invokeMapMethod<String, dynamic>('pickAudio');
+    if (map == null) return null;
+    return PickedAudio(
+      path: map['path'] as String,
+      name: (map['name'] as String?) ?? (map['path'] as String).split('/').last,
+      extension: (map['extension'] as String?) ?? '',
+    );
   }
 
   /// What the platform thinks the file is: mime, sample rate, channels, duration.
