@@ -39,6 +39,12 @@ jobs:
           rm -f flutter_app/lib/main.dart.bak
           ls flutter_app
 
+      - name: Install the app icon, adaptive layers and splash
+        run: |
+          cp -r flutter_app/branding/android/app/src/main/res/. flutter_app/android/app/src/main/res/
+          ls flutter_app/android/app/src/main/res/mipmap-anydpi-v26
+          grep -n "ic_launcher" flutter_app/android/app/src/main/AndroidManifest.xml | head -5
+
       - name: Add microphone permission
         run: |
           MANIFEST=flutter_app/android/app/src/main/AndroidManifest.xml
