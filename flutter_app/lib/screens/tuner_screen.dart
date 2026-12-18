@@ -1,0 +1,328 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/material.dart';
+import 'package:record/record.dart';
+
+import '../audio/chord_synth.dart';
+import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
+
+/// The tuner: the phone microphone, a real pitch estimate, and the six open strings.
+///
+/// Pitch comes from a normalised autocorrelation over a 4096-sample window (about 93 ms at
+/// 44.1 kHz): find the first strong period in the 70–400 Hz range, refine it, and report the
+/// nearest note plus the error in cents. Nothing here is a demo value: if the microphone is
+/// silent or refused, the tuner says so.
+class TunerScreen extends StatefulWidget {
+  const TunerScreen({super.key});
+  @override
+  State<TunerScreen> createState() => _TunerScreenState();
+}
+
+class _TunerScreenState extends State<TunerScreen> {
+  static const _strings = [
+    ('E2', 40),
+    ('A2', 45),
+    ('D3', 50),
+    ('G3', 55),
+    ('B3', 59),
+    ('E4', 64),
+  ];
+
+  final AudioRecorder _recorder = AudioRecorder();
+  final AudioPlayer _tone = AudioPlayer();
+  StreamSubscription<Uint8List>? _sub;
+
+  String _status = 'اضغط عشان تبدأ';
+  bool _listening = false;
+  bool _denied = false;
+
+  double? _hz;
+  String? _note;
+  int _cents = 0;
+  int _nearestString = -1;
+  double _level = 0;
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    _recorder.dispose();
+    _tone.dispose();
+    super.dispose();
+  }
+
+  Future<void> _start() async {
+    if (_listening) {
+      await _stop();
+      return;
+    }
+    try {
+      final ok = await _recorder.hasPermission();
+      if (!ok) {
+        setState(() {
+          _denied = true;
+          _status = 'الميكروفون مرفوض — فعّله من إعدادات التطبيق';
+        });
+        return;
+      }
+      final stream = await _recorder.startStream(const RecordConfig(
+        encoder: AudioEncoder.pcm16bits,
+        sampleRate: 44100,
+        numChannels: 1,
+      ));
+      setState(() {
+        _listening = true;
+        _status = 'بستمع…';
+      });
+      _sub = stream.listen(_onAudio, onError: (Object e) {
+        setState(() => _status = 'خطأ في الميكروفون: $e');
+      });
+    } catch (e) {
+      setState(() => _status = 'مش قادر أفتح الميكروفون: $e');
+    }
+  }
+
+  Future<void> _stop() async {
+    await _sub?.cancel();
+    _sub = null;
+    await _recorder.stop();
+    if (!mounted) return;
+    setState(() {
+      _listening = false;
+      _status = 'متوقف';
+      _hz = null;
+      _note = null;
+      _level = 0;
+    });
+  }
+
+  void _onAudio(Uint8List chunk) {
+    final samples = Int16List.view(chunk.buffer, chunk.offsetInBytes, chunk.length ~/ 2);
+    if (samples.length < 2048) return;
+
+    var sum = 0.0;
+    for (final s in samples) {
+      sum += s * s;
+    }
+    final rms = math.sqrt(sum / samples.length) / 32768.0;
+
+    final hz = _pitch(samples, 44100);
+    if (!mounted) return;
+    setState(() {
+      _level = rms;
+      if (hz == null || rms < 0.004) {
+        _hz = null;
+        _note = null;
+        return;
+      }
+      _hz = hz;
+      final midi = 69 + 12 * (math.log(hz / 440.0) / math.ln2);
+      final nearest = midi.round();
+      _cents = ((midi - nearest) * 100).round();
+      const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+      _note = '${names[nearest % 12]}${(nearest ~/ 12) - 1}';
+      var best = 0;
+      var bestDist = 99;
+      for (var i = 0; i < _strings.length; i++) {
+        final d = (nearest - _strings[i].$2).abs();
+        if (d < bestDist) {
+          bestDist = d;
+          best = i;
+        }
+      }
+      _nearestString = bestDist <= 2 ? best : -1;
+    });
+  }
+
+  /// Normalised autocorrelation pitch estimate, 70–400 Hz.
+  double? _pitch(Int16List s, int sampleRate) {
+    final n = math.min(s.length, 4096);
+    const minHz = 70.0;
+    const maxHz = 400.0;
+    final minLag = (sampleRate / maxHz).floor();
+    final maxLag = (sampleRate / minHz).ceil();
+    if (maxLag >= n) return null;
+
+    var bestLag = -1;
+    var bestCorr = 0.0;
+    for (var lag = minLag; lag <= maxLag; lag++) {
+      var corr = 0.0;
+      var norm = 0.0;
+      for (var i = 0; i + lag < n; i++) {
+        corr += s[i] * s[i + lag];
+        norm += s[i] * s[i];
+      }
+      if (norm == 0) continue;
+      final value = corr / norm;
+      if (value > bestCorr) {
+        bestCorr = value;
+        bestLag = lag;
+      }
+    }
+    if (bestLag < 0 || bestCorr < 0.35) return null;
+
+    // parabolic refinement around the best lag
+    double refined = bestLag.toDouble();
+    if (bestLag > minLag && bestLag < maxLag) {
+      double corrAt(int lag) {
+        var corr = 0.0;
+        var norm = 0.0;
+        for (var i = 0; i + lag < n; i++) {
+          corr += s[i] * s[i + lag];
+          norm += s[i] * s[i];
+        }
+        return norm == 0 ? 0 : corr / norm;
+      }
+
+      final c0 = corrAt(bestLag - 1);
+      final c1 = bestCorr;
+      final c2 = corrAt(bestLag + 1);
+      final denom = (c0 - 2 * c1 + c2);
+      if (denom.abs() > 1e-9) refined += 0.5 * (c0 - c2) / denom;
+    }
+    return sampleRate / refined;
+  }
+
+  Future<void> _playTone(int midi) async {
+    try {
+      await _tone.stop();
+      await _tone.play(BytesSource(ChordSynth.note(midi)), volume: 0.7);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hz = _hz;
+    return Scaffold(
+      backgroundColor: kPaper,
+      appBar: AppBar(
+        backgroundColor: kPaper,
+        elevation: 0,
+        foregroundColor: kInk,
+        title: const Text('الموالف', style: TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 22)),
+      ),
+      body: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 6),
+              Text(_status, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
+              const SizedBox(height: 18),
+              Expanded(
+                child: CustomPaint(
+                  painter: _NeedlePainter(cents: _cents, active: hz != null, level: _level),
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_note ?? '—',
+                            style: TextStyle(
+                              fontFamily: 'Amiri',
+                              fontWeight: FontWeight.w700,
+                              fontSize: 84,
+                              color: hz == null ? kInkSoft.withValues(alpha: 0.4) : kInk,
+                            )),
+                        Text(hz == null ? ' ' : '${hz.toStringAsFixed(1)} هرتز · ${_cents > 0 ? "+" : ""}$_cents سنت',
+                            style: const TextStyle(fontFamily: 'TabMono', fontSize: 12, color: kInkSoft)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              // the six open strings: tap to hear the reference
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (var i = 0; i < _strings.length; i++)
+                    GestureDetector(
+                      onTap: () => _playTone(_strings[i].$2),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: _nearestString == i ? kAccent : kRule,
+                            width: _nearestString == i ? 1.6 : 1,
+                          ),
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                        child: Text(_strings[i].$1,
+                            style: TextStyle(
+                              fontFamily: 'TabMono',
+                              fontSize: 12,
+                              color: _nearestString == i ? kAccent : kInk,
+                            )),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _start,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: kInk,
+                        side: BorderSide(color: _denied ? kAccent : kInk, width: 1.2),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
+                      ),
+                      child: Text(_listening ? 'إيقاف' : 'ابدأ الاستماع',
+                          style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 14)),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A pencil needle: centre is in tune, the line leans by up to 50 cents either way.
+class _NeedlePainter extends CustomPainter {
+  _NeedlePainter({required this.cents, required this.active, required this.level});
+  final int cents;
+  final bool active;
+  final double level;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final top = size.height * 0.72;
+    final width = size.width * 0.62;
+    final p = Paint()
+      ..strokeWidth = 1.2
+      ..color = kRule;
+    // the scale
+    for (var i = -5; i <= 5; i++) {
+      final x = cx + (i / 5) * (width / 2);
+      canvas.drawLine(Offset(x, top), Offset(x, top - (i == 0 ? 16 : 9)), p);
+    }
+    canvas.drawLine(Offset(cx - width / 2, top), Offset(cx + width / 2, top), p);
+    if (!active) return;
+    final clamped = cents.clamp(-50, 50) / 50.0;
+    final x = cx + clamped * (width / 2);
+    final inTune = cents.abs() <= 5;
+    canvas.drawLine(
+      Offset(x, top - 26),
+      Offset(x, top + 6),
+      Paint()
+        ..strokeWidth = 2.0
+        ..color = (inTune ? kInk : kAccent).withValues(alpha: 0.9),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _NeedlePainter old) =>
+      old.cents != cents || old.active != active || old.level != level;
+}
