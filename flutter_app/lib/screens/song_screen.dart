@@ -5,6 +5,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../audio/chord_synth.dart';
 import '../models/envelope.dart';
 import '../models/song_analysis.dart';
 import '../widgets/fretboard.dart';
@@ -26,6 +27,7 @@ class SongScreen extends StatefulWidget {
 
 class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   final AudioPlayer _player = AudioPlayer();
+  final AudioPlayer _chordPlayer = AudioPlayer();
   StreamSubscription<Duration>? _posSub;
   late final Ticker _ticker;
   late final AnimationController _reveal;
@@ -39,6 +41,8 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   double _smoothRms = 0;
   double _smoothCentroid = 0;
   double _kick = 0;
+  int _tappedBar = -1;
+  double _tappedAt = -1;
   String _lastChord = '';
   int _fps = 0;
   int _framesThisSecond = 0;
@@ -80,6 +84,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     _reveal.dispose();
     _landing.dispose();
     _player.dispose();
+    _chordPlayer.dispose();
     super.dispose();
   }
 
@@ -95,6 +100,25 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
       await _player.resume();
     }
     if (mounted) setState(() => _playing = true);
+  }
+
+  Future<void> _playBar(int index) async {
+    final song = _song;
+    if (song == null || index < 0 || index >= song.bars.length) return;
+    final bar = song.bars[index];
+    setState(() {
+      _tappedBar = index;
+      _tappedAt = _position;
+    });
+    try {
+      await _chordPlayer.stop();
+      await _chordPlayer.play(BytesSource(ChordSynth.strum(bar.chord)), volume: 0.9);
+    } catch (_) {
+      // a device that refuses audio must not break the screen
+    }
+    Future<void>.delayed(const Duration(milliseconds: 700), () {
+      if (mounted && _tappedBar == index) setState(() => _tappedBar = -1);
+    });
   }
 
   void _onTick(Duration elapsed) {
@@ -165,6 +189,8 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
                           playing: _playing,
                           fps: _fps,
                           onToggle: _toggle,
+                          tappedBar: _tappedBar,
+                          onPlayBar: _playBar,
                         );
                       },
                     ),
@@ -186,6 +212,8 @@ class _Notebook extends StatelessWidget {
     required this.playing,
     required this.fps,
     required this.onToggle,
+    required this.onPlayBar,
+    required this.tappedBar,
   });
 
   final SongAnalysis song;
@@ -198,6 +226,8 @@ class _Notebook extends StatelessWidget {
   final bool playing;
   final int fps;
   final VoidCallback onToggle;
+  final void Function(int barIndex) onPlayBar;
+  final int tappedBar;
 
   @override
   Widget build(BuildContext context) {
@@ -266,11 +296,17 @@ class _Notebook extends StatelessWidget {
         // ---------- the sheet ----------
         Expanded(
           child: GestureDetector(
-            onTap: onToggle,
+            onTapDown: (details) {
+              final box = context.findRenderObject() as RenderBox?;
+              if (box == null) return;
+              final idx = SheetPainter.barIndexAt(details.localPosition, box.size, song);
+              if (idx >= 0) onPlayBar(idx);
+            },
             behavior: HitTestBehavior.opaque,
             child: CustomPaint(
               painter: SheetPainter(
                 song: song,
+                tappedBar: tappedBar,
                 position: position,
                 reveal: reveal,
                 playing: playing,
@@ -469,6 +505,7 @@ class InkStringPainter extends CustomPainter {
 class SheetPainter extends CustomPainter {
   SheetPainter({
     required this.song,
+    required this.tappedBar,
     required this.position,
     required this.reveal,
     required this.playing,
@@ -478,6 +515,7 @@ class SheetPainter extends CustomPainter {
   });
 
   final SongAnalysis song;
+  final int tappedBar;
   final double position;
   final double reveal;
   final bool playing;
@@ -486,6 +524,24 @@ class SheetPainter extends CustomPainter {
   final bool isDownbeat;
 
   static const _barsPerSystem = 4;
+
+  /// Which bar sits under a tap, using the same geometry the painter uses.
+  static int barIndexAt(Offset p, Size size, SongAnalysis song) {
+    const left = 22.0;
+    final right = size.width - 22;
+    if (p.dx < left || p.dx > right) return -1;
+    final systems = (song.bars.length / _barsPerSystem).ceil();
+    if (systems == 0) return -1;
+    final systemHeight = (size.height - 8) / systems;
+    final system = ((p.dy - 4) / systemHeight).floor();
+    if (system < 0 || system >= systems) return -1;
+    final barsInSystem = (song.bars.length - system * _barsPerSystem).clamp(0, _barsPerSystem);
+    if (barsInSystem == 0) return -1;
+    final slotW = (right - left) / barsInSystem;
+    final inSystem = ((p.dx - left) / slotW).floor();
+    if (inSystem < 0 || inSystem >= barsInSystem) return -1;
+    return system * _barsPerSystem + inSystem;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -561,8 +617,9 @@ class SheetPainter extends CustomPainter {
         final markX = cx + (chord.width - markW) / 2;
         _confidenceMark(canvas, Offset(markX, markY), markW, bar.band, sysReveal);
 
-        // hand-drawn circle around the chord being played
-        if (isCurrent && playing) {
+        // hand-drawn circle around the chord being played, or the one just tapped
+        final isTapped = bar.index - 1 == tappedBar;
+        if ((isCurrent && playing) || isTapped) {
           _pencilCircle(canvas, Rect.fromLTWH(cx - 6, cy - 4, chord.width + 12, chord.height + 6));
         }
 
@@ -750,5 +807,5 @@ class SheetPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant SheetPainter old) =>
-      old.position != position || old.reveal != reveal || old.playing != playing;
+      old.position != position || old.reveal != reveal || old.playing != playing || old.tappedBar != tappedBar;
 }
