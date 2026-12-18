@@ -69,6 +69,35 @@ jobs:
         working-directory: flutter_app
         run: flutter build apk --debug --target-platform android-arm64
 
+      - name: Build the release APK (arm64)
+        working-directory: flutter_app
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: Sign the release APK with the app's own key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          echo "build-tools: $BT"
+          APK=flutter_app/build/app/outputs/flutter-apk/app-release.apk
+          ls -la "$APK"
+          "$ANDROID_HOME/build-tools/$BT/zipalign" -p -f 4 "$APK" "$RUNNER_TEMP/aligned.apk"
+          "$ANDROID_HOME/build-tools/$BT/apksigner" sign \
+            --ks "$RUNNER_TEMP/release.keystore" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEY_PASSWORD \
+            --out awtar-arm64-release.apk \
+            "$RUNNER_TEMP/aligned.apk"
+          echo "--- signature on the file we are about to ship ---"
+          "$ANDROID_HOME/build-tools/$BT/apksigner" verify --print-certs awtar-arm64-release.apk | head -20
+          rm -f "$RUNNER_TEMP/release.keystore"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
@@ -86,19 +115,22 @@ jobs:
         run: |
           APK=flutter_app/build/app/outputs/flutter-apk/app-debug.apk
           NOTES=$(cat <<'MD'
-          **Debug build for testing. Not a published app.**
+          **Signed release build.** Install it directly — no debug warning.
 
-          Sideload it on an Android phone to try the latest build. Debug-signed: it cannot be
-          published to any store, and a later signed build cannot update over it without
-          uninstalling first.
+          The APK below is signed with Awtar's own release key, built arm64-only. A later build
+          signed with the same key can update over this install without uninstalling.
 
-          Download the `.apk` asset below, open it on the phone, and allow "install unknown apps"
-          for the app you downloaded it with.
+          `awtar-arm64-debug.apk` is also attached for testing; it is debug-signed and Android
+          will warn about it.
+
+          Download the `.apk`, open it on the phone, and allow "install unknown apps" for the app
+          you downloaded it with.
           MD
           )
           gh release view latest >/dev/null 2>&1 ||             gh release create latest --prerelease --title "Awtar — latest debug build" --notes "$NOTES"
           cp "$APK" awtar-arm64-debug.apk
           gh release upload latest awtar-arm64-debug.apk --clobber
+          if [ -f awtar-arm64-release.apk ]; then gh release upload latest awtar-arm64-release.apk --clobber; fi
 
       # Web build exists only so the animations can be recorded on this machine
       # (there is no Android device or emulator here). The APK above is the deliverable.
