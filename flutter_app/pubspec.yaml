@@ -38,3 +38,4 @@ flutter:
     - assets/demo/demo.m4a
     - assets/demo/analysis.json
     - assets/demo/envelope.json
+    - assets/demo/demo.wav

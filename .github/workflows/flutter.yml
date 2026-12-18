@@ -42,6 +42,14 @@ jobs:
       - name: Install the app icon, adaptive layers and splash
         run: |
           cp -r flutter_app/branding/android/app/src/main/res/. flutter_app/android/app/src/main/res/
+          # file_picker needs a newer compileSdk than the template ships with
+          for f in flutter_app/android/app/build.gradle flutter_app/android/app/build.gradle.kts; do
+            if [ -f "$f" ]; then
+              sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' "$f"
+              sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/' "$f"
+              grep -n "compileSdk" "$f"
+            fi
+          done
           mkdir -p flutter_app/android/app/src/main/kotlin/com/hamasalshmn/awtar
           cp flutter_app/branding/android/app/src/main/kotlin/com/hamasalshmn/awtar/*.kt flutter_app/android/app/src/main/kotlin/com/hamasalshmn/awtar/
           ls flutter_app/android/app/src/main/res/mipmap-anydpi-v26
