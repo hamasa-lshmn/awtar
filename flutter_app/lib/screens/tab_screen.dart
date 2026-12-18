@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../analysis/platform_audio.dart';
+import '../tab/score_container.dart';
 import '../tab/score_parser.dart';
 import '../tab/tab.dart' as tablib;
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
@@ -37,7 +38,7 @@ class _TabScreenState extends State<TabScreen> {
         return;
       }
       final bytes = await File(picked.path).readAsBytes();
-      final score = parseScore(bytes: bytes, fileName: picked.name);
+      final score = parseAnything(bytes: bytes, fileName: picked.name);
       if (!mounted) return;
       setState(() {
         _fileName = picked.name;
@@ -97,7 +98,7 @@ class _TabScreenState extends State<TabScreen> {
                 child: Text(_fileName!, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
               ),
             Text(
-              _error ?? (score == null ? 'اختار ملف MusicXML أو MIDI' : '${score.partName} · ${score.notes.length} نوتة'),
+              _error ?? (score == null ? scoreHint : '${score.partName} · ${score.notes.length} نوتة'),
               style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: _error == null ? kInkSoft : kAccent),
             ),
             const SizedBox(height: 12),
