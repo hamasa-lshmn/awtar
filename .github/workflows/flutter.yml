@@ -132,6 +132,28 @@ jobs:
           gh release upload latest awtar-arm64-debug.apk --clobber
           if [ -f awtar-arm64-release.apk ]; then gh release upload latest awtar-arm64-release.apk --clobber; fi
 
+      # The newest signed build also lives in the repository root, so it can be downloaded
+      # straight from the file list. GitHub does not run workflows for pushes made with the
+      # job token, and the message carries [skip ci] as a second guard against a loop.
+      - name: Publish awtar.apk into the repository root
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cp awtar-arm64-release.apk awtar.apk
+          git config user.name "hamasa lshmn"
+          git config user.email "hamasa-lshmn@users.noreply.github.com"
+          git add -f awtar.apk
+          if git diff --cached --quiet; then
+            echo "awtar.apk is unchanged; nothing to commit"
+            exit 0
+          fi
+          git commit -m "awtar.apk: newest signed arm64 build [skip ci]"
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git pull --rebase --autostash origin main
+          git push origin HEAD:main
+
       # Web build exists only so the animations can be recorded on this machine
       # (there is no Android device or emulator here). The APK above is the deliverable.
       - name: Build web bundle for recording

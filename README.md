@@ -2,6 +2,8 @@
 
 ### [⬇ Download the Android app (APK, 16.5 MB)](https://github.com/hamasa-lshmn/awtar/releases/download/latest/awtar-arm64-release.apk)
 
+[`awtar.apk`](awtar.apk) in the repository root is the newest signed build, straight from the file list.
+
 Signed release build, Android 8+, arm64. Open the file on the phone and allow "install unknown apps"
 for the app you downloaded it with. It is signed with Awtar's own release key, so a later build can
 update over it without uninstalling.
