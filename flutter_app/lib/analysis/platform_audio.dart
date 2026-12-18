@@ -40,6 +40,17 @@ class PlatformAudio {
     );
   }
 
+  /// Pick any file (a score): same picker, no mime filter.
+  static Future<PickedAudio?> pickFile() async {
+    final map = await _channel.invokeMapMethod<String, dynamic>('pickFile');
+    if (map == null) return null;
+    return PickedAudio(
+      path: map['path'] as String,
+      name: (map['name'] as String?) ?? (map['path'] as String).split('/').last,
+      extension: (map['extension'] as String?) ?? '',
+    );
+  }
+
   /// What the platform thinks the file is: mime, sample rate, channels, duration.
   static Future<Map<String, dynamic>> describe(String path) async {
     final result = await _channel.invokeMapMethod<String, dynamic>('describe', {'path': path});

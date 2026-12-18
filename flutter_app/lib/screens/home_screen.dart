@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'analyse_screen.dart';
 import 'maqamat_screen.dart';
 import 'song_screen.dart';
+import 'tab_screen.dart';
 import 'tuner_screen.dart';
 
 /// The home screen: the four things the app does, the last song analysed, and a small way to try
@@ -60,6 +61,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 subtitle: 'دَوِّر أوتارك بالميكروفون',
                 icon: Icons.tune,
                 onTap: () => _open(const TunerScreen()),
+              ),
+              const SizedBox(height: 10),
+              _Entry(
+                title: 'تاب من نوتة',
+                subtitle: 'MusicXML أو MIDI، بستاندرد أو دروب D أو باص أو عود',
+                icon: Icons.music_note_outlined,
+                onTap: () => _open(const TabScreen()),
               ),
               const SizedBox(height: 10),
               _Entry(

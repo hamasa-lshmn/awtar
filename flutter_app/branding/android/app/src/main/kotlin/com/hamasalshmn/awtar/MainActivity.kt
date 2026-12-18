@@ -35,7 +35,8 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "pickAudio" -> openPicker(result)
+                    "pickAudio" -> openPicker(result, "audio/*")
+                    "pickFile" -> openPicker(result, "*/*")
                     "decodePcm" -> {
                         val path = call.argument<String>("path")
                         val rate = call.argument<Int>("targetRate") ?: 22050
@@ -72,7 +73,7 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    private fun openPicker(result: MethodChannel.Result) {
+    private fun openPicker(result: MethodChannel.Result, mime: String) {
         if (pendingPick != null) {
             result.error("busy", "a picker is already open", null)
             return
@@ -80,8 +81,15 @@ class MainActivity : FlutterActivity() {
         pendingPick = result
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = "audio/*"
-            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("audio/*", "application/ogg", "application/octet-stream"))
+            type = mime
+            if (mime == "audio/*") {
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("audio/*", "application/ogg", "application/octet-stream"))
+            } else {
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+                    "application/vnd.recordare.musicxml+xml",
+                    "application/xml", "text/xml", "audio/midi", "audio/x-midi",
+                    "application/octet-stream", "*/*"))
+            }
         }
         try {
             startActivityForResult(intent, pickRequest)
