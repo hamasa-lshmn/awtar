@@ -68,6 +68,8 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   bool _playing = false;
   bool _started = false;
   int _capo = 0;
+  int _page = 0;
+  final PageController _pageCtrl = PageController();
 
   @override
   void initState() {
@@ -108,6 +110,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   void dispose() {
     _posSub?.cancel();
     _ticker.dispose();
+    _pageCtrl.dispose();
     _reveal.dispose();
     _landing.dispose();
     _player.dispose();
@@ -202,6 +205,20 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
       _lastChord = chordNow;
       _landing.forward(from: 0);
     }
+    final song = _song;
+    if (song != null && _playing && song.bars.isNotEmpty) {
+      final idx = song.bars.indexWhere((b) => pos >= b.start && pos < b.end);
+      if (idx >= 0) {
+        final target = idx ~/ SheetPainter.barsPerPage;
+        if (target != _page) {
+          _page = target;
+          if (_pageCtrl.hasClients) {
+            _pageCtrl.animateToPage(target,
+                duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
+          }
+        }
+      }
+    }
     if (mounted) setState(() => _position = pos);
   }
 
@@ -240,6 +257,9 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
                           onSeek: _seek,
                           capo: _capo,
                           onCapo: (c) => setState(() => _capo = c),
+                          pageCtrl: _pageCtrl,
+                          page: _page,
+                          onPage: (p) => setState(() => _page = p),
                         );
                       },
                     ),
@@ -266,6 +286,9 @@ class _Notebook extends StatelessWidget {
     required this.onSeek,
     required this.capo,
     required this.onCapo,
+    required this.pageCtrl,
+    required this.page,
+    required this.onPage,
   });
 
   final SongAnalysis song;
@@ -283,6 +306,9 @@ class _Notebook extends StatelessWidget {
   final void Function(double seconds) onSeek;
   final int capo;
   final void Function(int capo) onCapo;
+  final PageController pageCtrl;
+  final int page;
+  final void Function(int page) onPage;
 
   @override
   Widget build(BuildContext context) {
@@ -364,30 +390,38 @@ class _Notebook extends StatelessWidget {
           ),
         ),
 
-        // ---------- the sheet ----------
+        // ---------- the sheet: one readable window at a time, never the whole song ----------
         Expanded(
-          child: GestureDetector(
-            onTapDown: (details) {
-              final box = context.findRenderObject() as RenderBox?;
-              if (box == null) return;
-              final idx = SheetPainter.barIndexAt(details.localPosition, box.size, song);
-              if (idx >= 0) onPlayBar(idx);
+          child: PageView.builder(
+            controller: pageCtrl,
+            onPageChanged: onPage,
+            itemCount: SheetPainter.pageCount(song).clamp(1, 9999),
+            itemBuilder: (context, i) {
+              return GestureDetector(
+                onTapDown: (details) {
+                  final box = context.findRenderObject() as RenderBox?;
+                  if (box == null) return;
+                  final idx = SheetPainter.barIndexAt(details.localPosition, box.size, song, i);
+                  if (idx >= 0) onPlayBar(idx);
+                },
+                behavior: HitTestBehavior.opaque,
+                child: CustomPaint(
+                  painter: SheetPainter(
+                    song: song,
+                    tappedBar: tappedBar,
+                    page: i,
+                    capo: capo,
+                    position: position,
+                    reveal: reveal,
+                    playing: playing,
+                    landing: landing,
+                    beatPhase: _beatPhase(song, position),
+                    isDownbeat: _beatIndex(song, position) % 4 == 0,
+                  ),
+                  child: const SizedBox.expand(),
+                ),
+              );
             },
-            behavior: HitTestBehavior.opaque,
-            child: CustomPaint(
-              painter: SheetPainter(
-                song: song,
-                tappedBar: tappedBar,
-                capo: capo,
-                position: position,
-                reveal: reveal,
-                playing: playing,
-                landing: landing,
-                beatPhase: _beatPhase(song, position),
-                isDownbeat: _beatIndex(song, position) % 4 == 0,
-              ),
-              child: const SizedBox.expand(),
-            ),
           ),
         ),
 

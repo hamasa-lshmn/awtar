@@ -77,6 +77,24 @@ class ChordSynth {
     return _toWav(mix);
   }
 
+  /// One plucked string at a frequency in hertz. Maqam degrees are not all on the equal-tempered
+  /// grid — a half-flat is roughly 50 cents off a semitone — so the synth takes a frequency, and
+  /// [note] is the equal-tempered convenience wrapper.
+  static Uint8List tone(double hz, {double duration = 1.2, double amp = 0.5}) {
+    final n = (_sampleRate * duration).round();
+    final f0 = hz;
+    final mix = Float64List(n);
+    for (var k = 0; k < n; k++) {
+      final t = k / _sampleRate;
+      var v = 0.0;
+      for (var h = 1; h <= 5; h++) {
+        v += math.sin(2 * math.pi * f0 * h * t) / (h * h);
+      }
+      mix[k] = v * math.exp(-2.8 * t) * math.min(1.0, t / 0.005) * amp;
+    }
+    return _toWav(mix);
+  }
+
   /// One plucked string at a MIDI pitch, for the tuner's reference tone.
   static Uint8List note(int midi, {double duration = 1.2}) {
     final n = (_sampleRate * duration).round();

@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../audio/note_sequence.dart';
 import '../tab/tab.dart' show tunings;
 import '../theory/scales.dart';
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
@@ -19,6 +21,10 @@ class _ReferenceScreenState extends State<ReferenceScreen> with SingleTickerProv
   List<Map<String, dynamic>>? _maqamat;
   String? _error;
   int _root = 0; // C
+  int _litIndex = -1;
+  late final NoteSequencePlayer _seq = NoteSequencePlayer(onIndex: (i) {
+    if (mounted) setState(() => _litIndex = i);
+  });
   String _scaleId = 'major';
   String _tuningId = 'guitar';
 
@@ -30,6 +36,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> with SingleTickerProv
 
   @override
   void dispose() {
+    _seq.dispose();
     _tabs.dispose();
     super.dispose();
   }
@@ -45,6 +52,25 @@ class _ReferenceScreenState extends State<ReferenceScreen> with SingleTickerProv
   }
 
   Scale get _scale => scales.firstWhere((s) => s.id == _scaleId, orElse: () => scales.first);
+
+  /// The sounding frequency of a pitch class, in the octave that reads best on the neck.
+  double _hz(int pc, {int octave = 4}) {
+    final midi = (octave + 1) * 12 + pc;
+    return 440.0 * (1 << 0) * _pow2((midi - 69) / 12);
+  }
+
+  double _pow2(double x) => math.pow(2, x).toDouble();
+
+  void _playScale() {
+    final pcs = _scale.pitchClassesFrom(_root);
+    // up an octave, then back down, ending on the root
+    final freqs = <double>[
+      for (final pc in pcs) _hz(pc),
+      _hz(_root, octave: 5),
+      for (final pc in pcs.reversed.skip(1)) _hz(pc),
+    ];
+    _seq.play(freqs);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -174,9 +200,51 @@ class _ReferenceScreenState extends State<ReferenceScreen> with SingleTickerProv
         // the selected scale, spelled out
         Text('${scale.nameAr} من ${noteNamesAr[_root]}',
             style: const TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 24, color: kInk)),
-        const SizedBox(height: 4),
-        Text(scaleNoteNames(scale, _root).join(' · '),
-            style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 13, color: kInk)),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            OutlinedButton(
+              onPressed: _playScale,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: kInk,
+                side: const BorderSide(color: kInk, width: 1.1),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
+              ),
+              child: const Text('اسمع السكيل', style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12)),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: _seq.playing ? _seq.stop : null,
+              child: const Text('إيقاف', style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kAccent)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        // every note is tappable: hear one degree on its own
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (var i = 0; i < pcs.length; i++)
+              GestureDetector(
+                onTap: () => playOneNote(_hz(pcs[i])),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: _litIndex == i ? kAccent.withValues(alpha: 0.14) : null,
+                    border: Border.all(color: _litIndex == i ? kAccent : kRule),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                  child: Text(noteNamesAr[pcs[i]],
+                      style: TextStyle(
+                          fontFamily: 'PlexArabic',
+                          fontSize: 12,
+                          color: _litIndex == i ? kAccent : kInk)),
+                ),
+              ),
+          ],
+        ),
         const SizedBox(height: 2),
         Text('${scale.patternWh}   (${scale.patternAr})',
             style: const TextStyle(fontFamily: 'TabMono', fontSize: 10, color: kInkSoft)),
@@ -189,6 +257,11 @@ class _ReferenceScreenState extends State<ReferenceScreen> with SingleTickerProv
               tuningId: _tuningId,
               pitchClasses: pcs.toSet(),
               root: _root,
+              litPitchClass: _litIndex >= 0
+                  ? (_litIndex < pcs.length
+                      ? pcs[_litIndex]
+                      : (_litIndex == pcs.length ? _root : pcs[pcs.length - 1 - (_litIndex - pcs.length)]))
+                  : null,
             ),
           ),
         ),
@@ -222,10 +295,16 @@ class _ReferenceScreenState extends State<ReferenceScreen> with SingleTickerProv
 
 /// A small fretboard: six lines, twelve frets, the scale's notes marked, the root filled in pencil.
 class _ScaleFretboardPainter extends CustomPainter {
-  _ScaleFretboardPainter({required this.tuningId, required this.pitchClasses, required this.root});
+  _ScaleFretboardPainter({
+    required this.tuningId,
+    required this.pitchClasses,
+    required this.root,
+    this.litPitchClass,
+  });
   final String tuningId;
   final Set<int> pitchClasses;
   final int root;
+  final int? litPitchClass;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -271,10 +350,14 @@ class _ScaleFretboardPainter extends CustomPainter {
         final x = f == 0 ? left + fretW * 0.5 : left + f * fretW - fretW / 2;
         final y = top + s * gap;
         final isRoot = pc == root;
+        final isLit = litPitchClass != null && pc == litPitchClass;
+        if (isLit) {
+          canvas.drawCircle(Offset(x, y), 8.4, Paint()..color = kAccent.withValues(alpha: 0.18));
+        }
         canvas.drawCircle(
           Offset(x, y),
           isRoot ? 5.2 : 3.4,
-          Paint()..color = isRoot ? kAccent : kInk.withValues(alpha: 0.55),
+          Paint()..color = isRoot ? kAccent : (isLit ? kAccent : kInk.withValues(alpha: 0.55)),
         );
         if (isRoot) {
           canvas.drawCircle(
@@ -292,5 +375,8 @@ class _ScaleFretboardPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ScaleFretboardPainter old) =>
-      old.tuningId != tuningId || old.root != root || old.pitchClasses.length != pitchClasses.length;
+      old.tuningId != tuningId ||
+      old.root != root ||
+      old.litPitchClass != litPitchClass ||
+      old.pitchClasses.length != pitchClasses.length;
 }
