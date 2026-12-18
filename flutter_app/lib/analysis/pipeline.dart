@@ -64,10 +64,15 @@ class Analyzer {
     'B': [11, 3, 6],
   };
 
-  AnalysisResult analyse(Float64List pcm) {
-    final duration = pcm.length / sampleRate;
-    final frames = <Float64List>[];
+  /// The chroma the chord stage actually sees, one row per analysis frame. Used by
+  /// tools/diagnose.dart to look at what a wrong chord was decided from.
+  List<Float64List> chromaFrames(Float64List pcm) {
     final fft = _Fft(win);
+    return _chroma(_spectra(pcm, fft), fft);
+  }
+
+  List<Float64List> _spectra(Float64List pcm, _Fft fft) {
+    final frames = <Float64List>[];
 
     for (var start = 0; start + win <= pcm.length; start += hop) {
       final re = Float64List(win);
@@ -84,6 +89,13 @@ class Analyzer {
       }
       frames.add(mag);
     }
+    return frames;
+  }
+
+  AnalysisResult analyse(Float64List pcm) {
+    final duration = pcm.length / sampleRate;
+    final fft = _Fft(win);
+    final frames = _spectra(pcm, fft);
     if (frames.isEmpty) {
       return AnalysisResult(bpm: 0, beats: const [], bars: const [], keyName: 'C major', sections: const [], duration: duration);
     }
@@ -277,6 +289,7 @@ class Analyzer {
     // average chroma per beat, then Viterbi over the 12 major and 12 minor triads
     final names = <String>[];
     final templates = <List<double>>[];
+    final roots = <int>[];
     // Template weights: root 1.0, third 0.9, fifth 0.75. The fifth is the least informative note
     // (shared by a chord and its relative minor), the root the most.
     const templateWeights = [1.0, 1.0, 1.0];
@@ -287,14 +300,19 @@ class Analyzer {
       }
       names.add(e.key);
       templates.add(t);
+      roots.add(e.value[0]);
+      // The minor template is the major one with its third moved down a semitone. The third is
+      // e.value[1]; the old code indexed from the third instead of from the root, which zeroed the
+      // ROOT and left the major third in place — that is why every minor chord was read as major.
       final m = List<double>.filled(12, 0);
       for (var i = 0; i < e.value.length; i++) {
         m[e.value[i]] = templateWeights[i];
       }
-      m[(e.value[1] - 4 + 12) % 12] = 0; // major third off
-      m[(e.value[1] - 3 + 12) % 12] = 1.0; // minor third on
+      m[e.value[1]] = 0; // major third off
+      m[(e.value[0] + 3) % 12] = 1.0; // minor third on
       names.add('${e.key}m');
       templates.add(m);
+      roots.add(e.value[0]);
       // sevenths: the corpus (and most real charts) contain them, and without these templates an
       // exact chord name can never be right for a seventh chord.
       final dom7 = List<double>.filled(12, 0);
@@ -304,6 +322,7 @@ class Analyzer {
       dom7[(e.value[0] + 10) % 12] = 1;
       names.add('${e.key}7');
       templates.add(dom7);
+      roots.add(e.value[0]);
 
       final maj7 = List<double>.filled(12, 0);
       for (final pc in e.value) {
@@ -312,16 +331,18 @@ class Analyzer {
       maj7[(e.value[0] + 11) % 12] = 1;
       names.add('${e.key}maj7');
       templates.add(maj7);
+      roots.add(e.value[0]);
 
       final min7 = List<double>.filled(12, 0);
       for (final pc in e.value) {
         min7[pc] = 1;
       }
-      min7[(e.value[1] - 4 + 12) % 12] = 0;
-      min7[(e.value[1] - 3 + 12) % 12] = 1;
+      min7[e.value[1]] = 0; // major third off
+      min7[(e.value[0] + 3) % 12] = 1; // minor third on
       min7[(e.value[0] + 10) % 12] = 1;
       names.add('${e.key}m7');
       templates.add(min7);
+      roots.add(e.value[0]);
     }
 
     final perBeat = <Float64List>[];
@@ -347,13 +368,12 @@ class Analyzer {
     final n = perBeat.length;
     final scores = List<List<double>>.generate(n, (_) => List<double>.filled(names.length, 0));
     for (var i = 0; i < n; i++) {
-      // Cosine similarity on mean-removed vectors: a template that needs a note the beat does not
-      // have is penalised, which is what stops Am (A C E) being read as F (F A C) when E is weak.
-      var mean = 0.0;
-      for (var k = 0; k < 12; k++) {
-        mean += perBeat[i][k];
-      }
-      mean /= 12;
+      // Cosine similarity after subtracting the *median* of the twelve bins rather than the mean.
+      // The measured chroma has a noise floor (a C chord still shows F at 0.10 against C at 0.19),
+      // and subtracting the mean leaves that floor looking like evidence, which is how Am (A C E)
+      // kept losing to Fmaj7 (F A C E) when F was only noise. The median is that floor.
+      final sortedBins = List<double>.from(perBeat[i])..sort();
+      final mean = (sortedBins[5] + sortedBins[6]) / 2;
       var normObs = 0.0;
       for (var k = 0; k < 12; k++) {
         normObs += (perBeat[i][k] - mean) * (perBeat[i][k] - mean);
@@ -371,7 +391,18 @@ class Analyzer {
           dot += (perBeat[i][k] - mean) * (templates[c][k] - tMean);
           normT += (templates[c][k] - tMean) * (templates[c][k] - tMean);
         }
-        scores[i][c] = normObs == 0 || normT == 0 ? 0 : dot / (normObs * math.sqrt(normT));
+        var score = normObs == 0 || normT == 0 ? 0.0 : dot / (normObs * math.sqrt(normT));
+        // A chord's root has to be present. Am (A C E) and Fmaj7 (F A C E) differ by one note; on
+        // the measured chroma the F was noise while A was the loudest bin in the bar, so a template
+        // whose root is not sounding gets discounted and the one whose root leads keeps its score.
+        var maxBin = 0.0;
+        for (var k = 0; k < 12; k++) {
+          if (perBeat[i][k] > maxBin) maxBin = perBeat[i][k];
+        }
+        if (maxBin > 0) {
+          score *= 0.25 + 0.75 * (perBeat[i][roots[c]] / maxBin);
+        }
+        scores[i][c] = score;
       }
     }
     // Viterbi with a switching penalty so the chord does not flicker

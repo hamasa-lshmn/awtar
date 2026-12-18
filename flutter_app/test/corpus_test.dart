@@ -113,7 +113,9 @@ void main() {
     print(buffer.toString());
 
     // a floor, so a regression fails the build instead of quietly shipping
-    expect(meanRoot, greaterThanOrEqualTo(0.75), reason: 'root accuracy floor (baseline 79%)');
+    expect(meanRoot, greaterThanOrEqualTo(0.90), reason: 'root accuracy floor (measured 96%)');
+    expect(meanQuality, greaterThanOrEqualTo(0.85), reason: 'major/minor floor (measured 96%)');
+    expect(meanExact, greaterThanOrEqualTo(0.85), reason: 'exact chord floor (measured 96%)');
     expect(meanBoundary, greaterThanOrEqualTo(0.9), reason: 'bar boundaries must stay aligned');
   });
 }
