@@ -507,9 +507,9 @@ class SheetPainter extends CustomPainter {
     // the sheet owns the page: each system fills its band, so the page has no hole in it
     final systemHeight = (size.height - 8) / systems.length;
     final barNoH = 16.0;
-    final inner = systemHeight - barNoH - 18;
-    final chordH = inner * 0.34;
-    final staffH = inner * 0.62;
+    final inner = systemHeight - barNoH - 26;
+    final chordH = inner * 0.36;
+    final staffH = inner * 0.54;
 
     for (var s = 0; s < systems.length; s++) {
       final system = systems[s];
@@ -556,7 +556,7 @@ class SheetPainter extends CustomPainter {
         chord.paint(canvas, Offset(cx, cy));
 
         // confidence underline under the chord, in ink
-        final markY = top + barNoH + chordH - 2;
+        final markY = top + barNoH + chordH - 6;
         final markW = math.min(chord.width, slotW - 14);
         final markX = cx + (chord.width - markW) / 2;
         _confidenceMark(canvas, Offset(markX, markY), markW, bar.band, sysReveal);
@@ -581,36 +581,65 @@ class SheetPainter extends CustomPainter {
           );
         }
         // real tab: numbers only on the strings that are played, centred on their line,
-        // the column sitting in the middle of the bar
+        // the column sitting in the middle of the bar. While the bar is playing, the string
+        // that the strum is on lights, with a short trail behind it.
         final shape = voicingFor(bar.chord);
         final colX = x0 + slotW / 2;
+        final played = <int>[for (var i = 0; i < 6; i++) if (shape[i] != null) i];
+        var litIndex = -1;
+        var litFade = 0.0;
+        if (isCurrent && playing && played.isNotEmpty) {
+          final beatLen = (bar.end - bar.start) / 4;
+          final phase = ((position - bar.start) / beatLen).clamp(0.0, 3.999);
+          final strum = (phase * played.length).floor() % played.length;
+          litIndex = played[strum];
+          litFade = 1 - ((phase * played.length) % 1.0);
+        }
         for (var i = 0; i < 6; i++) {
           final fret = shape[i];
           if (fret == null) continue;
           final y = staffTop + i * stringGap;
+          final lit = i == litIndex;
           final tp = TextPainter(
             text: TextSpan(
               text: '$fret',
               style: TextStyle(
                 fontFamily: 'TabMono',
-                fontSize: math.min(12.0, stringGap * 1.5),
-                color: kInk.withValues(alpha: 0.25 + 0.75 * sysReveal),
+                fontSize: math.min(11.0, stringGap * 1.35),
+                color: lit ? kAccent : kInk.withValues(alpha: 0.25 + 0.75 * sysReveal),
               ),
             ),
             textDirection: TextDirection.ltr,
           )..layout();
-          // the number is stamped on the line: clear a little paper behind it, then centre it
+          if (lit) {
+            // the mark glows like fresh ink: a soft accent blot behind the number, no neon
+            canvas.drawCircle(
+              Offset(colX, y),
+              math.min(stringGap * 0.95, 9) * (0.85 + 0.15 * litFade),
+              Paint()..color = kAccent.withValues(alpha: 0.10 + 0.12 * litFade),
+            );
+          }
           canvas.drawRect(
             Rect.fromCenter(center: Offset(colX, y), width: tp.width + 3, height: tp.height * 0.9),
             Paint()..color = kPaper,
           );
           tp.paint(canvas, Offset(colX - tp.width / 2, y - tp.height / 2));
+          // trail: the string just played keeps a thin accent line for a moment
+          if (lit) {
+            canvas.drawLine(
+              Offset(colX - 16, y),
+              Offset(colX + 16, y),
+              Paint()
+                ..strokeWidth = 1.6
+                ..color = kAccent.withValues(alpha: 0.35 * litFade),
+            );
+          }
         }
 
         // barline
         canvas.drawLine(
           Offset(x0 + slotW - 1, top + barNoH),
-          Offset(x0 + slotW - 1, staffTop + staffH),
+          Offset(x0 + slotW - 1, staffTop + staffH + 5),
           Paint()
             ..strokeWidth = 0.9
             ..color = kInk.withValues(alpha: 0.35),
@@ -646,8 +675,8 @@ class SheetPainter extends CustomPainter {
       // system rule (the bottom line of the staff)
       final staffTop = top + barNoH + chordH + 8;
       canvas.drawLine(
-        Offset(left, staffTop + staffH),
-        Offset(left + usable * sysReveal, staffTop + staffH),
+        Offset(left, staffTop + staffH + 5),
+        Offset(left + usable * sysReveal, staffTop + staffH + 5),
         Paint()
           ..strokeWidth = 1.1
           ..color = kInk.withValues(alpha: 0.5),
