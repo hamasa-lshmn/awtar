@@ -20,6 +20,13 @@ class PlatformAudio {
     return result;
   }
 
+  /// Open the system document picker for audio and return the path of a local copy, or null if
+  /// the user cancels. No third-party picker and no storage permission: the platform copies the
+  /// chosen file into the app's own cache.
+  static Future<String?> pickAudio() async {
+    return _channel.invokeMethod<String>('pickAudio');
+  }
+
   /// What the platform thinks the file is: mime, sample rate, channels, duration.
   static Future<Map<String, dynamic>> describe(String path) async {
     final result = await _channel.invokeMapMethod<String, dynamic>('describe', {'path': path});

@@ -1,20 +1,32 @@
 package com.hamasalshmn.awtar
 
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.util.concurrent.Executors
 
 /**
- * The platform decoder behind a method channel: `awtar/decode`.
+ * Two things behind one channel, `awtar/decode`:
  *
- * decodePcm(path, targetRate) -> FloatArray (mono PCM) or an error
+ * pickAudio()                -> opens the system document picker, copies the chosen file into the
+ *                               app's cache, returns its path (or null if the user cancels)
+ * decodePcm(path, targetRate)-> mono float PCM decoded by Android's own MediaCodec
  * describe(path)             -> mime, sample rate, channels, duration
+ *
+ * No third-party picker plugin: this is the platform's own ACTION_OPEN_DOCUMENT, so there is no
+ * extra dependency and no storage permission to ask for.
  */
 class MainActivity : FlutterActivity() {
     private val channelName = "awtar/decode"
+    private val pickRequest = 4711
+    private var pendingPick: MethodChannel.Result? = null
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
@@ -23,6 +35,7 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "pickAudio" -> openPicker(result)
                     "decodePcm" -> {
                         val path = call.argument<String>("path")
                         val rate = call.argument<Int>("targetRate") ?: 22050
@@ -57,5 +70,58 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun openPicker(result: MethodChannel.Result) {
+        if (pendingPick != null) {
+            result.error("busy", "a picker is already open", null)
+            return
+        }
+        pendingPick = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "audio/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("audio/*", "application/ogg", "application/octet-stream"))
+        }
+        try {
+            startActivityForResult(intent, pickRequest)
+        } catch (e: Exception) {
+            pendingPick = null
+            result.error("no_picker", e.message ?: "no document picker", null)
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != pickRequest) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val result = pendingPick
+        pendingPick = null
+        val uri: Uri? = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null) {
+            result?.success(null)
+            return
+        }
+        worker.execute {
+            try {
+                val name = displayName(uri) ?: "picked-audio"
+                val out = File(cacheDir, "picked-${System.currentTimeMillis()}-$name")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    out.outputStream().use { output -> input.copyTo(output) }
+                } ?: throw IllegalStateException("cannot open the chosen file")
+                main.post { result?.success(out.absolutePath) }
+            } catch (e: Exception) {
+                main.post { result?.error("copy_failed", e.message ?: "could not read the file", null) }
+            }
+        }
+    }
+
+    private fun displayName(uri: Uri): String? {
+        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (index >= 0 && cursor.moveToFirst()) return cursor.getString(index)
+        }
+        return uri.lastPathSegment
     }
 }

@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../analysis/pipeline.dart';
@@ -40,8 +39,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
       _status = 'بفتح الملف…';
     });
     try {
-      final picked = await FilePicker.platform.pickFiles(type: FileType.audio, withData: false);
-      final path = picked?.files.single.path;
+      final path = await PlatformAudio.pickAudio();
       if (path == null) {
         setState(() {
           _busy = false;
@@ -49,7 +47,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
         });
         return;
       }
-      _fileName = picked!.files.single.name;
+      _fileName = path.split('/').last;
       setState(() {
         _status = 'بقرا الملف…';
         _progress = 0.15;
