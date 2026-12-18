@@ -1,11 +1,13 @@
 # أوتار · Awtar
 
-### [⬇ Download the Android app (APK, 81 MB)](https://github.com/hamasa-lshmn/awtar/releases/download/latest/awtar-arm64-debug.apk)
+### [⬇ Download the Android app (APK, 16.5 MB)](https://github.com/hamasa-lshmn/awtar/releases/download/latest/awtar-arm64-release.apk)
 
-Debug build for testing — not a published app. Android 8+, arm64. Open the file on the phone and
-allow "install unknown apps" for the app you downloaded it with. It is debug-signed: it cannot go
-to a store, and a later signed build cannot update over it without uninstalling first. Every push
-to `main` replaces the file behind that link, so it always points at the newest build.
+Signed release build, Android 8+, arm64. Open the file on the phone and allow "install unknown apps"
+for the app you downloaded it with. It is signed with Awtar's own release key, so a later build can
+update over it without uninstalling.
+
+A debug build is attached to the same release as `awtar-arm64-debug.apk` for testing — Android will
+warn about that one. Every push to `main` replaces both files behind the `latest` link.
 
 ![The song screen: a printed sheet on warm paper, chord symbols in a book face, six-line tab staff per bar, a pencil playhead and a hand-drawn circle around the chord being played](docs/screenshot.png)
 
