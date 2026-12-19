@@ -84,6 +84,26 @@ PROGRESSIONS = {
     'descending': [('I', 0), ('V', 0), ('vi', 0), ('iii', 0), ('IV', 0), ('I', 0), ('IV', 0), ('V', 0)],
 }
 
+# progressions that change chord inside the bar: (chord, bar, start beat, end beat)
+SPLIT = {
+    'half_bar_pop': [
+        ('C', 0, 0, 2), ('G', 0, 2, 4), ('Am', 1, 0, 2), ('F', 1, 2, 4),
+        ('C', 2, 0, 2), ('G', 2, 2, 4), ('F', 3, 0, 2), ('G', 3, 2, 4),
+        ('Am', 4, 0, 2), ('Em', 4, 2, 4), ('F', 5, 0, 2), ('C', 5, 2, 4),
+        ('Dm', 6, 0, 2), ('G', 6, 2, 4), ('C', 7, 0, 2), ('C', 7, 2, 4),
+    ],
+    'half_bar_blues': [
+        ('A7', 0, 0, 2), ('D7', 0, 2, 4), ('A7', 1, 0, 2), ('A7', 1, 2, 4),
+        ('D7', 2, 0, 2), ('D7', 2, 2, 4), ('A7', 3, 0, 2), ('A7', 3, 2, 4),
+        ('E7', 4, 0, 2), ('D7', 4, 2, 4), ('A7', 5, 0, 2), ('E7', 5, 2, 4),
+    ],
+    'quarter_bar_pop': [
+        ('C', 0, 0, 1), ('G', 0, 1, 2), ('Am', 0, 2, 3), ('F', 0, 3, 4),
+        ('C', 1, 0, 1), ('G', 1, 1, 2), ('Am', 1, 2, 3), ('F', 1, 3, 4),
+        ('Dm', 2, 0, 1), ('G', 2, 1, 2), ('C', 2, 2, 3), ('C', 2, 3, 4),
+    ],
+}
+
 MAJOR_DEGREES = {'I': 0, 'ii': 2, 'iii': 4, 'IV': 5, 'V': 7, 'vi': 9, 'vii': 11, 'bVII': 10,
                  'I7': 0, 'IV7': 5, 'V7': 7, 'ii7': 2, 'Imaj7': 0}
 MINOR_DEGREES = {'i': 0, 'III': 3, 'iv': 5, 'v': 7, 'VI': 8, 'VII': 10, 'V': 7, 'ii': 2}
@@ -212,6 +232,41 @@ def main():
             manifest.append({'id': name, 'key': spec['key']['label'], 'bpm': spec['bpm'],
                              'bars': len(bars), 'progression': pname})
             i += 1
+    # chords that change inside the bar
+    split_dir = os.path.join(out, '..', 'guitar_split')
+    os.makedirs(split_dir, exist_ok=True)
+    split_manifest = []
+    k = 0
+    for name, events in SPLIT.items():
+        if any(c not in SHAPES for c, _, _, _ in events):
+            continue
+        bpm = tempos[(k + 4) % len(tempos)]
+        beat = 60.0 / bpm
+        bars_used = max(b for _, b, _, _ in events) + 1
+        buf = np.zeros(int((bars_used * 4 * beat + 1.0) * SR), dtype=np.float32)
+        for chord, bar, s0, s1 in events:
+            at = (bar * 4 + s0) * beat
+            strum(buf, at, SHAPES[chord], down=True, amp=0.16)
+            if s1 - s0 >= 2:
+                strum(buf, at + beat, SHAPES[chord], down=False, amp=0.12)
+        peak = float(np.max(np.abs(buf))) or 1.0
+        pcm = np.clip(buf * (0.9 / peak), -1.0, 1.0)
+        with wave.open(os.path.join(split_dir, name + '.wav'), 'wb') as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR)
+            w.writeframes((pcm * 32767).astype('<i2').tobytes())
+        labels = [{'bar': bar + 1, 'start': bar * 4.0 + s0, 'end': bar * 4.0 + s1,
+                   'chord': chord, 'score': 1.0} for chord, bar, s0, s1 in events]
+        meta = {'id': name, 'source': 'written for this corpus (tools/guitar_corpus.py)',
+                'licence': 'same as the repository', 'tempo': bpm, 'barQuarters': 4.0,
+                'beats': 4, 'beatType': 4,
+                'key': {'root': 0, 'mode': 'major', 'label': 'as written'},
+                'timbre': 'strummed guitar', 'bars': labels, 'coverage': 1.0}
+        with open(os.path.join(split_dir, name + '.json'), 'w') as f:
+            json.dump(meta, f, indent=1)
+        split_manifest.append({'id': name, 'bpm': bpm, 'items': len(labels)})
+        k += 1
+    print(f'{len(split_manifest)} split-bar pieces in {split_dir}')
+
     # the extended-vocabulary subset, written out as chord names rather than degrees
     ext_dir = os.path.join(out, '..', 'guitar_ext')
     os.makedirs(ext_dir, exist_ok=True)

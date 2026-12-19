@@ -956,58 +956,14 @@ class SheetPainter extends CustomPainter {
         deg.paint(canvas, Offset(x0 + slotW - 6 - deg.width, top));
       }
 
-      // the chord: one per bar, sized to the slot so it can never overlap its neighbour
-      final displayChord = shapeFor(bar.chord, capo);
+      // the chords of this bar, each sized to its own stretch: a bar can hold one, two or four
+      final parts = bar.parts;
       final land = isCurrent ? (0.92 + 0.08 * landing) : 1.0;
-      var chordSize = (chordH * 0.78).clamp(20.0, 44.0) * land;
-      TextPainter chord;
-      while (true) {
-        chord = TextPainter(
-          text: TextSpan(
-            text: displayChord,
-            style: TextStyle(
-              fontFamily: 'Amiri',
-              fontWeight: FontWeight.w700,
-              fontSize: chordSize,
-              color: kInk.withValues(alpha: 0.12 + 0.88 * barReveal),
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-          maxLines: 1,
-        )..layout();
-        if (chord.width <= slotW - 12 || chordSize <= 15) break;
-        chordSize -= 1;
-      }
-      final cx = x0 + (slotW - chord.width) / 2;
-      final cy = top + barNoH + (chordH - chord.height) / 2;
-      chord.paint(canvas, Offset(cx, cy));
-
-      if (capo > 0) {
-        final sounding = TextPainter(
-          text: TextSpan(
-            text: bar.chord,
-            style: TextStyle(fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft.withValues(alpha: 0.85)),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        sounding.paint(canvas, Offset(cx + (chord.width - sounding.width) / 2, cy + chord.height - 2));
-      }
-
-      // confidence underline under the chord, in ink
-      final markY = top + barNoH + chordH - 6;
-      final markW = math.min(chord.width, slotW - 14);
-      final markX = cx + (chord.width - markW) / 2;
-      _confidenceMark(canvas, Offset(markX, markY), markW, bar.band, barReveal);
-
-      // hand-drawn circle around the chord being played, or the one just tapped
-      final isTapped = bar.index - 1 == tappedBar;
-      if ((isCurrent && playing) || isTapped) {
-        _pencilCircle(canvas, Rect.fromLTWH(cx - 6, cy - 4, chord.width + 12, chord.height + 6));
-      }
-
-      // tab staff with the chord's voicing
+      final barSpan = math.max(0.05, bar.end - bar.start);
       final staffTop = top + barNoH + chordH + 8;
       final stringGap = staffH / 5;
+
+      // staff lines once per bar, the numbers once per chord
       for (var i = 0; i < 6; i++) {
         final y = staffTop + i * stringGap;
         canvas.drawLine(
@@ -1018,53 +974,128 @@ class SheetPainter extends CustomPainter {
             ..color = kInk.withValues(alpha: 0.45),
         );
       }
-      final shape = voicingFor(bar.chord);
-      final colX = x0 + slotW / 2;
-      final played = <int>[for (var i = 0; i < 6; i++) if (shape[i] != null) i];
-      var litIndex = -1;
-      var litFade = 0.0;
-      if (isCurrent && playing && played.isNotEmpty) {
-        final beatLen = (bar.end - bar.start) / 4;
-        final phase = ((position - bar.start) / beatLen).clamp(0.0, 3.999);
-        final strum = (phase * played.length).floor() % played.length;
-        litIndex = played[strum];
-        litFade = 1 - ((phase * played.length) % 1.0);
-      }
-      for (var i = 0; i < 6; i++) {
-        final fret = shape[i];
-        if (fret == null) continue;
-        final y = staffTop + i * stringGap;
-        final lit = i == litIndex;
-        final tp = TextPainter(
-          text: TextSpan(
-            text: '$fret',
-            style: TextStyle(
-              fontFamily: 'TabMono',
-              fontSize: math.min(11.0, stringGap * 1.35),
-              color: lit ? kAccent : kInk.withValues(alpha: 0.25 + 0.75 * barReveal),
+
+      for (var pi = 0; pi < parts.length; pi++) {
+        final part = parts[pi];
+        final f0 = ((part.start - bar.start) / barSpan).clamp(0.0, 1.0);
+        final f1 = ((part.end - bar.start) / barSpan).clamp(0.0, 1.0);
+        final px0 = x0 + f0 * slotW;
+        final pw = math.max(18.0, (f1 - f0) * slotW);
+        final isCurrentPart = position >= part.start && position < part.end;
+
+        // the chord, sized to its own stretch so it can never overlap its neighbour
+        final displayChord = shapeFor(part.chord, capo);
+        var chordSize = (chordH * 0.78).clamp(20.0, 44.0) * land;
+        TextPainter chord;
+        while (true) {
+          chord = TextPainter(
+            text: TextSpan(
+              text: displayChord,
+              style: TextStyle(
+                fontFamily: 'Amiri',
+                fontWeight: FontWeight.w700,
+                fontSize: chordSize,
+                color: kInk.withValues(alpha: 0.12 + 0.88 * barReveal),
+              ),
             ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        if (lit) {
-          canvas.drawCircle(
-            Offset(colX, y),
-            math.min(stringGap * 0.95, 9) * (0.85 + 0.15 * litFade),
-            Paint()..color = kAccent.withValues(alpha: 0.10 + 0.12 * litFade),
-          );
+            textDirection: TextDirection.ltr,
+            maxLines: 1,
+          )..layout();
+          if (chord.width <= pw - 8 || chordSize <= 14) break;
+          chordSize -= 1;
         }
-        canvas.drawRect(
-          Rect.fromCenter(center: Offset(colX, y), width: tp.width + 3, height: tp.height * 0.9),
-          Paint()..color = kPaper,
-        );
-        tp.paint(canvas, Offset(colX - tp.width / 2, y - tp.height / 2));
-        if (lit) {
+        final cx = px0 + (pw - chord.width) / 2;
+        final cy = top + barNoH + (chordH - chord.height) / 2;
+        chord.paint(canvas, Offset(cx, cy));
+
+        if (capo > 0) {
+          final sounding = TextPainter(
+            text: TextSpan(
+              text: part.chord,
+              style: TextStyle(fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft.withValues(alpha: 0.85)),
+            ),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          sounding.paint(canvas, Offset(cx + (chord.width - sounding.width) / 2, cy + chord.height - 2));
+        }
+
+        // confidence underline under the chord, in ink
+        final markY = top + barNoH + chordH - 6;
+        final markW = math.min(chord.width, pw - 10);
+        final markX = cx + (chord.width - markW) / 2;
+        final band = part.confidence >= 0.62
+            ? ConfidenceBand.sure
+            : part.confidence >= 0.42
+                ? ConfidenceBand.unsure
+                : ConfidenceBand.guessing;
+        _confidenceMark(canvas, Offset(markX, markY), markW, band, barReveal);
+
+        // hand-drawn circle around the chord being played, or the one just tapped
+        final isTapped = bar.index - 1 == tappedBar;
+        if ((isCurrentPart && playing) || (isTapped && pi == 0)) {
+          _pencilCircle(canvas, Rect.fromLTWH(cx - 6, cy - 4, chord.width + 12, chord.height + 6));
+        }
+
+        // tab numbers for this chord, at its own column
+        final shape = voicingFor(part.chord);
+        final colX = px0 + pw / 2;
+        final played = <int>[for (var i = 0; i < 6; i++) if (shape[i] != null) i];
+        var litIndex = -1;
+        var litFade = 0.0;
+        if (isCurrentPart && playing && played.isNotEmpty) {
+          final partLen = math.max(0.05, part.end - part.start);
+          final phase = ((position - part.start) / (partLen / 2)).clamp(0.0, 1.999);
+          final strum = (phase * played.length).floor() % played.length;
+          litIndex = played[strum];
+          litFade = 1 - ((phase * played.length) % 1.0);
+        }
+        for (var i = 0; i < 6; i++) {
+          final fret = shape[i];
+          if (fret == null) continue;
+          final y = staffTop + i * stringGap;
+          final lit = i == litIndex;
+          final tp = TextPainter(
+            text: TextSpan(
+              text: '$fret',
+              style: TextStyle(
+                fontFamily: 'TabMono',
+                fontSize: math.min(11.0, stringGap * 1.35),
+                color: lit ? kAccent : kInk.withValues(alpha: 0.25 + 0.75 * barReveal),
+              ),
+            ),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          if (lit) {
+            canvas.drawCircle(
+              Offset(colX, y),
+              math.min(stringGap * 0.95, 9) * (0.85 + 0.15 * litFade),
+              Paint()..color = kAccent.withValues(alpha: 0.10 + 0.12 * litFade),
+            );
+          }
+          canvas.drawRect(
+            Rect.fromCenter(center: Offset(colX, y), width: tp.width + 3, height: tp.height * 0.9),
+            Paint()..color = kPaper,
+          );
+          tp.paint(canvas, Offset(colX - tp.width / 2, y - tp.height / 2));
+          if (lit) {
+            canvas.drawLine(
+              Offset(colX - 16, y),
+              Offset(colX + 16, y),
+              Paint()
+                ..strokeWidth = 1.6
+                ..color = kAccent.withValues(alpha: 0.35 * litFade),
+            );
+          }
+        }
+
+        // a hairline between two chords of the same bar, so the split is visible even in ink
+        if (pi > 0) {
           canvas.drawLine(
-            Offset(colX - 16, y),
-            Offset(colX + 16, y),
+            Offset(px0, top + barNoH),
+            Offset(px0, staffTop + staffH + 5),
             Paint()
-              ..strokeWidth = 1.6
-              ..color = kAccent.withValues(alpha: 0.35 * litFade),
+              ..strokeWidth = 0.6
+              ..color = kInk.withValues(alpha: 0.18),
           );
         }
       }

@@ -69,7 +69,13 @@ void main(List<String> args) {
       final start = (t['start'] as num).toDouble() * 60.0 / bpm;
       final end = (t['end'] as num).toDouble() * 60.0 / bpm;
       final mid = (start + end) / 2;
-      final match = result.bars.where((b) => mid >= b.start && mid < b.end).toList();
+      // every chord the sheet would show gets its own hit: a half-bar chord is an item of its own,
+      // because that is what the sheet draws and what the player reads
+      final match = [
+        for (final bar in result.bars)
+          for (final seg in bar.segments)
+            if (mid >= seg.start && mid < seg.end) seg,
+      ];
       compared++;
       if (match.isEmpty) continue;
       final got = match.first;

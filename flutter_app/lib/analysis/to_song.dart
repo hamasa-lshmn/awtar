@@ -18,7 +18,17 @@ SongAnalysis toSongAnalysis(AnalysisResult r, {required String title}) {
     beats: r.beats,
     bars: [
       for (final b in r.bars)
-        Bar(index: b.index, start: b.start, end: b.end, chord: b.chord, confidence: b.confidence),
+        Bar(
+          index: b.index,
+          start: b.start,
+          end: b.end,
+          chord: b.chord,
+          confidence: b.confidence,
+          chords: [
+            for (final s in b.segments)
+              BarChord(start: s.start, end: s.end, chord: s.chord, confidence: s.confidence),
+          ],
+        ),
     ],
     key: r.keyName,
     keyConfidence: 'medium',

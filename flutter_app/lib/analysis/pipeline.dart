@@ -33,13 +33,36 @@ class AnalysisResult {
   final double hopSeconds;
 }
 
-class AnalyzedBar {
-  AnalyzedBar({required this.index, required this.start, required this.end, required this.chord, required this.confidence});
-  final int index;
+/// A stretch of a bar that holds one chord. A bar has one segment when the chord lasts the bar,
+/// two when it changes halfway, four when it changes on every beat — which is what a lot of real
+/// music does, and what a single-chord-per-bar chart silently gets wrong.
+class BarSegment {
+  BarSegment({required this.start, required this.end, required this.chord, required this.confidence});
   final double start;
   final double end;
   final String chord;
   final double confidence;
+}
+
+class AnalyzedBar {
+  AnalyzedBar({
+    required this.index,
+    required this.start,
+    required this.end,
+    required this.chord,
+    required this.confidence,
+    List<BarSegment>? segments,
+  }) : segments = segments ??
+            [BarSegment(start: start, end: end, chord: chord, confidence: confidence)];
+
+  final int index;
+  final double start;
+  final double end;
+
+  /// The chord that holds the most of the bar, for anything that wants one name.
+  final String chord;
+  final double confidence;
+  final List<BarSegment> segments;
 }
 
 class AnalyzedSection {
@@ -535,15 +558,77 @@ class Analyzer {
         }
       }
       final total = counts.values.fold(0.0, (a, b) => a + b);
+      final segments = _segmentsOf(chords, beats, i, end);
       bars.add(AnalyzedBar(
         index: bars.length + 1,
         start: beats[i],
         end: beats[end],
         chord: best.key,
         confidence: (best.value / total).clamp(0.0, 1.0),
+        segments: segments,
       ));
     }
     return bars;
+  }
+
+  /// Split a bar where the chord actually changes: halves first, then quarters if the halves
+  /// disagree and the beats inside a half disagree too. A bar that keeps one chord stays one
+  /// segment, so nothing is invented where the music is steady.
+  List<BarSegment> _segmentsOf(List<_ChordFrame> chords, List<double> beats, int from, int to) {
+    String chordAt(int b) => b < chords.length ? chords[b].chord : (from < chords.length ? chords[from].chord : '');
+    double confAt(int b) => b < chords.length ? chords[b].score : 0;
+
+    final half = ((to - from) / 2).floor();
+    if (half < 1) {
+      return [BarSegment(start: beats[from], end: beats[to], chord: chordAt(from), confidence: confAt(from))];
+    }
+    String bestOf(int a, int b) {
+      final counts = <String, double>{};
+      for (var k = a; k < b; k++) {
+        final c = chordAt(k);
+        counts[c] = (counts[c] ?? 0) + (confAt(k) + 0.001);
+      }
+      if (counts.isEmpty) return chordAt(a);
+      return counts.entries.reduce((x, y) => x.value >= y.value ? x : y).key;
+    }
+
+    double bestConf(int a, int b) {
+      final counts = <String, double>{};
+      var total = 0.0;
+      for (var k = a; k < b; k++) {
+        final c = chordAt(k);
+        counts[c] = (counts[c] ?? 0) + (confAt(k) + 0.001);
+        total += confAt(k) + 0.001;
+      }
+      if (counts.isEmpty || total == 0) return 0;
+      return counts.values.reduce(math.max) / total;
+    }
+
+    final firstHalf = bestOf(from, from + half);
+    final secondHalf = bestOf(from + half, to);
+    if (firstHalf == secondHalf) {
+      return [BarSegment(start: beats[from], end: beats[to], chord: firstHalf, confidence: bestConf(from, to))];
+    }
+    final quarter = half ~/ 2;
+    final segments = <BarSegment>[];
+    if (quarter >= 1) {
+      for (var a = from; a < to; a += quarter) {
+        final b = math.min(a + quarter, to);
+        final c = bestOf(a, b);
+        final conf = bestConf(a, b);
+        if (segments.isNotEmpty && segments.last.chord == c) {
+          segments[segments.length - 1] = BarSegment(
+              start: segments.last.start, end: beats[b], chord: c, confidence: conf);
+        } else {
+          segments.add(BarSegment(start: beats[a], end: beats[b], chord: c, confidence: conf));
+        }
+      }
+      return segments;
+    }
+    return [
+      BarSegment(start: beats[from], end: beats[from + half], chord: firstHalf, confidence: bestConf(from, from + half)),
+      BarSegment(start: beats[from + half], end: beats[to], chord: secondHalf, confidence: bestConf(from + half, to)),
+    ];
   }
 
   /// How good a bar grid looks: confident bars, and as few chord changes as the music allows.
@@ -581,6 +666,7 @@ class Analyzer {
         end: best[i].end,
         chord: best[i].chord,
         confidence: best[i].confidence,
+        segments: best[i].segments,
       );
     }
     return best;

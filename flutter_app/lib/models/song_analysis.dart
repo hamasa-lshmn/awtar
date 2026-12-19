@@ -2,6 +2,24 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart' show rootBundle;
 
+/// A stretch of a bar with one chord: the whole bar, a half, or a quarter.
+class BarChord {
+  const BarChord({required this.start, required this.end, required this.chord, required this.confidence});
+  final double start;
+  final double end;
+  final String chord;
+  final double confidence;
+
+  double get length => end - start;
+
+  factory BarChord.fromJson(Map<String, dynamic> json) => BarChord(
+        start: (json['start'] as num).toDouble(),
+        end: (json['end'] as num).toDouble(),
+        chord: json['chord'] as String,
+        confidence: (json['confidence'] as num).toDouble(),
+      );
+}
+
 /// One bar of the song: which chord, when, and how sure the analysis was.
 class Bar {
   const Bar({
@@ -11,6 +29,7 @@ class Bar {
     required this.chord,
     required this.confidence,
     this.degree,
+    this.chords,
   });
 
   final int index;
@@ -23,13 +42,21 @@ class Bar {
   /// overridden the key. Null means the analysis' own reading, or a chord outside the mode.
   final int? degree;
 
-  Bar copyWith({String? chord, int? degree}) => Bar(
+  /// The chords this bar holds, in order. One entry for a bar-long chord, two when it changes
+  /// halfway, four when it changes on every beat. Null means the bar's single [chord].
+  final List<BarChord>? chords;
+
+  List<BarChord> get parts =>
+      chords ?? [BarChord(start: start, end: end, chord: chord, confidence: confidence)];
+
+  Bar copyWith({String? chord, int? degree, List<BarChord>? chords}) => Bar(
         index: index,
         start: start,
         end: end,
         chord: chord ?? this.chord,
         confidence: confidence,
         degree: degree ?? this.degree,
+        chords: chords ?? this.chords,
       );
 
   /// Confidence bands. Three levels, and the UI must show the band three ways
@@ -46,6 +73,9 @@ class Bar {
         end: (json['end'] as num).toDouble(),
         chord: json['chord'] as String,
         confidence: (json['confidence'] as num).toDouble(),
+        chords: (json['chords'] as List?)
+            ?.map((e) => BarChord.fromJson(e as Map<String, dynamic>))
+            .toList(),
       );
 }
 
