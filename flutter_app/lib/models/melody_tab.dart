@@ -9,6 +9,7 @@ class MelodyTabNote {
     required this.string,
     required this.fret,
     required this.midi,
+    this.onsetCertain = true,
   });
 
   final double start;
@@ -16,11 +17,17 @@ class MelodyTabNote {
   final int fret;
   final int midi;
 
+  /// False when no attack was heard where this note starts: the reading knows the note but not
+  /// exactly when it began. The panel draws these differently and counts them, because a start the
+  /// app does not have should not look like one it does.
+  final bool onsetCertain;
+
   factory MelodyTabNote.fromJson(Map<String, dynamic> json) => MelodyTabNote(
         start: (json['start'] as num).toDouble(),
         string: json['string'] as int,
         fret: json['fret'] as int,
         midi: json['midi'] as int,
+        onsetCertain: json['onsetCertain'] as bool? ?? true,
       );
 }
 
@@ -38,6 +45,9 @@ class MelodyTab {
   });
 
   final double bpm;
+
+  /// How many notes in the reading have no attack where they start.
+  int get uncertainCount => notes.where((n) => !n.onsetCertain).length;
   final List<MelodyTabNote> notes;
 
   /// The analysis' own judgement that the material is one line: the share of frames whose chroma
@@ -67,4 +77,24 @@ class MelodyTab {
             MelodyTabNote.fromJson(n as Map<String, dynamic>)
         ],
       );
+}
+
+/// The line under the tab that says what the reading is, and how many of its notes have no attack
+/// where they start. Kept here so the screen and the tests read the same sentence.
+String tabCaveat(MelodyTab tab) {
+  final base = tab.tempoUncertain ? 'قراءة تقريبية، مش نسخ · الوزن مش مؤكد' : 'قراءة تقريبية، مش نسخ';
+  final uncertain = tab.uncertainCount;
+  if (uncertain == 0) return base;
+  final count = _arabicNumber(uncertain);
+  final word = uncertain == 1
+      ? 'نغمة واحدة مش متأكدين من بدايتها'
+      : uncertain == 2
+          ? 'نغمتين مش متأكدين من بدايتهم'
+          : '$count نغمات مش متأكدين من بدايتهم';
+  return '$base · $word';
+}
+
+String _arabicNumber(int n) {
+  const digits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+  return n.toString().split('').map((d) => digits[int.parse(d)]).join();
 }

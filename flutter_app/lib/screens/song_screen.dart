@@ -997,9 +997,7 @@ class _Notebook extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    tab!.tempoUncertain
-                        ? 'قراءة تقريبية، مش نسخ · الوزن مش مؤكد'
-                        : 'قراءة تقريبية، مش نسخ',
+                    tabCaveat(tab!),
                     textAlign: TextAlign.left,
                     style: const TextStyle(
                         fontFamily: 'PlexArabic', fontSize: 9.5, color: kInkSoft),
@@ -1759,10 +1757,25 @@ class SheetPainter extends CustomPainter {
       }
       final placedX = <double>[];
       for (final n in tab!.notes) {
-        final idx = song.bars.indexWhere((b) => n.start >= b.start && n.start < b.end);
+        // a pickup before the first bar belongs to the first bar: the reading found those notes,
+        // so the panel must not drop them because the grid starts a little late
+        var idx = song.bars.indexWhere((b) => n.start >= b.start && n.start < b.end);
+        var pickup = false;
+        if (idx < 0 && song.bars.isNotEmpty && n.start < song.bars.first.start) {
+          idx = 0;
+          pickup = true;
+        }
+        if (idx < 0) continue;
         if (idx < rowStart || idx >= rowStart + bars.length) continue;
         final bar = song.bars[idx];
-        final frac = ((n.start - bar.start) / (bar.end - bar.start)).clamp(0.0, 1.0);
+        var frac = ((n.start - bar.start) / (bar.end - bar.start)).clamp(0.0, 1.0);
+        if (pickup) {
+          // a pickup has no bar of its own: it keeps its order inside the first quarter of the
+          // first bar instead of piling up on the bar line
+          final earliest = tab!.notes.first.start;
+          final span = math.max(0.001, song.bars.first.start - earliest);
+          frac = 0.06 + 0.24 * ((n.start - earliest) / span).clamp(0.0, 1.0);
+        }
         final x = left + (idx - rowStart) * slotW + frac * slotW;
         final y = tabTop + n.string * 7;
         final crowded = placedX.any((px) => (px - x).abs() < 10);
@@ -1773,7 +1786,9 @@ class SheetPainter extends CustomPainter {
             style: TextStyle(
               fontFamily: 'TabMono',
               fontSize: 8.5,
-              color: kInk.withValues(alpha: 0.85),
+              color: n.onsetCertain
+                  ? kInk.withValues(alpha: 0.85)
+                  : kInkSoft.withValues(alpha: 0.9),
             ),
           ),
           textDirection: TextDirection.ltr,
@@ -1790,6 +1805,18 @@ class SheetPainter extends CustomPainter {
           );
         }
         label.paint(canvas, Offset(tx, ty));
+        if (!n.onsetCertain) {
+          // an open circle around the number: this note is there, but nothing in the recording
+          // says exactly where it starts, so it does not look like the notes that do
+          canvas.drawCircle(
+            Offset(x, ty + label.height / 2),
+            label.width / 2 + 3.2,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.3
+              ..color = kAccent,
+          );
+        }
       }
     }
 

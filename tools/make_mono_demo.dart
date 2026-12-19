@@ -66,16 +66,26 @@ void main(List<String> args) {
   }
   final monophony = chroma.isEmpty ? 0.0 : dominated / chroma.length;
 
+  // where the transcription heard no attack, the note still exists but its start is a guess
+  final uncertainStarts = [
+    for (final n in melody)
+      if (!n.onsetCertain) n.start
+  ];
   final notes = <Map<String, dynamic>>[];
   for (var col = 0; col < tab.grid.length; col++) {
     final cell = tab.grid[col];
     if (cell == null) continue;
     for (final n in cell) {
+      final start = tab.beat * col / tab.subdivision * 1.0;
       notes.add({
-        'start': tab.beat * col / tab.subdivision * 1.0,
+        'start': start,
         'string': n.stringIndex,
         'fret': n.fret,
         'midi': n.midi,
+        // the grid cell is the note's start quantised to the beat, so the note can sit up to half a
+        // slot away from the cell it was placed in
+        'onsetCertain': !uncertainStarts
+            .any((t) => (t - start).abs() < (tab.beat / tab.subdivision) * 0.5),
       });
     }
   }
