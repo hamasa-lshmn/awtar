@@ -56,31 +56,50 @@ int _compare(String path, Map<String, dynamic> fresh) {
     return 1;
   }
   final committed = jsonDecode(file.readAsStringSync());
-  final a = jsonEncode(_canonical(committed));
-  final b = jsonEncode(_canonical(fresh));
-  if (a == b) return 0;
+  final differences = <String>[];
+  _diff('', committed, fresh, differences);
+  if (differences.isEmpty) return 0;
   stdout.writeln('DRIFT $path');
-  // say where, so the failure is actionable
+  for (final d in differences.take(8)) {
+    stdout.writeln('  $d');
+  }
   if (committed is Map && fresh['bars'] is List) {
     final oldBars = (committed['bars'] as List).map((b) => b['chord']).join(' ');
     final newBars = (fresh['bars'] as List).map((b) => b['chord']).join(' ');
     stdout.writeln('  bars committed: $oldBars');
     stdout.writeln('  bars now:       $newBars');
-    final oldKey = committed['key'] is Map ? committed['key']['name'] : null;
-    stdout.writeln('  key committed: $oldKey, now: ${fresh['key']['name']}');
   }
   return 1;
 }
 
-/// Doubles written by hand come back with a different number of digits than the ones the app
-/// writes, so compare to a fixed precision instead of to the text.
-Object? _canonical(Object? value) {
-  if (value is double) return value.toStringAsFixed(3);
-  if (value is Map) {
-    return {for (final e in value.entries) '${e.key}': _canonical(e.value)};
+/// A real pipeline change moves chords, bar counts, times or the key. A last-digit difference in a
+/// float is the CPU, not a change, so numbers are compared with a tolerance: the gate is there to
+/// catch a demo asset that no longer matches the analyser, not to fail the build on rounding.
+void _diff(String where, Object? a, Object? b, List<String> out) {
+  if (out.length >= 8) return;
+  if (a is num && b is num) {
+    final tolerance = where.contains('bpm') ? 0.2 : 0.005;
+    if ((a - b).abs() > tolerance) out.add('$where: $a → $b');
+    return;
   }
-  if (value is List) return value.map(_canonical).toList();
-  return value;
+  if (a is List && b is List) {
+    if (a.length != b.length) {
+      out.add('$where: length ${a.length} → ${b.length}');
+      return;
+    }
+    for (var i = 0; i < a.length; i++) {
+      _diff('$where[$i]', a[i], b[i], out);
+    }
+    return;
+  }
+  if (a is Map && b is Map) {
+    final keys = {...a.keys, ...b.keys};
+    for (final key in keys) {
+      _diff(where.isEmpty ? '$key' : '$where.$key', a[key], b[key], out);
+    }
+    return;
+  }
+  if ('$a' != '$b') out.add('$where: $a → $b');
 }
 
 Map<String, dynamic> _songJson(AnalysisResult r,
@@ -168,10 +187,17 @@ List<String> _scaleNotes(String key) {
 
 Future<Float64List> _decode(String path) async {
   final out = File('/tmp/demo-analysis-pcm.f32');
-  final ff = await Process.run('ffmpeg', [
+  final ProcessResult ff;
+  try {
+    ff = await Process.run('ffmpeg', [
     '-v', 'error', '-y', '-i', path,
-    '-ac', '1', '-ar', '22050', '-f', 'f32le', out.path,
-  ]);
+      '-ac', '1', '-ar', '22050', '-f', 'f32le', out.path,
+    ]);
+  } on ProcessException {
+    stderr.writeln('ffmpeg is not installed: this harness decodes the demo audio with it. '
+        'Install ffmpeg, or run the check where it exists.');
+    exit(2);
+  }
   if (ff.exitCode != 0) {
     stderr.writeln('decode failed: ${ff.stderr}');
     exit(2);

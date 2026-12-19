@@ -79,9 +79,16 @@ jobs:
           ls /tmp/rendered | wc -l
 
       # the demo asset has to be what this pipeline produces, or the first screen shows a chart the
-      # app could no longer make (it shipped a C major demo while the analyser heard A minor)
+      # app could no longer make (it shipped a C major demo while the analyser heard A minor).
+      # ffmpeg is the decoder the harness uses; the runner image does not always carry it.
       - name: Demo assets match the pipeline
-        run: dart --packages=flutter_app/.dart_tool/package_config.json tools/make_demo_analysis.dart --check
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg
+          fi
+          ffmpeg -version | head -1
+          dart --packages=flutter_app/.dart_tool/package_config.json tools/make_demo_analysis.dart --check
 
       - name: Test
         working-directory: flutter_app
