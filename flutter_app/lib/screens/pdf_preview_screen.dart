@@ -101,19 +101,27 @@ class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
                 child: PageView.builder(
                   itemCount: pages.length,
                   onPageChanged: (i) => setState(() => _page = i),
-                  itemBuilder: (context, i) => Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(border: Border.all(color: kRule)),
-                      child: Image.memory(pages[i].png, fit: BoxFit.contain),
+                  itemBuilder: (context, i) => Center(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+                      child: AspectRatio(
+                        aspectRatio: pages[i].width / pages[i].height,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(border: Border.all(color: kRule)),
+                          child: Image.memory(pages[i].png, fit: BoxFit.cover),
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: Text('${_page + 1} / ${pages.length}',
-                    style: const TextStyle(fontFamily: 'TabMono', fontSize: 11, color: kInkSoft)),
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text('${_page + 1} / ${pages.length}',
+                      style: const TextStyle(fontFamily: 'TabMono', fontSize: 11, color: kInkSoft)),
+                ),
               ),
             ],
           ),

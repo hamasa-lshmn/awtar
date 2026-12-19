@@ -11,9 +11,11 @@ import '../audio/chord_synth.dart';
 import '../tab/capo.dart';
 import 'analyse_screen.dart';
 import 'tuner_screen.dart';
+import '../models/chord_corrections.dart';
 import '../models/envelope.dart';
 import '../models/melody_tab.dart';
 import '../models/song_analysis.dart';
+import '../storage/chord_correction_store.dart';
 import '../storage/song_key_store.dart';
 import '../theory/keys.dart';
 import '../theory/scales.dart' show scales;
@@ -36,6 +38,7 @@ class SongScreen extends StatefulWidget {
     this.audioPath,
     this.openKeySheetOnStart = false,
     this.openPracticeOnStart = false,
+    this.openChordPickerOnStart = false,
     this.initialKey,
     this.initialTab,
   });
@@ -56,6 +59,9 @@ class SongScreen extends StatefulWidget {
   /// Start with practice on, the loop set and the recording slower. Only the screenshot start
   /// (AWTAR_START=songpractice) sets it.
   final bool openPracticeOnStart;
+
+  /// Correct one chord and open the picker on it, for the screenshot start only.
+  final bool openChordPickerOnStart;
 
   /// A key to read the song in from the first frame. Only the screenshot start (AWTAR_KEY) sets it.
   final KeyOverride? initialKey;
@@ -96,6 +102,13 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
 
   // ---------- practice: a loop over a bar range, and the same music slower ----------
   bool _practice = false;
+
+  // ---------- the player's own chord corrections ----------
+  /// The chart as the analysis gave it. Corrections are applied on top of this, never to a copy of
+  /// a copy, so undoing one really puts the analysis back.
+  SongAnalysis? _rawSong;
+  ChordCorrections _corrections = ChordCorrections.empty;
+  String? _correctionId;
   int _loopFrom = 0;
   int _loopTo = 3;
 
@@ -122,12 +135,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     _landing = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 260));
     _ticker = createTicker(_onTick)..start();
-    if (widget.openPracticeOnStart) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _setPractice(true);
-        _setSpeed(0.75);
-      });
-    }
+
     _posSub = _player.onPositionChanged.listen((d) {
       final pos = d.inMicroseconds / 1e6;
       final loop = _loopSeconds;
@@ -144,12 +152,15 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   Future<void> _load() async {
     if (widget.initialSong != null && widget.initialEnvelope != null) {
       setState(() {
+        _rawSong = widget.initialSong;
         _song = widget.initialSong;
         _env = widget.initialEnvelope;
         _tab = widget.initialTab;
       });
+      await _safeRestore();
       if (widget.revealOnStart) _reveal.forward();
       await _restoreKey();
+      await _runStartHooks();
       return;
     }
     try {
@@ -159,11 +170,14 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
       ]);
       if (!mounted) return;
       setState(() {
+        _rawSong = results[0] as SongAnalysis;
         _song = results[0] as SongAnalysis;
         _env = results[1] as Envelope;
       });
+      await _safeRestore();
       if (widget.revealOnStart) _reveal.forward();
       await _restoreKey();
+      await _runStartHooks();
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
@@ -192,6 +206,148 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     } catch (_) {
       _maqamat = const [];
     }
+  }
+
+  /// A stored correction that cannot be read is not a reason to lose the chart: the song opens
+  /// with the analysis' own chords and the player can correct them again.
+  Future<void> _safeRestore() async {
+    try {
+      await _restoreCorrections();
+    } catch (_) {
+      // keep the analysis as it came
+    }
+  }
+
+  /// The screenshot starts: practice on, the loop set, and for one of them a corrected chord with
+  /// the picker open on it. Never reached by a player.
+  Future<void> _runStartHooks() async {
+    if (!widget.openPracticeOnStart) return;
+    // a screenshot hook is a convenience: it must never be the reason the sheet fails to open
+    try {
+      await _setPractice(true);
+      await _setSpeed(0.75);
+      if (widget.openChordPickerOnStart && mounted) {
+        await _correctChord(1, 0, 'G7');
+        if (mounted) await _showChordPicker(1, 0);
+      }
+    } catch (_) {
+      // keep the screen
+    }
+  }
+
+  /// Bring back the chords the player corrected for this file, before anything draws the chart.
+  Future<void> _restoreCorrections() async {
+    final raw = _rawSong;
+    if (raw == null) return;
+    final id = ChordCorrectionStore.keyFor(
+      audioPath: widget.audioPath,
+      title: raw.title,
+      duration: raw.duration,
+    );
+    final corrections = await ChordCorrectionStore.load(id);
+    if (!mounted) return;
+    setState(() {
+      _correctionId = id;
+      _corrections = corrections;
+      _song = corrections.apply(raw);
+    });
+  }
+
+  /// One chord changed by hand, or put back to what the analysis said when [chord] is null.
+  Future<void> _correctChord(int bar, int part, String? chord) async {
+    final raw = _rawSong;
+    if (raw == null || bar < 0 || bar >= raw.bars.length) return;
+    // the bar's own number is what the sheet and the storage both key on
+    final number = raw.bars[bar].index;
+    final next = _corrections.withChord(number, part, chord);
+    setState(() {
+      _corrections = next;
+      _song = next.apply(raw);
+    });
+    final id = _correctionId;
+    if (id != null) await ChordCorrectionStore.save(id, next);
+  }
+
+  /// The picker: the analysis' own chord, the key's own chords, and the way back.
+  Future<void> _showChordPicker(int barIndex, int partIndex) async {
+    final song = _song;
+    if (song == null || barIndex < 0 || barIndex >= song.bars.length) return;
+    final bar = song.bars[barIndex];
+    final parts = bar.parts;
+    if (partIndex < 0 || partIndex >= parts.length) return;
+    final current = parts[partIndex].chord;
+    final analysed = (_rawSong != null && barIndex < _rawSong!.bars.length)
+        ? _rawSong!.bars[barIndex].parts.elementAtOrNull(partIndex)?.chord ?? current
+        : current;
+    final choices = chordChoices(current: analysed, key: song.key);
+    final corrected = _corrections.isCorrected(bar.index, partIndex);
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: kPaper,
+      shape: const RoundedRectangleBorder(),
+      builder: (sheetContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('كورد بار ${bar.index}',
+                  style: const TextStyle(
+                      fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 20, color: kInk)),
+              const SizedBox(height: 2),
+              Text('التحليل قال $analysed. اختار اللي بيتعزف فعلًا.',
+                  style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final choice in choices)
+                    GestureDetector(
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        _correctChord(barIndex, partIndex,
+                            choice == current && !corrected ? null : choice);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                              color: choice == current ? kAccent : kRule,
+                              width: choice == current ? 1.4 : 1),
+                        ),
+                        child: Text(choice,
+                            style: TextStyle(
+                                fontFamily: 'Amiri',
+                                fontWeight: FontWeight.w700,
+                                fontSize: 18,
+                                color: choice == current ? kAccent : kInk)),
+                      ),
+                    ),
+                ],
+              ),
+              if (corrected) ...[
+                const SizedBox(height: 14),
+                GestureDetector(
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _correctChord(barIndex, partIndex, null);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    decoration: BoxDecoration(border: Border.all(color: kRule)),
+                    child: const Text('رجوع للي التحليل قاله',
+                        style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInk)),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   /// Bring back the key this song was last read in, if the player set one.
@@ -339,8 +495,9 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
         // the loop starts on the bar the playhead is in, four bars long
         final song = _song;
         if (song != null && song.bars.isNotEmpty) {
+          // bar.index counts from 1; the loop is held as positions in the list, so subtract it
           final bar = song.barAt(_position);
-          _loopFrom = bar?.index ?? 0;
+          _loopFrom = ((bar?.index ?? 1) - 1).clamp(0, song.bars.length - 1);
           _loopTo = (_loopFrom + 3).clamp(_loopFrom, song.bars.length - 1);
         }
       }
@@ -465,6 +622,8 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
                             _loopTo = to;
                           }),
                           onSpeed: _setSpeed,
+                          corrected: _corrections.byBar.keys.toSet(),
+                          onChordTap: _showChordPicker,
                           rms: _smoothRms,
                           kick: _kick,
                           centroid: _smoothCentroid,
@@ -568,6 +727,8 @@ class _Notebook extends StatelessWidget {
     required this.onPractice,
     required this.onLoop,
     required this.onSpeed,
+    required this.corrected,
+    required this.onChordTap,
     required this.onToggle,
     required this.onPlayBar,
     required this.tappedBar,
@@ -604,6 +765,10 @@ class _Notebook extends StatelessWidget {
   final void Function(bool on) onPractice;
   final void Function(int from, int to) onLoop;
   final void Function(double speed) onSpeed;
+
+  /// The chords the player changed by hand, as 'bar:part'.
+  final Set<String> corrected;
+  final void Function(int bar, int part) onChordTap;
   final VoidCallback onToggle;
   final void Function(int barIndex) onPlayBar;
   final int tappedBar;
@@ -847,6 +1012,16 @@ class _Notebook extends StatelessWidget {
                   onTapDown: (details) {
                     final box = context.findRenderObject() as RenderBox?;
                     if (box == null) return;
+                    // in practice a tap on a chord is a correction; a tap on the bar still plays it
+                    if (practice) {
+                      final hit = SheetPainter.chordAt(
+                          details.localPosition, box.size, song, i,
+                          withTab: tab != null);
+                      if (hit != null) {
+                        onChordTap(hit.$1, hit.$2);
+                        return;
+                      }
+                    }
                     final idx = SheetPainter.barIndexAt(
                         details.localPosition, box.size, song, i);
                     if (idx >= 0) onPlayBar(idx);
@@ -865,6 +1040,9 @@ class _Notebook extends StatelessWidget {
                       beatPhase: _beatPhase(song, position),
                       isDownbeat: _beatIndex(song, position) % 4 == 0,
                       tab: tab,
+                      loopFrom: practice ? loopFrom : null,
+                      loopTo: practice ? loopTo : null,
+                      corrected: corrected,
                     ),
                     child: const SizedBox.expand(),
                   ),
@@ -1250,6 +1428,9 @@ class SheetPainter extends CustomPainter {
     required this.beatPhase,
     required this.isDownbeat,
     this.tab,
+    this.loopFrom,
+    this.loopTo,
+    this.corrected = const <String>{},
   });
 
   final SongAnalysis song;
@@ -1269,6 +1450,15 @@ class SheetPainter extends CustomPainter {
   /// Tab read from the audio, drawn on the same bar grid as the chords. Null on a strummed song.
   final MelodyTab? tab;
 
+  /// The bars practice loops over, when practice is on. The range is drawn on the music, so it is
+  /// read off the sheet and not off a label in the footer.
+  final int? loopFrom;
+  final int? loopTo;
+
+  /// 'bar:part' for every chord the player changed by hand, so the sheet can say which chords are
+  /// his and not the analysis'.
+  final Set<String> corrected;
+
   /// Bars on a page. Four when the music is one chord to a bar, three when a bar has to hold four
   /// chords: the type stays the same size and the page holds fewer bars, rather than the other way
   /// round.
@@ -1279,6 +1469,33 @@ class SheetPainter extends CustomPainter {
       if (n > most) most = n;
     }
     return most >= 4 ? 3 : 4;
+  }
+
+  /// Which chord of which bar sits under a tap: the bar comes from the same grid the painter uses,
+  /// then the segment inside the bar from where along the slot the finger landed.
+  static (int bar, int part)? chordAt(Offset p, Size size, SongAnalysis song, int page,
+      {bool withTab = false}) {
+    final bar = barIndexAt(p, size, song, page, withTab: withTab);
+    if (bar < 0 || bar >= song.bars.length) return null;
+    final m = _SheetMetrics.of(size.width, size.height, song, withTab: withTab);
+    const left = _SheetMetrics.left;
+    final row = (p.dy / m.rowH).floor();
+    final pageStart = page * m.perRow * m.rows;
+    final local = bar - pageStart;
+    if (local < 0) return null;
+    final col = local % m.perRow;
+    if (row != local ~/ m.perRow) return null;
+    final x0 = left + col * m.slotW;
+    final bars = song.bars[bar];
+    final span = math.max(0.05, bars.end - bars.start);
+    final f = ((p.dx - x0) / m.slotW).clamp(0.0, 1.0);
+    final parts = bars.parts;
+    for (var i = 0; i < parts.length; i++) {
+      final f0 = ((parts[i].start - bars.start) / span).clamp(0.0, 1.0);
+      final f1 = ((parts[i].end - bars.start) / span).clamp(0.0, 1.0);
+      if (f >= f0 - 0.02 && f < f1 + 0.02) return (bar, i);
+    }
+    return (bar, 0);
   }
 
   /// How many pages the song needs at this size: systems of bars, not one wall of slivers.
@@ -1324,6 +1541,31 @@ class SheetPainter extends CustomPainter {
       _paintRow(
           canvas, song.bars.sublist(rowStart, rowEnd), rowStart, m, size.width);
       canvas.restore();
+    }
+    _paintLoop(canvas, m, size, pageStart);
+  }
+
+  /// The practice loop on the music: a wash under the bars in the range and a bracket along their
+  /// foot, so the eye sees where the loop starts and ends without reading a number.
+  void _paintLoop(Canvas canvas, _SheetMetrics m, Size size, int pageStart) {
+    final from = loopFrom;
+    final to = loopTo;
+    if (from == null || to == null || to < from) return;
+    const left = _SheetMetrics.left;
+    final wash = Paint()..color = kAccent.withValues(alpha: 0.07);
+    final foot = Paint()
+      ..color = kAccent
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round;
+    for (var i = from; i <= to; i++) {
+      if (i < pageStart || i >= pageStart + m.perRow * m.rows) continue;
+      final local = i - pageStart;
+      final row = local ~/ m.perRow;
+      final col = local % m.perRow;
+      final x = left + col * m.slotW;
+      final y = row * m.rowH;
+      canvas.drawRect(Rect.fromLTWH(x + 2, y + 4, m.slotW - 4, m.rowH - 14), wash);
+      canvas.drawLine(Offset(x + 5, y + m.rowH - 9), Offset(x + m.slotW - 5, y + m.rowH - 9), foot);
     }
   }
 
@@ -1398,6 +1640,7 @@ class SheetPainter extends CustomPainter {
         final isCurrentPart = position >= part.start && position < part.end;
 
         final displayChord = shapeFor(part.chord, capo);
+        final byHand = corrected.contains('${bar.index}:$pi');
         final chord = TextPainter(
           text: TextSpan(
             text: displayChord,
@@ -1405,7 +1648,9 @@ class SheetPainter extends CustomPainter {
               fontFamily: 'Amiri',
               fontWeight: FontWeight.w700,
               fontSize: sheetChordSize,
-              color: kInk.withValues(alpha: 0.12 + 0.88 * barReveal),
+              color: byHand
+                  ? kAccent.withValues(alpha: 0.12 + 0.88 * barReveal)
+                  : kInk.withValues(alpha: 0.12 + 0.88 * barReveal),
             ),
           ),
           textDirection: TextDirection.ltr,
@@ -1441,7 +1686,17 @@ class SheetPainter extends CustomPainter {
             : part.confidence >= 0.42
                 ? ConfidenceBand.unsure
                 : ConfidenceBand.guessing;
-        if (pw >= 34) {
+        if (byHand) {
+          // a pen tick beside it: the chord is the player's, not the analysis', and it says so
+          // without relying on colour
+          final pen = Paint()
+            ..color = kAccent.withValues(alpha: 0.25 + 0.75 * barReveal)
+            ..strokeWidth = 1.6
+            ..strokeCap = StrokeCap.round;
+          final tx = math.max(px0 + 3, cx - 8);
+          canvas.drawLine(Offset(tx, cy + 2), Offset(tx + 4, cy + 6), pen);
+          canvas.drawLine(Offset(tx + 4, cy + 6), Offset(tx + 11, cy - 3), pen);
+        } else if (pw >= 34) {
           _confidenceMark(canvas, Offset(markX, markY), markW, band, barReveal);
         }
 

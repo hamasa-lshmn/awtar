@@ -66,9 +66,13 @@ class _RootState extends State<_Root> {
     }
     if (_start == 'key') return const SongScreen(openKeySheetOnStart: true);
     if (_start == 'songpractice') return const SongScreen(openPracticeOnStart: true);
+    if (_start == 'songpicker') {
+      return const SongScreen(openPracticeOnStart: true, openChordPickerOnStart: true);
+    }
     if (_start == 'tabaudio') return const MonoTabDemo();
     if (_start == 'ear') return const EarScreen();
     if (_start == 'band') return const BandScreen();
+    if (_start == 'pdfpreview') return const BandScreen(openPdfOnStart: true);
     // AWTAR_KEY=9:minor reads the demo in A natural minor, so the degrees can be seen in a still
     final parts = _key.split(':');
     if (_start == 'songminor' && parts.length == 2) {

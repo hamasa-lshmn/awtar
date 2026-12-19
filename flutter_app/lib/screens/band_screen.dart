@@ -23,9 +23,13 @@ import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 /// bars the analysis already produced and gives each instrument the thing it would most likely do
 /// with them, so the band starts from the same chart instead of four different ones.
 class BandScreen extends StatefulWidget {
-  const BandScreen({super.key, this.song});
+  const BandScreen({super.key, this.song, this.openPdfOnStart = false});
 
   final SongAnalysis? song;
+
+  /// Open the PDF preview as soon as the parts are ready. Only the screenshot start
+  /// (AWTAR_START=pdfpreview) sets it.
+  final bool openPdfOnStart;
 
   @override
   State<BandScreen> createState() => _BandScreenState();
@@ -103,6 +107,9 @@ class _BandScreenState extends State<BandScreen> {
       _melody = melody;
       _env = env;
     });
+    if (widget.openPdfOnStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openPdf());
+    }
   }
 
   static const _noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
