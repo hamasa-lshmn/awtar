@@ -21,7 +21,7 @@ void main(List<String> args) {
       if (melody.isEmpty) continue;
       files++;
       final tab = tablib.buildTab(melody.map((n) => n.toNote()).toList(), 'guitar', bpm: analysis.bpm);
-      final got = tab.notes.length;
+      final got = tab.noteCount;
       notes += melody.length;
       assigned += got;
       // is the top-line note a chord tone of the chord the analysis heard there?
