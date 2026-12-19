@@ -96,10 +96,13 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _reveal = AnimationController(vsync: this, duration: const Duration(milliseconds: 2200));
-    _landing = AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
+    _reveal = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 2200));
+    _landing = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 260));
     _ticker = createTicker(_onTick)..start();
-    _posSub = _player.onPositionChanged.listen((d) => _position = d.inMicroseconds / 1e6);
+    _posSub = _player.onPositionChanged
+        .listen((d) => _position = d.inMicroseconds / 1e6);
     _load();
   }
 
@@ -134,7 +137,8 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
 
   List<Mode> get _allModes => [
         for (final s in scales) Mode.fromScale(s),
-        for (final m in _maqamat ?? const <Map<String, dynamic>>[]) Mode.fromMaqam(m),
+        for (final m in _maqamat ?? const <Map<String, dynamic>>[])
+          Mode.fromMaqam(m),
       ];
 
   Mode? _modeById(String id) {
@@ -167,7 +171,8 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
       _detected = detected;
       if (stored != null && mode != null) {
         _keyOverride = stored;
-        _display = _applyKeyTo(song, mode, stored.root, correct: stored.correct);
+        _display =
+            _applyKeyTo(song, mode, stored.root, correct: stored.correct);
       }
     });
     if (widget.openKeySheetOnStart) {
@@ -178,20 +183,24 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
 
   /// The same song, renamed through the chosen mode: every bar gets its new chord name and the
   /// degree of the mode it sits on. The tab follows because it is drawn from these names.
-  SongAnalysis _applyKeyTo(SongAnalysis song, Mode mode, int root, {bool correct = false}) {
-    final keyed = applyKey([for (final b in song.bars) b.chord], mode, root, correct: correct);
+  SongAnalysis _applyKeyTo(SongAnalysis song, Mode mode, int root,
+      {bool correct = false}) {
+    final keyed = applyKey([for (final b in song.bars) b.chord], mode, root,
+        correct: correct);
     return song.copyWith(
       key: keyed.label,
       bars: [
         for (var i = 0; i < song.bars.length; i++)
-          song.bars[i].copyWith(chord: keyed.bars[i].chord, degree: keyed.bars[i].degree),
+          song.bars[i].copyWith(
+              chord: keyed.bars[i].chord, degree: keyed.bars[i].degree),
       ],
     );
   }
 
   Future<void> _chooseKey() async {
     final song = _song;
-    final detected = _detected ?? (song == null ? null : DetectedKey.parse(song.key));
+    final detected =
+        _detected ?? (song == null ? null : DetectedKey.parse(song.key));
     if (song == null || detected == null) return;
     await _loadMaqamData();
     if (!mounted) return;
@@ -239,10 +248,12 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
       return;
     }
     final path = widget.audioPath;
-    final source = path == null ? AssetSource('demo/demo.m4a') : DeviceFileSource(path);
+    final source =
+        path == null ? AssetSource('demo/demo.m4a') : DeviceFileSource(path);
     if (!_started) {
       // start where the playhead is, so a tap on a bar starts from that bar
-      await _player.play(source, position: Duration(milliseconds: (_position * 1000).round()));
+      await _player.play(source,
+          position: Duration(milliseconds: (_position * 1000).round()));
       _started = true;
     } else {
       await _player.resume();
@@ -273,7 +284,8 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     // the strum says what the chord is; the seek puts the music where he pointed
     try {
       await _chordPlayer.stop();
-      await _chordPlayer.play(BytesSource(ChordSynth.strum(bar.chord)), volume: 0.9);
+      await _chordPlayer.play(BytesSource(ChordSynth.strum(bar.chord)),
+          volume: 0.9);
     } catch (_) {
       // a device that refuses audio must not break the screen
     }
@@ -309,7 +321,8 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     if (env != null) {
       final target = env.rmsAt(pos);
       _smoothRms += (target - _smoothRms) * math.min(1, dt * 18);
-      _smoothCentroid += (env.centroidAt(pos) - _smoothCentroid) * math.min(1, dt * 6);
+      _smoothCentroid +=
+          (env.centroidAt(pos) - _smoothCentroid) * math.min(1, dt * 6);
       // an onset (this frame louder than the recent average) is a pluck: kick the strings
       final attack = math.max(0.0, target - _smoothRms);
       _kick = math.max(_kick * (1 - dt * 6), attack * 3.2);
@@ -328,7 +341,8 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
           _page = target;
           if (_pageCtrl.hasClients) {
             _pageCtrl.animateToPage(target,
-                duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic);
           }
         }
       }
@@ -348,13 +362,17 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
         child: Directionality(
           textDirection: TextDirection.rtl,
           child: _error != null
-              ? Center(child: Text('مش قادر أحمّل التحليل: $_error', style: const TextStyle(color: kInkSoft)))
+              ? Center(
+                  child: Text('مش قادر أحمّل التحليل: $_error',
+                      style: const TextStyle(color: kInkSoft)))
               : song == null || env == null
                   ? const Center(child: CircularProgressIndicator(color: kInk))
                   : AnimatedBuilder(
                       animation: Listenable.merge([_reveal, _landing]),
                       builder: (context, _) {
-                        final reveal = reduceMotion ? 1.0 : Curves.easeOutCubic.transform(_reveal.value);
+                        final reveal = reduceMotion
+                            ? 1.0
+                            : Curves.easeOutCubic.transform(_reveal.value);
                         return _Notebook(
                           song: song,
                           position: _position,
@@ -362,7 +380,9 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
                           kick: _kick,
                           centroid: _smoothCentroid,
                           reveal: reveal,
-                          landing: reduceMotion ? 1.0 : Curves.easeOutBack.transform(_landing.value),
+                          landing: reduceMotion
+                              ? 1.0
+                              : Curves.easeOutBack.transform(_landing.value),
                           playing: _playing,
                           fps: _fps,
                           onToggle: _toggle,
@@ -461,17 +481,27 @@ class _Notebook extends StatelessWidget {
                           color: kInkSoft,
                           fontWeight: FontWeight.w500)),
                   const SizedBox(width: 8),
-                  Container(width: 3, height: 3, decoration: const BoxDecoration(color: kInkSoft, shape: BoxShape.circle)),
+                  Container(
+                      width: 3,
+                      height: 3,
+                      decoration: const BoxDecoration(
+                          color: kInkSoft, shape: BoxShape.circle)),
                   const SizedBox(width: 8),
                   const Text('دفتر العزف',
-                      style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
+                      style: TextStyle(
+                          fontFamily: 'PlexArabic',
+                          fontSize: 12,
+                          color: kInkSoft)),
                   const Spacer(),
                   GestureDetector(
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const AnalyseScreen()),
                     ),
                     child: const Text('حلّل ملف',
-                        style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInk)),
+                        style: TextStyle(
+                            fontFamily: 'PlexArabic',
+                            fontSize: 11,
+                            color: kInk)),
                   ),
                   const SizedBox(width: 12),
                   GestureDetector(
@@ -479,7 +509,10 @@ class _Notebook extends StatelessWidget {
                       MaterialPageRoute(builder: (_) => const TunerScreen()),
                     ),
                     child: const Text('الموالف',
-                        style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
+                        style: TextStyle(
+                            fontFamily: 'PlexArabic',
+                            fontSize: 11,
+                            color: kInkSoft)),
                   ),
                   const SizedBox(width: 10),
                   _MicMark(rms: rms, active: playing),
@@ -503,9 +536,15 @@ class _Notebook extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text('${song.bpm.toStringAsFixed(0)} نبضة',
-                      style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
+                      style: const TextStyle(
+                          fontFamily: 'PlexArabic',
+                          fontSize: 11,
+                          color: kInkSoft)),
                   const Text(' · ',
-                      style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
+                      style: TextStyle(
+                          fontFamily: 'PlexArabic',
+                          fontSize: 11,
+                          color: kInkSoft)),
                   GestureDetector(
                     onTap: onKey,
                     behavior: HitTestBehavior.opaque,
@@ -527,13 +566,18 @@ class _Notebook extends StatelessWidget {
                           ),
                           const SizedBox(width: 3),
                           const Text('✎',
-                              style: TextStyle(fontSize: 10, color: kAccent, height: 1.1)),
+                              style: TextStyle(
+                                  fontSize: 10, color: kAccent, height: 1.1)),
                         ],
                       ),
                     ),
                   ),
-                  Text(' · ${song.tempoStable ? "إيقاع ثابت" : "إيقاع مش ثابت"}',
-                      style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
+                  Text(
+                      ' · ${song.tempoStable ? "إيقاع ثابت" : "إيقاع مش ثابت"}',
+                      style: const TextStyle(
+                          fontFamily: 'PlexArabic',
+                          fontSize: 11,
+                          color: kInkSoft)),
                 ],
               ),
               if (overrideActive)
@@ -545,14 +589,20 @@ class _Notebook extends StatelessWidget {
                         child: Text(
                           'التحليل قال $detectedLabel — المفتاح ده اختيارك',
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 9.5, color: kInkSoft),
+                          style: const TextStyle(
+                              fontFamily: 'PlexArabic',
+                              fontSize: 9.5,
+                              color: kInkSoft),
                         ),
                       ),
                       const SizedBox(width: 6),
                       GestureDetector(
                         onTap: onKeyReset,
                         child: const Text('غيّر',
-                            style: TextStyle(fontFamily: 'PlexArabic', fontSize: 9.5, color: kAccent)),
+                            style: TextStyle(
+                                fontFamily: 'PlexArabic',
+                                fontSize: 9.5,
+                                color: kAccent)),
                       ),
                     ],
                   ),
@@ -561,7 +611,8 @@ class _Notebook extends StatelessWidget {
               // the rule draws itself, like a line pulled with a ruler
               Align(
                 alignment: Alignment.centerRight,
-                child: Container(height: 1.2, width: 320 * reveal, color: kRule),
+                child:
+                    Container(height: 1.2, width: 320 * reveal, color: kRule),
               ),
             ],
           ),
@@ -569,37 +620,47 @@ class _Notebook extends StatelessWidget {
 
         // ---------- the sheet: one readable window at a time, never the whole song ----------
         Expanded(
-          child: PageView.builder(
-            controller: pageCtrl,
-            onPageChanged: onPage,
-            itemCount: SheetPainter.pageCount(song).clamp(1, 9999),
-            itemBuilder: (context, i) {
-              return GestureDetector(
-                onTapDown: (details) {
-                  final box = context.findRenderObject() as RenderBox?;
-                  if (box == null) return;
-                  final idx = SheetPainter.barIndexAt(details.localPosition, box.size, song, i);
-                  if (idx >= 0) onPlayBar(idx);
-                },
-                behavior: HitTestBehavior.opaque,
-                child: CustomPaint(
-                  painter: SheetPainter(
-                    song: song,
-                    tappedBar: tappedBar,
-                    page: i,
-                    capo: capo,
-                    position: position,
-                    reveal: reveal,
-                    playing: playing,
-                    landing: landing,
-                    beatPhase: _beatPhase(song, position),
-                    isDownbeat: _beatIndex(song, position) % 4 == 0,
-                  ),
-                  child: const SizedBox.expand(),
+          child: LayoutBuilder(builder: (context, box) {
+            final pageH = _SheetMetrics.of(box.maxWidth, song).height;
+            return Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                height: pageH,
+                child: PageView.builder(
+                  controller: pageCtrl,
+                  onPageChanged: onPage,
+                  itemCount: SheetPainter.pageCount(song).clamp(1, 9999),
+                  itemBuilder: (context, i) {
+                    return GestureDetector(
+                      onTapDown: (details) {
+                        final box = context.findRenderObject() as RenderBox?;
+                        if (box == null) return;
+                        final idx = SheetPainter.barIndexAt(
+                            details.localPosition, box.size, song, i);
+                        if (idx >= 0) onPlayBar(idx);
+                      },
+                      behavior: HitTestBehavior.opaque,
+                      child: CustomPaint(
+                        painter: SheetPainter(
+                          song: song,
+                          tappedBar: tappedBar,
+                          page: i,
+                          capo: capo,
+                          position: position,
+                          reveal: reveal,
+                          playing: playing,
+                          landing: landing,
+                          beatPhase: _beatPhase(song, position),
+                          isDownbeat: _beatIndex(song, position) % 4 == 0,
+                        ),
+                        child: const SizedBox.expand(),
+                      ),
+                    );
+                  },
                 ),
-              );
-            },
-          ),
+              ),
+            );
+          }),
         ),
 
         // ---------- footer: legend + transport ----------
@@ -613,7 +674,9 @@ class _Notebook extends StatelessWidget {
               // seek: tap or drag anywhere on the line
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final frac = song.duration <= 0 ? 0.0 : (position / song.duration).clamp(0.0, 1.0);
+                  final frac = song.duration <= 0
+                      ? 0.0
+                      : (position / song.duration).clamp(0.0, 1.0);
                   void seekTo(Offset local) {
                     final f = (local.dx / constraints.maxWidth).clamp(0.0, 1.0);
                     onSeek(f * song.duration);
@@ -635,16 +698,22 @@ class _Notebook extends StatelessWidget {
               Row(
                 children: [
                   Text('كابو',
-                      style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
+                      style: TextStyle(
+                          fontFamily: 'PlexArabic',
+                          fontSize: 10,
+                          color: kInkSoft)),
                   const SizedBox(width: 8),
                   for (var c = 0; c <= 7; c++)
                     GestureDetector(
                       onTap: () => onCapo(c),
                       child: Container(
                         margin: const EdgeInsets.only(left: 4),
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 3),
                         decoration: BoxDecoration(
-                          border: Border.all(color: capo == c ? kAccent : kRule, width: capo == c ? 1.4 : 1),
+                          border: Border.all(
+                              color: capo == c ? kAccent : kRule,
+                              width: capo == c ? 1.4 : 1),
                           borderRadius: BorderRadius.circular(2),
                         ),
                         child: Text('$c',
@@ -660,7 +729,10 @@ class _Notebook extends StatelessWidget {
                       child: Text(
                         'الشكل ${shapeFor(song.bars.isEmpty ? "C" : song.bars.first.chord, capo)} · بيسمع ${song.bars.isEmpty ? "" : song.bars.first.chord}',
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft),
+                        style: const TextStyle(
+                            fontFamily: 'PlexArabic',
+                            fontSize: 9,
+                            color: kInkSoft),
                       ),
                     ),
                 ],
@@ -675,7 +747,10 @@ class _Notebook extends StatelessWidget {
                   _LegendMark(kind: 2, label: 'مش واثق'),
                   const Spacer(),
                   Text('fps $fps',
-                      style: const TextStyle(fontFamily: 'TabMono', fontSize: 10, color: kInkSoft)),
+                      style: const TextStyle(
+                          fontFamily: 'TabMono',
+                          fontSize: 10,
+                          color: kInkSoft)),
                 ],
               ),
               const SizedBox(height: 6),
@@ -683,17 +758,29 @@ class _Notebook extends StatelessWidget {
                 children: [
                   InkWell(
                     onTap: onToggle,
-                    child: Icon(playing ? Icons.pause : Icons.play_arrow, size: 30, color: kInk),
+                    child: Icon(playing ? Icons.pause : Icons.play_arrow,
+                        size: 30, color: kInk),
                   ),
                   const SizedBox(width: 6),
                   Text(_fmt(position),
-                      style: const TextStyle(fontFamily: 'TabMono', fontSize: 12, color: kInk)),
-                  const Text(' / ', style: TextStyle(fontFamily: 'TabMono', fontSize: 12, color: kInkSoft)),
+                      style: const TextStyle(
+                          fontFamily: 'TabMono', fontSize: 12, color: kInk)),
+                  const Text(' / ',
+                      style: TextStyle(
+                          fontFamily: 'TabMono',
+                          fontSize: 12,
+                          color: kInkSoft)),
                   Text(_fmt(song.duration),
-                      style: const TextStyle(fontFamily: 'TabMono', fontSize: 12, color: kInkSoft)),
+                      style: const TextStyle(
+                          fontFamily: 'TabMono',
+                          fontSize: 12,
+                          color: kInkSoft)),
                   const Spacer(),
                   Text('بار ${bar?.index ?? 0}',
-                      style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
+                      style: const TextStyle(
+                          fontFamily: 'PlexArabic',
+                          fontSize: 11,
+                          color: kInkSoft)),
                 ],
               ),
             ],
@@ -716,7 +803,8 @@ class _Notebook extends StatelessWidget {
     if (i >= song.beats.length) return 0;
     final start = song.beats[i];
     final end = i + 1 < song.beats.length ? song.beats[i + 1] : start + 0.66;
-    return ((position - start) / (end - start).clamp(0.05, 2.0)).clamp(0.0, 1.0);
+    return ((position - start) / (end - start).clamp(0.05, 2.0))
+        .clamp(0.0, 1.0);
   }
 
   static String _fmt(double s) {
@@ -738,9 +826,12 @@ class _MicMark extends StatelessWidget {
       height: 26,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(color: kInk.withValues(alpha: 0.25 + 0.55 * rms), width: 1 + rms * 1.4),
+        border: Border.all(
+            color: kInk.withValues(alpha: 0.25 + 0.55 * rms),
+            width: 1 + rms * 1.4),
       ),
-      child: Icon(Icons.mic_none, size: 13, color: kInk.withValues(alpha: 0.45 + 0.5 * rms)),
+      child: Icon(Icons.mic_none,
+          size: 13, color: kInk.withValues(alpha: 0.45 + 0.5 * rms)),
     );
   }
 }
@@ -756,7 +847,9 @@ class _LegendMark extends StatelessWidget {
       children: [
         CustomPaint(size: const Size(18, 6), painter: _MarkPainter(kind)),
         const SizedBox(width: 4),
-        Text(label, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft)),
+        Text(label,
+            style: const TextStyle(
+                fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft)),
       ],
     );
   }
@@ -788,6 +881,64 @@ class _MarkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _MarkPainter old) => old.kind != kind;
+}
+
+/// One set of measurements for a sheet page, so the painter and the widget that sizes the page
+/// agree: a chord line, its diagram directly under it, then the beat marks and the rule. The page
+/// is exactly as tall as that, so it never ends in an empty band.
+class _SheetMetrics {
+  _SheetMetrics({
+    required this.perPage,
+    required this.slotW,
+    required this.chordSize,
+    required this.chordH,
+    required this.staffTop,
+    required this.neckW,
+    required this.neckH,
+  });
+
+  final int perPage;
+  final double slotW;
+  final double chordSize;
+  final double chordH;
+  final double staffTop;
+  final double neckW;
+  final double neckH;
+
+  static const double left = 22.0;
+  static const double top = 6.0;
+  static const double barNoH = 16.0;
+  static const double gap = 24.0;
+  static const double below = 30.0;
+
+  /// Height of a page: the chord line, the diagram, and the room the beat marks need.
+  double get height => staffTop + neckH + below;
+
+  static _SheetMetrics of(double width, SongAnalysis song) {
+    final perPage = SheetPainter.barsPerPageFor(song);
+    final usable = width - left * 2;
+    final slotW = usable / perPage;
+    var mostParts = 1;
+    for (final b in song.bars) {
+      if (b.parts.length > mostParts) mostParts = b.parts.length;
+    }
+    // one type size for the whole sheet, set by the busiest bar
+    final chordSize = SheetPainter.fitChordSize('maj7', slotW / mostParts - 10);
+    final chordH = chordSize * 1.32;
+    final staffTop = top + barNoH + chordH + gap;
+    // the diagram gets the width the slot allows; its height follows the chart's own proportions
+    final neckW = math.min(slotW - 14, 97.0);
+    final neckH = neckW * 1.35;
+    return _SheetMetrics(
+      perPage: perPage,
+      slotW: slotW,
+      chordSize: chordSize,
+      chordH: chordH,
+      staffTop: staffTop,
+      neckW: neckW,
+      neckH: neckH,
+    );
+  }
 }
 
 /// The sheet: bar numbers, chord symbols in Amiri, a six-line tab staff carrying each chord's
@@ -841,7 +992,8 @@ class SheetPainter extends CustomPainter {
     return song.bars.sublist(start, end);
   }
 
-  static int pageCount(SongAnalysis song) => (song.bars.length / barsPerPageFor(song)).ceil();
+  static int pageCount(SongAnalysis song) =>
+      (song.bars.length / barsPerPageFor(song)).ceil();
 
   /// Which bar sits under a tap on this page.
   static int barIndexAt(Offset p, Size size, SongAnalysis song, int page) {
@@ -860,30 +1012,28 @@ class SheetPainter extends CustomPainter {
     // the beat moves the page itself, not one element: fast attack, quick settle,
     // stronger on the downbeat
     if (playing) {
-      final lift = math.pow(1 - beatPhase, 3).toDouble() * (isDownbeat ? 3.4 : 1.6);
+      final lift =
+          math.pow(1 - beatPhase, 3).toDouble() * (isDownbeat ? 3.4 : 1.6);
       canvas.translate(0, -lift);
     }
 
     final bars = barsForPage(song, page);
     if (bars.isEmpty) return;
 
-    const left = 22.0;
-    final right = size.width - 22;
+    final m = _SheetMetrics.of(size.width, song);
+    const left = _SheetMetrics.left;
+    final right = size.width - left;
     final usable = right - left;
-    const top = 6.0;
-    const barNoH = 16.0;
-    final inner = size.height - barNoH - 26;
-    final chordH = inner * 0.36;
-    final staffH = inner * 0.54;
-    final perPage = barsPerPageFor(song);
-    final slotW = usable / perPage;
-    // one type size for the whole sheet: set by the narrowest slot the busiest bar needs, and never
-    // varied per bar. If that makes the type too small the page holds fewer bars instead.
-    var mostParts = 1;
-    for (final b in song.bars) {
-      mostParts = math.max(mostParts, b.parts.length);
-    }
-    final sheetChordSize = _fitChordSize('maj7', slotW / mostParts - 10, chordH);
+    const top = _SheetMetrics.top;
+    const barNoH = _SheetMetrics.barNoH;
+    final chordH = m.chordH;
+    // the chord line and its diagram are one block: nothing below the diagram but the beat marks
+    final staffTop0 = m.staffTop;
+    final staffH = m.neckH;
+    final perPage = m.perPage;
+    final slotW = m.slotW;
+    // one type size for the whole sheet: set by the busiest bar, never varied per bar
+    final sheetChordSize = m.chordSize;
 
     for (var b = 0; b < bars.length; b++) {
       final bar = bars[b];
@@ -891,11 +1041,13 @@ class SheetPainter extends CustomPainter {
       final isCurrent = position >= bar.start && position < bar.end;
       final barReveal = ((reveal - b * 0.06) / 0.4).clamp(0.0, 1.0);
 
+      final staffTop = staffTop0;
       // bar number
       final no = TextPainter(
         text: TextSpan(
           text: '${bar.index}',
-          style: const TextStyle(fontFamily: 'TabMono', fontSize: 9, color: kInkSoft),
+          style: const TextStyle(
+              fontFamily: 'TabMono', fontSize: 9, color: kInkSoft),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -921,7 +1073,6 @@ class SheetPainter extends CustomPainter {
       // the chords of this bar, all at the sheet's one type size
       final parts = bar.parts;
       final barSpan = math.max(0.05, bar.end - bar.start);
-      final staffTop = top + barNoH + chordH + 8;
 
       for (var pi = 0; pi < parts.length; pi++) {
         final part = parts[pi];
@@ -953,11 +1104,17 @@ class SheetPainter extends CustomPainter {
           final sounding = TextPainter(
             text: TextSpan(
               text: part.chord,
-              style: TextStyle(fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft.withValues(alpha: 0.85)),
+              style: TextStyle(
+                  fontFamily: 'PlexArabic',
+                  fontSize: 9,
+                  color: kInkSoft.withValues(alpha: 0.85)),
             ),
             textDirection: TextDirection.ltr,
           )..layout();
-          sounding.paint(canvas, Offset(cx + (chord.width - sounding.width) / 2, cy + chord.height - 2));
+          sounding.paint(
+              canvas,
+              Offset(cx + (chord.width - sounding.width) / 2,
+                  cy + chord.height - 2));
         }
 
         // confidence underline under the chord, where there is room for it to mean something
@@ -976,7 +1133,10 @@ class SheetPainter extends CustomPainter {
         // hand-drawn circle around the chord being played, or the one just tapped
         final isTapped = bar.index - 1 == tappedBar;
         if ((isCurrentPart && playing) || (isTapped && pi == 0)) {
-          _pencilCircle(canvas, Rect.fromLTWH(cx - 6, cy - 4, chord.width + 12, chord.height + 6));
+          _pencilCircle(
+              canvas,
+              Rect.fromLTWH(
+                  cx - 6, cy - 4, chord.width + 12, chord.height + 6));
         }
 
         // a hairline between two chords of the same bar, so the split is visible even in ink
@@ -997,14 +1157,13 @@ class SheetPainter extends CustomPainter {
         (p) => position >= p.start && position < p.end,
         orElse: () => parts.first,
       );
-      final neckH = (staffH * 0.40).clamp(60.0, 92.0);
-      final neckW = math.min(neckH * 0.86, slotW - 24);
       _fretSketch(
         canvas,
-        Rect.fromCenter(
-          center: Offset(x0 + slotW / 2, staffTop + staffH * 0.5),
-          width: neckW,
-          height: neckH,
+        Rect.fromLTWH(
+          x0 + (slotW - m.neckW) / 2,
+          staffTop + 2,
+          m.neckW,
+          m.neckH,
         ),
         voicingFor(activePart.chord),
         barReveal,
@@ -1022,7 +1181,7 @@ class SheetPainter extends CustomPainter {
     }
 
     // beat marks under the staff, for the beats that fall on this page
-    final staffTop = top + barNoH + chordH + 8;
+    final staffTop = staffTop0;
     final stampReveal = ((reveal - 0.45) / 0.3).clamp(0.0, 1.0);
     if (stampReveal > 0) {
       for (var i = 0; i < song.beats.length; i++) {
@@ -1033,7 +1192,9 @@ class SheetPainter extends CustomPainter {
         if (local <= 0) continue;
         final inPage = idx - page * barsPerPageFor(song);
         final bar = song.bars[idx];
-        final bx = left + inPage * slotW + ((t - bar.start) / (bar.end - bar.start)) * slotW;
+        final bx = left +
+            inPage * slotW +
+            ((t - bar.start) / (bar.end - bar.start)) * slotW;
         final h = 6 * Curves.easeOutBack.transform(local);
         canvas.drawLine(
           Offset(bx, staffTop + staffH + 2),
@@ -1055,11 +1216,14 @@ class SheetPainter extends CustomPainter {
     );
 
     // playhead: a pencil line down the current bar, when it is on this page
-    final currentIdx = song.bars.indexWhere((b) => position >= b.start && position < b.end);
+    final currentIdx =
+        song.bars.indexWhere((b) => position >= b.start && position < b.end);
     if (currentIdx >= 0 && currentIdx ~/ barsPerPageFor(song) == page) {
-      final inPage = currentIdx - currentIdx ~/ barsPerPageFor(song) * barsPerPageFor(song);
+      final inPage = currentIdx -
+          currentIdx ~/ barsPerPageFor(song) * barsPerPageFor(song);
       final bar = song.bars[currentIdx];
-      final frac = ((position - bar.start) / (bar.end - bar.start)).clamp(0.0, 1.0);
+      final frac =
+          ((position - bar.start) / (bar.end - bar.start)).clamp(0.0, 1.0);
       final x = left + inPage * slotW + frac * slotW;
       canvas.drawLine(
         Offset(x, top + 2),
@@ -1072,13 +1236,16 @@ class SheetPainter extends CustomPainter {
   }
 
   /// The largest type size at which the widest chord name fits a slot [maxWidth] wide.
-  double _fitChordSize(String widest, double maxWidth, double chordH) {
-    var size = math.min(34.0, (chordH * 0.78).clamp(20.0, 44.0));
+  static double fitChordSize(String widest, double maxWidth) {
+    var size = 34.0;
     while (size > 11) {
       final tp = TextPainter(
         text: TextSpan(
             text: widest,
-            style: TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: size)),
+            style: TextStyle(
+                fontFamily: 'Amiri',
+                fontWeight: FontWeight.w700,
+                fontSize: size)),
         textDirection: TextDirection.ltr,
         maxLines: 1,
       )..layout();
@@ -1091,8 +1258,12 @@ class SheetPainter extends CustomPainter {
   /// A chord diagram, at the size a chord chart is actually read: a nut, four or five fret
   /// spaces, six strings, a dot on each fingered note, a ring for an open string and a cross for a
   /// muted one. The chord under the playhead is in pencil red; the others are in ink.
-  void _fretSketch(Canvas canvas, Rect area, List<int?> shape, double reveal, bool isActive) {
-    final fretted = [for (final f in shape) if (f != null && f > 0) f];
+  void _fretSketch(Canvas canvas, Rect area, List<int?> shape, double reveal,
+      bool isActive) {
+    final fretted = [
+      for (final f in shape)
+        if (f != null && f > 0) f
+    ];
     final top = fretted.isEmpty ? 0 : fretted.reduce(math.min);
     final bottom = fretted.isEmpty ? 3 : fretted.reduce(math.max);
     // a shape high on the neck is drawn from the fret it starts on, like a chord chart does
@@ -1102,7 +1273,8 @@ class SheetPainter extends CustomPainter {
     final dx = area.width / 5;
     final ink = kInk.withValues(alpha: 0.2 + (isActive ? 0.65 : 0.4) * reveal);
     final wire = ink.withValues(alpha: ink.a * 0.55);
-    final dot = (isActive ? kAccent : kInk).withValues(alpha: 0.35 + 0.55 * reveal);
+    final dot =
+        (isActive ? kAccent : kInk).withValues(alpha: 0.35 + 0.55 * reveal);
 
     // nut, heavier than a fret wire, then the fret spaces below it
     canvas.drawLine(
@@ -1115,15 +1287,21 @@ class SheetPainter extends CustomPainter {
     );
     for (var k = 1; k <= shown; k++) {
       final y = area.top + k * fh;
-      canvas.drawLine(Offset(area.left, y), Offset(area.right, y), Paint()
-        ..strokeWidth = 0.6
-        ..color = wire);
+      canvas.drawLine(
+          Offset(area.left, y),
+          Offset(area.right, y),
+          Paint()
+            ..strokeWidth = 0.6
+            ..color = wire);
     }
     for (var i = 0; i < 6; i++) {
       final x = area.right - i * dx; // thin e on the right, low E on the left
-      canvas.drawLine(Offset(x, area.top), Offset(x, area.top + shown * fh), Paint()
-        ..strokeWidth = 0.6
-        ..color = wire);
+      canvas.drawLine(
+          Offset(x, area.top),
+          Offset(x, area.top + shown * fh),
+          Paint()
+            ..strokeWidth = 0.6
+            ..color = wire);
     }
 
     final r = math.min(dx * 0.40, fh * 0.30);
@@ -1136,15 +1314,20 @@ class SheetPainter extends CustomPainter {
         final p = Paint()
           ..strokeWidth = 1.0
           ..color = ink;
-        canvas.drawLine(Offset(x - c, markerY - c), Offset(x + c, markerY + c), p);
-        canvas.drawLine(Offset(x + c, markerY - c), Offset(x - c, markerY + c), p);
+        canvas.drawLine(
+            Offset(x - c, markerY - c), Offset(x + c, markerY + c), p);
+        canvas.drawLine(
+            Offset(x + c, markerY - c), Offset(x - c, markerY + c), p);
         continue;
       }
       if (fret == 0) {
-        canvas.drawCircle(Offset(x, markerY), r * 0.85, Paint()
-          ..color = ink
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.0);
+        canvas.drawCircle(
+            Offset(x, markerY),
+            r * 0.85,
+            Paint()
+              ..color = ink
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.0);
         continue;
       }
       final y = area.top + (fret - fromFret - 0.5) * fh;
@@ -1152,7 +1335,8 @@ class SheetPainter extends CustomPainter {
     }
   }
 
-  void _confidenceMark(Canvas canvas, Offset at, double width, ConfidenceBand band, double reveal) {
+  void _confidenceMark(Canvas canvas, Offset at, double width,
+      ConfidenceBand band, double reveal) {
     final p = Paint()
       ..color = kInk.withValues(alpha: 0.55 * reveal)
       ..strokeWidth = 1.2;
@@ -1161,11 +1345,13 @@ class SheetPainter extends CustomPainter {
         canvas.drawLine(at, Offset(at.dx + width, at.dy), p);
       case ConfidenceBand.unsure:
         for (var x = 0.0; x < width; x += 5) {
-          canvas.drawLine(Offset(at.dx + x, at.dy), Offset(at.dx + math.min(x + 2.8, width), at.dy), p);
+          canvas.drawLine(Offset(at.dx + x, at.dy),
+              Offset(at.dx + math.min(x + 2.8, width), at.dy), p);
         }
       case ConfidenceBand.guessing:
         for (var x = 1.0; x < width; x += 5) {
-          canvas.drawCircle(Offset(at.dx + x, at.dy), 1.0, Paint()..color = kInk.withValues(alpha: 0.55 * reveal));
+          canvas.drawCircle(Offset(at.dx + x, at.dy), 1.0,
+              Paint()..color = kInk.withValues(alpha: 0.55 * reveal));
         }
     }
   }
@@ -1204,7 +1390,6 @@ class SheetPainter extends CustomPainter {
       old.tappedBar != tappedBar ||
       old.capo != capo;
 }
-
 
 /// The seek line: a ruled pencil line with the played part in ink and a small mark at the playhead.
 class _SeekPainter extends CustomPainter {
