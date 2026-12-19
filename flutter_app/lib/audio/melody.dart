@@ -117,11 +117,77 @@ List<TranscribedNote> transcribeMelody(
     }
   }
 
-  final out = <TranscribedNote>[];
+  // Onsets need their own short window: the pitch window is 93 ms at 22050 Hz, which smears a
+  // plucked attack across eight frames. 512 samples with a 128-sample hop is 5.8 ms per frame.
+  final onsetTimes = _onsets(pcm, sampleRate);
+
+  final snapped = <({int midi, double start, double end, double cents})>[];
   for (final r in runs) {
+    var start = r.start;
+    var bestD = 0.04;
+    for (final t in onsetTimes) {
+      final d = (t - r.start).abs();
+      if (d < bestD) {
+        bestD = d;
+        start = t;
+      }
+    }
+    snapped.add((midi: r.midi, start: start, end: r.end, cents: r.cents));
+  }
+
+  final out = <TranscribedNote>[];
+  for (final r in snapped) {
     final dur = r.end - r.start;
     if (dur < minNoteSeconds) continue;
     out.add(TranscribedNote(start: r.start, dur: dur, midi: r.midi, cents: r.cents));
   }
   return out;
+}
+
+/// Attack times from a short-window spectral flux: 512-sample frames, 128-sample hop, Hann window,
+/// half-wave-rectified difference against the previous frame, three-frame median filter, adaptive
+/// threshold over 150 ms, and at least 40 ms between two attacks.
+List<double> _onsets(Float64List pcm, int sampleRate) {
+  const win = 512;
+  const hop = 128;
+  if (pcm.length < win * 4) return const [];
+  final spectra = Analyzer(win: win, hop: hop, sampleRate: sampleRate).spectra(pcm);
+  final hopSeconds = hop / sampleRate;
+  final flux = Float64List(math.max(0, spectra.length - 1));
+  for (var i = 1; i < spectra.length; i++) {
+    final a = spectra[i];
+    final b = spectra[i - 1];
+    var sum = 0.0;
+    for (var k = 1; k < a.length; k++) {
+      final d = a[k] - b[k];
+      if (d > 0) sum += d;
+    }
+    flux[i - 1] = sum;
+  }
+  final smooth = Float64List(flux.length);
+  for (var i = 0; i < flux.length; i++) {
+    final a = flux[math.max(0, i - 1)];
+    final b = flux[i];
+    final c = flux[math.min(flux.length - 1, i + 1)];
+    smooth[i] = (a + b + c) / 3;
+  }
+  final window = math.max(3, (0.15 / hopSeconds).round());
+  final minGap = math.max(1, (0.04 / hopSeconds).round());
+  final peaks = <int>[];
+  for (var i = 1; i < smooth.length - 1; i++) {
+    if (smooth[i] < smooth[i - 1] || smooth[i] < smooth[i + 1]) continue;
+    var sum = 0.0;
+    var n = 0;
+    for (var k = math.max(0, i - window); k <= math.min(smooth.length - 1, i + window); k++) {
+      sum += smooth[k];
+      n++;
+    }
+    if (smooth[i] < (sum / n) * 1.5 || smooth[i] <= 0) continue;
+    if (peaks.isNotEmpty && i - peaks.last < minGap) {
+      if (smooth[i] > smooth[peaks.last]) peaks[peaks.length - 1] = i;
+      continue;
+    }
+    peaks.add(i);
+  }
+  return [for (final p in peaks) p * hopSeconds];
 }
