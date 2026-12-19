@@ -1178,47 +1178,97 @@ class Analyzer {
         scores[i][c] = score * priors[c];
       }
     }
-    // Viterbi with a switching penalty so the chord does not flicker
-    final dp = List<List<double>>.generate(n, (_) => List<double>.filled(names.length, 0));
-    final back = List<List<int>>.generate(n, (_) => List<int>.filled(names.length, 0));
-    if (n > 0) {
-      for (var c = 0; c < names.length; c++) {
-        dp[0][c] = scores[0][c];
-      }
-      for (var i = 1; i < n; i++) {
-        for (var c = 0; c < names.length; c++) {
-          var best = -1e9;
-          var bestPrev = c;
-          for (var p = 0; p < names.length; p++) {
-            final penalty = p == c ? 0.0 : 0.12;
-            final v = dp[i - 1][p] - penalty;
-            if (v > best) {
-              best = v;
-              bestPrev = p;
-            }
-          }
-          dp[i][c] = best + scores[i][c];
-          back[i][c] = bestPrev;
-        }
-      }
-    }
-    var bestLast = 0;
-    var bestScore = -1e9;
-    for (var c = 0; c < names.length; c++) {
-      if (n > 0 && dp[n - 1][c] > bestScore) {
-        bestScore = dp[n - 1][c];
-        bestLast = c;
-      }
-    }
-    final path = List<int>.filled(n, 0);
-    var cur = bestLast;
-    for (var i = n - 1; i >= 0; i--) {
-      path[i] = cur;
-      cur = back[i][cur];
-    }
+    final path = _decode(scores);
     return [
       for (var i = 0; i < n; i++) _ChordFrame(names[path[i]], scores[i][path[i]]),
     ];
+  }
+
+  /// Whether the chord decoder weighs how long a chord has lasted.
+  static bool chordDurationPrior = true;
+
+  /// What it costs to leave a chord that has lasted 1, 2, 3 and 4+ beats. The old decoder charged a
+  /// flat 0.12 per change, which is what let the chord flicker every beat; on the Lieder corpus that
+  /// flicker is why no bar-scale signal could see the harmonic rhythm.
+  static double switchCostOne = 0.30;
+  static double switchCostTwo = 0.22;
+  static double switchCostThree = 0.14;
+  static double switchCostLong = 0.10;
+
+  static const int _maxRun = 4;
+
+  double _switchCost(int run) {
+    if (!chordDurationPrior) return 0.12;
+    if (run <= 1) return switchCostOne;
+    if (run == 2) return switchCostTwo;
+    if (run == 3) return switchCostThree;
+    return switchCostLong;
+  }
+
+  /// Viterbi over the chord frames where the state is the chord and how long it has lasted, so the
+  /// cost of a change can depend on that: a one-beat chord is almost always a misread, a chord that
+  /// has held a bar is where the harmony actually moved.
+  List<int> _decode(List<List<double>> scores) {
+    const r = _maxRun;
+    final n = scores.length;
+    if (n == 0) return const [];
+    final m = scores[0].length;
+    final states = m * r;
+    var dp = List<double>.filled(states, -1e9);
+    var next = List<double>.filled(states, -1e9);
+    final back = List<int>.filled(n * states, -1);
+    for (var c = 0; c < m; c++) {
+      dp[c * r] = scores[0][c];
+    }
+    for (var i = 1; i < n; i++) {
+      for (var s = 0; s < states; s++) {
+        next[s] = -1e9;
+      }
+      for (var c = 0; c < m; c++) {
+        final sc = scores[i][c];
+        for (var p = 0; p < m; p++) {
+          final base = p * r;
+          for (var k = 0; k < r; k++) {
+            final v = dp[base + k];
+            if (v <= -1e8) continue;
+            final run = k + 1;
+            if (p == c) {
+              final nr = run < r ? run : r - 1;
+              final cand = v + sc;
+              if (cand > next[c * r + nr]) {
+                next[c * r + nr] = cand;
+                back[i * states + c * r + nr] = base + k;
+              }
+            } else {
+              final cand = v - _switchCost(run) + sc;
+              if (cand > next[c * r]) {
+                next[c * r] = cand;
+                back[i * states + c * r] = base + k;
+              }
+            }
+          }
+        }
+      }
+      final swap = dp;
+      dp = next;
+      next = swap;
+    }
+    var bestState = 0;
+    var best = -1e9;
+    for (var s = 0; s < states; s++) {
+      if (dp[s] > best) {
+        best = dp[s];
+        bestState = s;
+      }
+    }
+    final path = List<int>.filled(n, 0);
+    var cur = bestState;
+    for (var i = n - 1; i >= 0; i--) {
+      path[i] = cur ~/ r;
+      cur = back[i * states + cur];
+      if (cur < 0) cur = 0;
+    }
+    return path;
   }
 
   // ---------------------------------------------------------------- key

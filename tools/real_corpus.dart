@@ -35,6 +35,15 @@ void main(List<String> args) {
   if (mn != null) Analyzer.minBpm = mn;
   final mx = double.tryParse(Platform.environment['MAXBPM'] ?? '');
   if (mx != null) Analyzer.maxBpm = mx;
+  if (Platform.environment['DURATION'] == '0') Analyzer.chordDurationPrior = false;
+  final s1 = double.tryParse(Platform.environment['SW1'] ?? '');
+  if (s1 != null) Analyzer.switchCostOne = s1;
+  final s2 = double.tryParse(Platform.environment['SW2'] ?? '');
+  if (s2 != null) Analyzer.switchCostTwo = s2;
+  final s3 = double.tryParse(Platform.environment['SW3'] ?? '');
+  if (s3 != null) Analyzer.switchCostThree = s3;
+  final s4 = double.tryParse(Platform.environment['SW4'] ?? '');
+  if (s4 != null) Analyzer.switchCostLong = s4;
   if (Platform.environment['WIDE'] == '1') Analyzer.wideVocabulary = true;
   final prior = double.tryParse(Platform.environment['PRIOR'] ?? '');
   if (prior != null) Analyzer.rareChordPrior = prior;

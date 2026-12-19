@@ -63,22 +63,10 @@
       "start": 2.624,
       "end": 5.294,
       "chord": "G",
-      "confidence": 0.56,
+      "confidence": 1.0,
       "chords": [
         {
           "start": 2.624,
-          "end": 3.297,
-          "chord": "Em7",
-          "confidence": 1.0
-        },
-        {
-          "start": 3.297,
-          "end": 3.947,
-          "chord": "Bm7",
-          "confidence": 1.0
-        },
-        {
-          "start": 3.947,
           "end": 5.294,
           "chord": "G",
           "confidence": 1.0
@@ -140,19 +128,13 @@
       "index": 6,
       "start": 13.282,
       "end": 15.952,
-      "chord": "Bm7",
-      "confidence": 0.59,
+      "chord": "Gmaj7",
+      "confidence": 1.0,
       "chords": [
         {
           "start": 13.282,
-          "end": 14.629,
-          "chord": "G",
-          "confidence": 1.0
-        },
-        {
-          "start": 14.629,
           "end": 15.952,
-          "chord": "Bm7",
+          "chord": "Gmaj7",
           "confidence": 1.0
         }
       ]
@@ -200,7 +182,7 @@
     "Am7",
     "Am7",
     "Em7",
-    "Bm7",
+    "Gmaj7",
     "Am7",
     "Am7"
   ],
