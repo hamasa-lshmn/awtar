@@ -26,6 +26,7 @@ int pcOf(String name) {
 }
 
 void main(List<String> args) {
+  final perBar = Platform.environment['PERBAR'] == '1';
   final ratio = double.tryParse(Platform.environment['RATIO'] ?? '');
   if (ratio != null) Analyzer.halfTempoRatio = ratio;
   final base = double.tryParse(Platform.environment['ROOTBASE'] ?? '');
@@ -71,11 +72,19 @@ void main(List<String> args) {
       final mid = (start + end) / 2;
       // every chord the sheet would show gets its own hit: a half-bar chord is an item of its own,
       // because that is what the sheet draws and what the player reads
-      final match = [
-        for (final bar in result.bars)
-          for (final seg in bar.segments)
-            if (mid >= seg.start && mid < seg.end) seg,
-      ];
+      // PERBAR=1 measures the old way, one item per bar, so a change can be reported as a change
+      // and not as a jump in the counting
+      final match = perBar
+          ? [
+              for (final bar in result.bars)
+                if (mid >= bar.start && mid < bar.end)
+                  BarSegment(start: bar.start, end: bar.end, chord: bar.chord, confidence: bar.confidence),
+            ]
+          : [
+              for (final bar in result.bars)
+                for (final seg in bar.segments)
+                  if (mid >= seg.start && mid < seg.end) seg,
+            ];
       compared++;
       if (match.isEmpty) continue;
       final got = match.first;

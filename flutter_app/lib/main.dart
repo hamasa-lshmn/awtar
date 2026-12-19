@@ -53,6 +53,9 @@ class _RootState extends State<_Root> {
     //   --dart-define=AWTAR_START=key        the demo sheet with the key sheet already open
     if (_start == 'reference') return const ReferenceScreen();
     if (_start == 'song') return const SongScreen();
+    if (_start == 'split') {
+      return SongScreen(initialSong: splitDemoSong(), initialEnvelope: longDemoEnvelope());
+    }
     if (_start == 'long') {
       return SongScreen(initialSong: longDemoSong(), initialEnvelope: longDemoEnvelope());
     }
