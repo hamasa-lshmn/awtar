@@ -225,11 +225,13 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     // a screenshot hook is a convenience: it must never be the reason the sheet fails to open
     try {
       await _setPractice(true);
-      await _setSpeed(0.75);
+      // the correction and the picker come first: on the web build the audio call can stop the
+      // rest of this hook, and the still has to show the picker
       if (widget.openChordPickerOnStart && mounted) {
         await _correctChord(1, 0, 'G7');
         if (mounted) await _showChordPicker(1, 0);
       }
+      await _setSpeed(0.75);
     } catch (_) {
       // keep the screen
     }
@@ -279,7 +281,11 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     final analysed = (_rawSong != null && barIndex < _rawSong!.bars.length)
         ? _rawSong!.bars[barIndex].parts.elementAtOrNull(partIndex)?.chord ?? current
         : current;
-    final choices = chordChoices(current: analysed, key: song.key);
+    // his own chord is offered too, first, so the picker shows what the bar says now
+    final choices = [
+      if (current != analysed) current,
+      ...chordChoices(current: analysed, key: song.key),
+    ];
     final corrected = _corrections.isCorrected(bar.index, partIndex);
     await showModalBottomSheet<void>(
       context: context,
@@ -462,10 +468,16 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     final song = _song;
     if (song == null) return;
     final target = seconds.clamp(0.0, song.duration);
-    try {
-      await _player.seek(Duration(milliseconds: (target * 1000).round()));
-    } catch (_) {
-      // a player that refuses a seek must not break the screen
+    // before anything is playing there is nothing to seek: moving the playhead is the whole job,
+    // and a seek on an unloaded player can wait for ever
+    if (_started) {
+      try {
+        await _player
+            .seek(Duration(milliseconds: (target * 1000).round()))
+            .timeout(const Duration(seconds: 2));
+      } catch (_) {
+        // a player that refuses a seek, or never answers, must not break the screen
+      }
     }
     if (mounted) setState(() => _position = target);
   }
@@ -503,9 +515,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
       }
     });
     final loop = _loopSeconds;
-    if (on && loop != null) {
-      await _seek(loop.$1);
-    }
+    if (on && loop != null) await _seek(loop.$1);
   }
 
   Future<void> _playBar(int index) async {
