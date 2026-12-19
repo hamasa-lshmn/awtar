@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'analyse_screen.dart';
+import 'ear_screen.dart';
 import 'reference_screen.dart';
 import 'song_screen.dart';
 import 'tab_screen.dart';
@@ -68,6 +69,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 subtitle: 'MusicXML أو MIDI، بستاندرد أو دروب D أو باص أو عود',
                 icon: Icons.music_note_outlined,
                 onTap: () => _open(const TabScreen()),
+              ),
+              const SizedBox(height: 10),
+              _Entry(
+                title: 'تدريب الأذن',
+                subtitle: 'خمسة مستويات، من نغمة على المدرج لحد المقام',
+                icon: Icons.hearing_outlined,
+                onTap: () => _open(const EarScreen()),
               ),
               const SizedBox(height: 10),
               _Entry(

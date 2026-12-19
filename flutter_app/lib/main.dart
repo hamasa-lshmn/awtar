@@ -7,6 +7,7 @@ import 'screens/long_song_demo.dart';
 import 'models/envelope.dart';
 import 'models/melody_tab.dart';
 import 'models/song_analysis.dart';
+import 'screens/ear_screen.dart';
 import 'screens/song_screen.dart';
 import 'theory/keys.dart';
 
@@ -64,6 +65,7 @@ class _RootState extends State<_Root> {
     }
     if (_start == 'key') return const SongScreen(openKeySheetOnStart: true);
     if (_start == 'tabaudio') return const MonoTabDemo();
+    if (_start == 'ear') return const EarScreen();
     // AWTAR_KEY=9:minor reads the demo in A natural minor, so the degrees can be seen in a still
     final parts = _key.split(':');
     if (_start == 'songminor' && parts.length == 2) {

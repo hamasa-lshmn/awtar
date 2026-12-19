@@ -1,0 +1,636 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../audio/chord_synth.dart';
+import '../theory/keys.dart';
+import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
+
+/// Ear training in five levels, each one kind of question, answered on the instrument.
+///
+/// The rule that shapes the screen: a level opens only when the one before it is actually known,
+/// so the record is per level and it persists. Nothing is timed, every question replays for free,
+/// and a wrong answer is kept so it can be heard again rather than just counted.
+class EarScreen extends StatefulWidget {
+  const EarScreen({super.key, this.startLevel = 1});
+
+  final int startLevel;
+
+  @override
+  State<EarScreen> createState() => _EarScreenState();
+}
+
+enum _Kind { note, interval, quality, degree, maqam }
+
+const _levels = <_Kind>[_Kind.note, _Kind.interval, _Kind.quality, _Kind.degree, _Kind.maqam];
+
+const _titles = <String>[
+  'نغمة على المدرج',
+  'مسافة بين نغمتين',
+  'نوع الكورد',
+  'كورد في مقام',
+  'المقام',
+];
+
+const _notes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const _openStrings = [64, 59, 55, 50, 45, 40]; // thin e on top, low E at the bottom
+const _stringLabels = ['e', 'B', 'G', 'D', 'A', 'E'];
+
+const _intervals = <int, String>{2: 'ثانية', 4: 'ثالثة كبيرة', 5: 'رابعة', 7: 'خامسة', 12: 'أوكتاف'};
+const _qualities = ['كبير', 'صغير', 'ناقص', 'زائد'];
+const _maqamNames = ['نهاوند', 'حجاز', 'صبا', 'رست'];
+
+class _Question {
+  _Question({
+    required this.kind,
+    required this.midis,
+    required this.answer,
+    this.options = const [],
+    this.hint = '',
+    this.anchor,
+  });
+
+  final _Kind kind;
+  final List<int> midis;
+  final String answer;
+  final List<String> options;
+  final String hint;
+
+  /// The note already shown on the neck (interval level), so the player answers the distance.
+  final int? anchor;
+}
+
+class _EarScreenState extends State<EarScreen> {
+  final AudioPlayer _player = AudioPlayer();
+  late int _level = widget.startLevel.clamp(1, 5);
+  final Map<int, List<int>> _score = {for (var i = 0; i < 5; i++) i: [0, 0]}; // [right, asked]
+  final List<({_Question q, String picked, int level})> _missed = [];
+  _Question? _q;
+  String? _picked;
+  bool _playing = false;
+  int _streak = 0;
+  bool _showReview = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _restore();
+    _next();
+  }
+
+  @override
+  void dispose() {
+    _player.dispose();
+    super.dispose();
+  }
+
+  // ------------------------------------------------------------------ the record
+
+  static const _channel = MethodChannel('awtar/state');
+  static const _storeKey = 'ear:v1';
+
+  Future<void> _restore() async {
+    String? raw;
+    try {
+      raw = await _channel.invokeMethod<String>('load', {'key': _storeKey});
+    } on MissingPluginException {
+      return;
+    } on PlatformException {
+      return;
+    }
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      final levels = (data['levels'] as List?) ?? const [];
+      for (var i = 0; i < levels.length && i < 5; i++) {
+        final row = (levels[i] as List).cast<num>();
+        _score[i] = [row[0].toInt(), row[1].toInt()];
+      }
+      if (mounted) setState(() {});
+    } catch (_) {
+      // a corrupt record starts over rather than blocking the screen
+    }
+  }
+
+  Future<void> _persist() async {
+    final payload = jsonEncode({
+      'levels': [for (var i = 0; i < 5; i++) _score[i]],
+    });
+    try {
+      await _channel.invokeMethod('save', {'key': _storeKey, 'value': payload});
+    } on MissingPluginException {
+      // the web capture build keeps nothing; the phone build does
+    } on PlatformException {
+      // ignore: losing a training record is not worth failing the screen
+    }
+  }
+
+  bool _unlocked(int level) {
+    if (level == 0) return true;
+    final prev = _score[level - 1]!;
+    return prev[1] >= 10 && prev[0] / prev[1] >= 0.7;
+  }
+
+  // ------------------------------------------------------------------ questions
+
+  _Question _make(_Kind kind) {
+    final r = math.Random();
+    switch (kind) {
+      case _Kind.note:
+        const degrees = [0, 2, 4, 5, 7, 9, 11];
+        final midi = 60 + degrees[r.nextInt(degrees.length)];
+        return _Question(kind: kind, midis: [midi], answer: _notes[midi % 12]);
+      case _Kind.interval:
+        final keys = _intervals.keys.toList();
+        final semis = keys[r.nextInt(keys.length)];
+        final root = 60 + [0, 2, 5, 7][r.nextInt(4)];
+        return _Question(
+          kind: kind,
+          midis: [root, root + semis],
+          answer: _intervals[semis]!,
+          anchor: root,
+          hint: 'النغمة الأولى معلّمة على المدرج. دوس على التانية.',
+        );
+      case _Kind.quality:
+        final root = 60 + [0, 2, 3, 5, 7, 9, 10][r.nextInt(7)];
+        final shapes = <List<int>>[
+          [0, 4, 7],
+          [0, 3, 7],
+          [0, 3, 6],
+          [0, 4, 8],
+        ];
+        final which = r.nextInt(4);
+        return _Question(
+          kind: kind,
+          midis: [for (final s in shapes[which]) root + s],
+          answer: _qualities[which],
+          options: _qualities,
+        );
+      case _Kind.degree:
+        final keyRoot = 60 + [0, 2, 3, 5, 7, 9, 10][r.nextInt(7)];
+        final major = [0, 2, 4, 5, 7, 9, 11];
+        final degrees = [0, 2, 4, 5, 7, 9, 11];
+        final degree = 1 + r.nextInt(7);
+        final root = keyRoot + degrees[degree - 1];
+        final third = major[(degree - 1 + 2) % 7] + (degree + 1 > 7 ? 12 : 0);
+        final fifth = major[(degree - 1 + 4) % 7] + (degree + 3 > 7 ? 12 : 0);
+        return _Question(
+          kind: kind,
+          midis: [root, root + (third - degrees[degree - 1]), root + (fifth - degrees[degree - 1])],
+          answer: '$degree',
+          options: const ['1', '2', '3', '4', '5', '6', '7'],
+          hint: 'المفتاح ${_notes[keyRoot % 12]} كبير',
+        );
+      case _Kind.maqam:
+        final which = r.nextInt(4);
+        const scales = <List<int>>[
+          [0, 2, 3, 5, 7, 8, 11], // nahawand
+          [0, 1, 4, 5, 7, 8, 11], // hijaz
+          [0, 1, 3, 4, 7, 8, 10], // saba
+          [0, 2, 4, 5, 7, 9, 11], // rast on the piano's equal temperament
+        ];
+        final root = 60 + [0, 2, 5, 7][r.nextInt(4)];
+        return _Question(
+          kind: kind,
+          midis: [for (final s in scales[which]) root + s],
+          answer: _maqamNames[which],
+          options: _maqamNames,
+        );
+    }
+  }
+
+  void _next() {
+    setState(() {
+      _q = _make(_levels[_level - 1]);
+      _picked = null;
+      _showReview = false;
+    });
+  }
+
+  // ------------------------------------------------------------------ sound
+
+  Future<void> _play(_Question q) async {
+    if (_playing) return;
+    setState(() => _playing = true);
+    try {
+      await _player.stop();
+      if (q.kind == _Kind.note || q.kind == _Kind.interval) {
+        for (var i = 0; i < q.midis.length; i++) {
+          if (i > 0) await Future<void>.delayed(const Duration(milliseconds: 800));
+          await _player.play(BytesSource(ChordSynth.tone(_hz(q.midis[i]), duration: 0.9, amp: 0.45)));
+        }
+      } else if (q.kind == _Kind.maqam) {
+        for (var i = 0; i < q.midis.length; i++) {
+          await _player.play(BytesSource(ChordSynth.tone(_hz(q.midis[i]), duration: 0.55, amp: 0.4)));
+          await Future<void>.delayed(const Duration(milliseconds: 330));
+        }
+      } else {
+        // a chord is strummed, not stacked: that is how it is heard on the instrument
+        for (var i = 0; i < q.midis.length; i++) {
+          await _player.play(BytesSource(ChordSynth.tone(_hz(q.midis[i]), duration: 1.1, amp: 0.38)));
+          await Future<void>.delayed(const Duration(milliseconds: 90));
+        }
+      }
+    } catch (_) {
+      // a device that refuses audio must not block the question
+    }
+    if (mounted) setState(() => _playing = false);
+  }
+
+  double _hz(int midi) => 440.0 * math.pow(2, (midi - 69) / 12).toDouble();
+
+  // ------------------------------------------------------------------ answers
+
+  void _answer(String value) {
+    final q = _q;
+    if (q == null || _picked != null) return;
+    final right = value == q.answer;
+    setState(() {
+      _picked = value;
+      final row = _score[_level - 1]!;
+      row[1]++;
+      if (right) {
+        row[0]++;
+        _streak++;
+      } else {
+        _streak = 0;
+        _missed.add((q: q, picked: value, level: _level));
+      }
+    });
+    _persist();
+  }
+
+  /// Tapping the neck answers a note question with the pitch the player pressed.
+  void _answerAtNeck(int string, int fret) {
+    final q = _q;
+    if (q == null || _picked != null) return;
+    final midi = _openStrings[string] + fret;
+    if (q.kind == _Kind.note) {
+      _answer(_notes[midi % 12]);
+    } else if (q.kind == _Kind.interval) {
+      final anchor = q.anchor;
+      if (anchor == null) return;
+      final semis = (midi - anchor).abs();
+      _answer(_intervals[semis] ?? 'مش مسافة من اللي فوق');
+    }
+  }
+
+  int get _right => _score[_level - 1]![0];
+  int get _asked => _score[_level - 1]![1];
+
+  // ------------------------------------------------------------------ ui
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _q;
+    final answered = _picked != null;
+    return Scaffold(
+      backgroundColor: kPaper,
+      body: SafeArea(
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _header(),
+              if (_showReview) Expanded(child: _review()) else ...[
+                const SizedBox(height: 14),
+                _playButton(answered),
+                const SizedBox(height: 16),
+                if (q != null && (q.kind == _Kind.note || q.kind == _Kind.interval))
+                  Expanded(child: _neck(q, answered))
+                else
+                  Expanded(child: _options(q, answered)),
+                _feedback(q, answered),
+                _footer(),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _header() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Text('أوتار',
+                  style: TextStyle(
+                      fontFamily: 'PlexArabic', fontSize: 12, letterSpacing: 1.2, color: kInkSoft, fontWeight: FontWeight.w500)),
+              const SizedBox(width: 8),
+              Container(width: 3, height: 3, decoration: const BoxDecoration(color: kInkSoft, shape: BoxShape.circle)),
+              const SizedBox(width: 8),
+              const Text('تدريب الأذن', style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
+              const Spacer(),
+              if (_streak >= 3)
+                Text('$_streak ورا بعض',
+                    style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kAccent)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(_titles[_level - 1],
+              style: const TextStyle(
+                  fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 26, color: kInk, height: 1.2)),
+          const SizedBox(height: 4),
+          Text('$_right من $_asked في المستوى ده',
+              style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              for (var i = 1; i <= 5; i++) ...[
+                GestureDetector(
+                  onTap: _unlocked(i - 1)
+                      ? () => setState(() {
+                            _level = i;
+                            _next();
+                          })
+                      : null,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: i == _level ? kAccent : kRule, width: i == _level ? 1.4 : 1),
+                    ),
+                    child: Text(
+                      _unlocked(i - 1) ? '$i' : 'قفل $i',
+                      style: TextStyle(
+                        fontFamily: 'TabMono',
+                        fontSize: 11,
+                        color: i == _level
+                            ? kAccent
+                            : _unlocked(i - 1)
+                                ? kInk
+                                : kInkSoft.withValues(alpha: 0.5),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              const Spacer(),
+              if (_missed.isNotEmpty)
+                GestureDetector(
+                  onTap: () => setState(() => _showReview = !_showReview),
+                  child: Text(_showReview ? 'رجوع' : 'الغلطات (${_missed.length})',
+                      style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kAccent)),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _playButton(bool answered) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 22),
+      child: GestureDetector(
+        onTap: () {
+          final q = _q;
+          if (q != null) _play(q);
+        },
+        child: Container(
+          height: 74,
+          alignment: Alignment.center,
+          color: _playing ? kInk.withValues(alpha: 0.85) : kInk,
+          child: Text(answered ? 'اسمعها تاني' : 'اسمع',
+              style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 19, color: kPaper, fontWeight: FontWeight.w500)),
+        ),
+      ),
+    );
+  }
+
+  /// The neck, six strings by five frets, is the answer sheet for the first two levels: a player
+  /// answers where on the instrument the note is, not which letter looks familiar.
+  Widget _neck(_Question q, bool answered) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 2, 22, 2),
+      child: Column(
+        children: [
+          if (q.hint.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(q.hint,
+                  style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
+            ),
+          Expanded(
+            child: LayoutBuilder(builder: (context, c) {
+              final h = math.min(c.maxHeight, 430.0);
+              return Align(
+                alignment: Alignment.topCenter,
+                child: SizedBox(
+                  height: h,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (d) {
+                      final fret = (d.localPosition.dx / (c.maxWidth - 18) * 6).floor().clamp(0, 5);
+                      final string = (d.localPosition.dy / h * 6).floor().clamp(0, 5);
+                      _answerAtNeck(string, fret);
+                    },
+                    child: CustomPaint(
+                      size: Size(c.maxWidth, h),
+                      painter: _NeckPainter(q: q, answered: answered, picked: _picked),
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _options(_Question? q, bool answered) {
+    if (q == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 4, 22, 4),
+      child: Column(
+        children: [
+          if (q.hint.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(q.hint,
+                  style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
+            ),
+          Expanded(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final option in q.options)
+                  GestureDetector(
+                    onTap: () => _answer(option),
+                    child: Container(
+                      width: (MediaQuery.of(context).size.width - 44 - 16) / (q.options.length > 5 ? 4 : 3),
+                      height: 52,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        border: Border.all(color: kRule),
+                        color: !answered
+                            ? kPaper
+                            : option == q.answer
+                                ? kAccent.withValues(alpha: 0.12)
+                                : option == _picked
+                                    ? kInk.withValues(alpha: 0.06)
+                                    : kPaper,
+                      ),
+                      child: Text(
+                        option,
+                        style: TextStyle(
+                          fontFamily: 'PlexArabic',
+                          fontWeight: FontWeight.w500,
+                          fontSize: 13,
+                          color: !answered
+                              ? kInk
+                              : option == q.answer
+                                  ? kAccent
+                                  : kInkSoft,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _feedback(_Question? q, bool answered) {
+    if (!answered || q == null) return const SizedBox(height: 6);
+    final right = _picked == q.answer;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 4, 22, 0),
+      child: Row(
+        children: [
+          Text(
+            right ? 'صح' : 'لأ، دي ${q.answer}',
+            style: TextStyle(
+                fontFamily: 'PlexArabic',
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: right ? kInk : kAccent),
+          ),
+          const Spacer(),
+          TextButton(onPressed: _next, child: const Text('اللي بعده', style: TextStyle(fontFamily: 'PlexArabic', fontSize: 13, color: kInk))),
+        ],
+      ),
+    );
+  }
+
+  Widget _footer() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 2, 22, 12),
+      child: Text(
+        _unlocked(_level) && _level < 5
+            ? 'المستوى اللي بعده بيفتح لما تجيب ٧ من ١٠ هنا'
+            : 'من غير مؤقت. اسمع براحتك، والغلط بيتسجل عشان تسمعه تاني.',
+        style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft),
+      ),
+    );
+  }
+
+  Widget _review() {
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(22, 10, 22, 20),
+      itemCount: _missed.length,
+      separatorBuilder: (_, __) => const Divider(color: kRule, height: 1),
+      itemBuilder: (context, i) {
+        final m = _missed[_missed.length - 1 - i];
+        return ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text('${_titles[m.level - 1]}: ${m.q.answer}',
+              style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 13, color: kInk)),
+          subtitle: Text('جوابك كان ${m.picked}',
+              style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
+          trailing: IconButton(
+            icon: const Icon(Icons.play_arrow, color: kInk, size: 20),
+            onPressed: () => _play(m.q),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The neck as it is drawn on paper: six strings, five fret spaces, a heavier nut, the fret numbers
+/// along the top, the string names down the side. No boxes.
+class _NeckPainter extends CustomPainter {
+  _NeckPainter({required this.q, required this.answered, required this.picked});
+
+  final _Question q;
+  final bool answered;
+  final String? picked;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const labelW = 18.0;
+    final width = size.width - labelW;
+    final step = width / 6;
+    final gap = size.height / 5;
+
+    final wire = Paint()
+      ..strokeWidth = 0.7
+      ..color = kInk.withValues(alpha: 0.35);
+    final nut = Paint()
+      ..strokeWidth = 2.4
+      ..color = kInk.withValues(alpha: 0.8);
+
+    for (var s = 0; s < 6; s++) {
+      final y = s * gap;
+      canvas.drawLine(Offset(0, y), Offset(width, y), wire);
+      final label = TextPainter(
+        text: TextSpan(
+            text: _stringLabels[s],
+            style: const TextStyle(fontFamily: 'TabMono', fontSize: 9, color: kInkSoft)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      label.paint(canvas, Offset(width + 4, y - label.height / 2));
+    }
+    for (var f = 0; f <= 6; f++) {
+      final x = f * step;
+      canvas.drawLine(Offset(x, 0), Offset(x, 5 * gap), f == 0 ? nut : wire);
+      if (f > 0) {
+        final label = TextPainter(
+          text: TextSpan(
+              text: '$f',
+              style: const TextStyle(fontFamily: 'TabMono', fontSize: 8, color: kInkSoft)),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        label.paint(canvas, Offset(x - label.width / 2, 5 * gap + 3));
+      }
+    }
+
+    final target = q.kind == _Kind.note ? q.midis.first : q.midis.last;
+    final anchor = q.anchor;
+    for (var s = 0; s < 6; s++) {
+      for (var f = 0; f < 6; f++) {
+        final midi = _openStrings[s] + f;
+        final x = (f + 0.5) * step;
+        final y = s * gap;
+        if (anchor != null && midi == anchor) {
+          canvas.drawCircle(Offset(x, y), 5, Paint()..color = kAccent);
+        } else if (answered && midi % 12 == target % 12) {
+          canvas.drawCircle(Offset(x, y), 4.5,
+              Paint()
+                ..color = kAccent.withValues(alpha: 0.35)
+                ..style = PaintingStyle.fill);
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _NeckPainter old) =>
+      old.answered != answered || old.q != q || old.picked != picked;
+}
