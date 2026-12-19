@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 
 import '../models/song_analysis.dart';
 import '../widgets/fretboard.dart' show voicingFor;
@@ -36,6 +39,10 @@ class _BandScreenState extends State<BandScreen> {
   SongAnalysis? _song;
   int _from = 0;
 
+  /// The top line of the same clip the analysis came from, so flute and voice read notes and not
+  /// the chord chart copied twice. Null until it loads; the cards say so while it does.
+  List<({double start, int midi})>? _melody;
+
   @override
   void initState() {
     super.initState();
@@ -48,7 +55,38 @@ class _BandScreenState extends State<BandScreen> {
 
   Future<void> _load() async {
     final song = await SongAnalysis.loadAsset('assets/demo/analysis.json');
-    if (mounted) setState(() => _song = song);
+    List<({double start, int midi})> melody = const [];
+    try {
+      final raw = await rootBundle.loadString('assets/demo/demo_melody.json');
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      melody = [
+        for (final n in (data['notes'] as List))
+          (start: ((n as Map)['start'] as num).toDouble(), midi: (n['midi'] as num).toInt())
+      ];
+    } catch (_) {
+      // no line for this clip: the cards fall back to the chart and say why
+    }
+    if (!mounted) return;
+    setState(() {
+      _song = song;
+      _melody = melody;
+    });
+  }
+
+  static const _noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+  /// The notes of the line that fall inside these bars, with their octave.
+  String _lineFor(List<Bar> bars) {
+    final melody = _melody;
+    if (melody == null || melody.isEmpty || bars.isEmpty) return '';
+    final start = bars.first.start;
+    final end = bars.last.end;
+    final inside = melody.where((n) => n.start >= start && n.start < end).toList();
+    if (inside.isEmpty) return '';
+    return inside
+        .take(16)
+        .map((n) => '${_noteNames[n.midi % 12]}${n.midi ~/ 12 - 1}')
+        .join(' ');
   }
 
   /// Eight bars from the chart, which is what a player reads at a time.
@@ -95,14 +133,17 @@ class _BandScreenState extends State<BandScreen> {
 
   List<_Part> _parts(List<Bar> bars) {
     final chords = _chordsFor(bars);
+    final line = _lineFor(bars);
     final first = bars.isEmpty ? '—' : bars.first.parts.first.chord;
     final lowest = _lowestRoot(bars);
     return [
       _Part(
         name: 'فلوت',
         role: 'اللحن',
-        detail: chords,
-        note: 'يمشي على نغمات الكورد، وياخد السطر الأعلى. أول كورد $first، ويبدأ من $lowest.',
+        detail: line.isEmpty ? chords : line,
+        note: line.isEmpty
+            ? 'مفيش سطر أعلى واضح في المقاطع دي، فالفلوت يمشي على نغمات الكورد.'
+            : 'السطر الأعلى من نفس التسجيل اللي الشارت اتحلل منه. أول كورد $first، ويبدأ من $lowest.',
       ),
       _Part(
         name: 'بيانو',
@@ -119,8 +160,8 @@ class _BandScreenState extends State<BandScreen> {
       _Part(
         name: 'غنا',
         role: 'اللحن والكلام',
-        detail: chords,
-        note: 'الكورد بيتغير تحت الكلمة، مش فوقها: علامة الكورد تتحط عند أول كلمة في البار.',
+        detail: line.isEmpty ? chords : line,
+        note: 'نفس السطر الأعلى، والكورد بيتغير تحت الكلمة مش فوقها: علامة الكورد عند أول كلمة في البار.',
       ),
     ];
   }
