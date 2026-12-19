@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'about_screen.dart';
 import 'analyse_screen.dart';
 import 'band_screen.dart';
 import 'ear_screen.dart';
@@ -128,7 +129,20 @@ class _HomeScreenState extends State<HomeScreen> {
                       style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk, decoration: TextDecoration.underline)),
                 ),
               ),
-              const SizedBox(height: 30),
+              const SizedBox(height: 18),
+              GestureDetector(
+                onTap: () => _open(const AboutScreen()),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 6),
+                  child: Text('عن التطبيق والإصدار',
+                      style: TextStyle(
+                          fontFamily: 'PlexArabic',
+                          fontSize: 11,
+                          color: kInkSoft,
+                          decoration: TextDecoration.underline)),
+                ),
+              ),
+              const SizedBox(height: 18),
               const Text('كل حاجة بتتحسب على الموبايل. مفيش حساب ولا إنترنت.',
                   style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
             ],

@@ -55,6 +55,15 @@ jobs:
           fi
           grep -n 'uses-permission' "$MANIFEST"
 
+      # the numbers the About screen prints: which version, which commit, built when
+      - name: Build identity
+        run: |
+          VERSION=$(grep '^version:' flutter_app/pubspec.yaml | head -1 | sed 's/version: *//; s/+.*//')
+          echo "AWTAR_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "AWTAR_COMMIT=${{ github.sha }}" >> "$GITHUB_ENV"
+          echo "AWTAR_BUILT_AT=$(date -u +%Y-%m-%dT%H:%MZ)" >> "$GITHUB_ENV"
+          echo "version $VERSION at ${{ github.sha }}"
+
       - name: Dependencies
         working-directory: flutter_app
         run: flutter pub get
@@ -77,15 +86,24 @@ jobs:
 
       - name: Build debug APK
         working-directory: flutter_app
-        run: flutter build apk --debug --target-platform android-arm64
+        run: flutter build apk --debug --target-platform android-arm64 \
+          --dart-define=AWTAR_VERSION=$AWTAR_VERSION \
+          --dart-define=AWTAR_COMMIT=$AWTAR_COMMIT \
+          --dart-define=AWTAR_BUILT_AT=$AWTAR_BUILT_AT
 
       - name: Build the release APKs (arm64 and universal)
         working-directory: flutter_app
         run: |
           set -euo pipefail
-          flutter build apk --release --target-platform android-arm64
+          flutter build apk --release --target-platform android-arm64 \
+            --dart-define=AWTAR_VERSION=$AWTAR_VERSION \
+            --dart-define=AWTAR_COMMIT=$AWTAR_COMMIT \
+            --dart-define=AWTAR_BUILT_AT=$AWTAR_BUILT_AT
           cp build/app/outputs/flutter-apk/app-release.apk /tmp/arm64-unsigned.apk
-          flutter build apk --release
+          flutter build apk --release \
+            --dart-define=AWTAR_VERSION=$AWTAR_VERSION \
+            --dart-define=AWTAR_COMMIT=$AWTAR_COMMIT \
+            --dart-define=AWTAR_BUILT_AT=$AWTAR_BUILT_AT
           cp build/app/outputs/flutter-apk/app-release.apk /tmp/universal-unsigned.apk
 
       - name: Sign both release APKs with the app's own key
@@ -133,7 +151,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           APK=flutter_app/build/app/outputs/flutter-apk/app-debug.apk
-          NOTES=$(cat <<'MD'
+          NOTES=$(cat <<MD
+          **Build $AWTAR_VERSION+${AWTAR_COMMIT:0:7}**, built $AWTAR_BUILT_AT from commit $AWTAR_COMMIT.
+          The same numbers are on the About screen inside the app.
+          MD
+          )
+          NOTES="$NOTES"$(cat <<'MD'
           **Signed release build.** Install it directly — no debug warning.
 
           The APK below is signed with Awtar's own release key, built arm64-only. A later build
@@ -146,7 +169,11 @@ jobs:
           you downloaded it with.
           MD
           )
-          gh release view latest >/dev/null 2>&1 ||             gh release create latest --prerelease --title "Awtar — latest debug build" --notes "$NOTES"
+          if gh release view latest >/dev/null 2>&1; then
+            gh release edit latest --notes "$NOTES"
+          else
+            gh release create latest --prerelease --title "Awtar — latest build" --notes "$NOTES"
+          fi
           cp "$APK" awtar-arm64-debug.apk
           gh release upload latest awtar-arm64-debug.apk --clobber
           gh release upload latest awtar-arm64-release.apk awtar-universal-release.apk --clobber
@@ -155,7 +182,10 @@ jobs:
       # (there is no Android device or emulator here). The APK above is the deliverable.
       - name: Build web bundle for recording
         working-directory: flutter_app
-        run: flutter build web --release
+        run: flutter build web --release \
+          --dart-define=AWTAR_VERSION=$AWTAR_VERSION \
+          --dart-define=AWTAR_COMMIT=$AWTAR_COMMIT \
+          --dart-define=AWTAR_BUILT_AT=$AWTAR_BUILT_AT
 
       - name: Upload web bundle
         uses: actions/upload-artifact@v4

@@ -1,0 +1,32 @@
+{
+  "andalusian_Am.wav": {
+    "bpm": 129.2,
+    "key": "A minor",
+    "bars": [
+      "Am",
+      "G",
+      "F",
+      "E",
+      "Am",
+      "G",
+      "F",
+      "E",
+      "E"
+    ]
+  },
+  "demo.m4a": {
+    "bpm": 89.1,
+    "key": "A minor",
+    "bars": [
+      "Cmaj7",
+      "G",
+      "Am7",
+      "Am7",
+      "Em7",
+      "Bm7",
+      "Am7",
+      "Am7",
+      "F"
+    ]
+  }
+}

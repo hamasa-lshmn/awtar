@@ -123,6 +123,23 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
       _fail('الملف فاضي', 'الملف اللي اخترته مفيش فيه صوت. جرّب ملف تاني.');
       return;
     }
+    // what the decoder hands over is checked before it is trusted: a decoder that returns silence
+    // or a fraction of a second would otherwise become an empty chart with no explanation
+    var peak = 0.0;
+    for (final value in samples) {
+      final a = value.abs();
+      if (a > peak) peak = a;
+    }
+    if (peak < 0.004) {
+      _fail('الملف طلع ساكت',
+          'فك الترميز رجّع صوت ساكت (أعلى عيّنة ${peak.toStringAsFixed(4)}). الملف ممكن يكون تالف أو فاضي. جرّب ملف تاني.');
+      return;
+    }
+    if (samples.length < 22050) {
+      _fail('الملف أقصر من ثانية',
+          'فك الترميز رجّع ${(samples.length / 22050).toStringAsFixed(2)} ثانية بس. جرّب ملف فيه مقطع أطول.');
+      return;
+    }
 
     setState(() {
       _stage = _Stage.analysing;
@@ -302,6 +319,45 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                           child: Text('الملف: $_fileName',
                               style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
                         ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          GestureDetector(
+                            onTap: () {
+                              final path = _pickedPath;
+                              if (path != null) _analyse(path);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                              decoration: BoxDecoration(border: Border.all(color: kAccent, width: 1.3)),
+                              child: const Text('جرّب تاني',
+                                  style: TextStyle(
+                                      fontFamily: 'PlexArabic', fontSize: 12, color: kAccent)),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          GestureDetector(
+                            onTap: () {
+                              if (Navigator.of(context).canPop()) {
+                                Navigator.of(context).pop();
+                              } else {
+                                setState(() {
+                                  _stage = _Stage.idle;
+                                  _errorTitle = null;
+                                  _errorHint = null;
+                                });
+                              }
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                              decoration: BoxDecoration(border: Border.all(color: kRule)),
+                              child: const Text('اختار ملف تاني',
+                                  style: TextStyle(
+                                      fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
