@@ -1,12 +1,15 @@
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../audio/melody.dart';
 import '../models/envelope.dart';
 import '../models/song_analysis.dart';
+import '../storage/image_export.dart';
 import '../widgets/fretboard.dart' show voicingFor;
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
@@ -49,6 +52,13 @@ class _BandScreenState extends State<BandScreen> {
   /// The loudness of the same clip, which is where the strumming pattern comes from: a stroke is a
   /// rise in the envelope on a beat, not a pattern I chose for the card.
   Envelope? _env;
+
+  /// True while a card is being painted into a picture: the button that started it is not part of
+  /// the picture, so it leaves the card for that one frame.
+  bool _capturing = false;
+
+  /// One key per card, so the picture exported is that card and not the screen around it.
+  final Map<String, GlobalKey> _cardKeys = <String, GlobalKey>{};
 
   /// Which voice range the voice card uses. His own measured range first, because a part he cannot
   /// sing is a part he will not use; the written range and an octave down are one tap away.
@@ -376,61 +386,9 @@ class _BandScreenState extends State<BandScreen> {
                     ),
                     const SizedBox(height: 14),
                     for (final part in _parts(_window)) ...[
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                        decoration: BoxDecoration(border: Border.all(color: kRule)),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Text(part.name,
-                                    style: const TextStyle(
-                                        fontFamily: 'PlexArabic',
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w500,
-                                        color: kInk)),
-                                const SizedBox(width: 8),
-                                Text(part.role,
-                                    style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kAccent)),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Text(part.detail,
-                                style: const TextStyle(
-                                    fontFamily: 'Amiri',
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 19,
-                                    color: kInk,
-                                    height: 1.5)),
-                            const SizedBox(height: 6),
-                            if (part.name == 'جيتار' && _strokes(_window).isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: SizedBox(
-                                  height: 30,
-                                  width: double.infinity,
-                                  child: CustomPaint(
-                                    painter: _StrokePainter(
-                                      bars: _window,
-                                      strokes: _strokes(_window),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            GestureDetector(
-                              onTap: part.name == 'غنا'
-                                  ? () => setState(() => _voiceRange = (_voiceRange + 1) % _voiceOptions.length)
-                                  : null,
-                              child: Text(part.note,
-                                  style: TextStyle(
-                                      fontFamily: 'PlexArabic',
-                                      fontSize: 10.5,
-                                      color: part.name == 'غنا' ? kInk : kInkSoft)),
-                            ),
-                          ],
-                        ),
+                      RepaintBoundary(
+                        key: _cardKeys.putIfAbsent(part.name, () => GlobalKey()),
+                        child: ColoredBox(color: kPaper, child: _card(part)),
                       ),
                     ],
                     const SizedBox(height: 6),
@@ -442,6 +400,100 @@ class _BandScreenState extends State<BandScreen> {
       ),
     );
   }
+
+  /// One player's part on its own piece of paper. The card is what gets exported, so the paper
+  /// colour sits inside the boundary: the picture is a sheet, not a transparent rectangle.
+  Widget _card(_Part part) {
+    final strokes = _strokes(_window);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      decoration: BoxDecoration(border: Border.all(color: kRule)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(part.name,
+                  style: const TextStyle(
+                      fontFamily: 'PlexArabic', fontSize: 15, fontWeight: FontWeight.w500, color: kInk)),
+              const SizedBox(width: 8),
+              Text(part.role,
+                  style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kAccent)),
+              const Spacer(),
+              _saveButton(part),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(part.detail,
+              style: const TextStyle(
+                  fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 19, color: kInk, height: 1.5)),
+          const SizedBox(height: 6),
+          if (part.name == 'جيتار' && strokes.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: SizedBox(
+                height: 30,
+                width: double.infinity,
+                child: CustomPaint(painter: _StrokePainter(bars: _window, strokes: strokes)),
+              ),
+            ),
+          GestureDetector(
+            onTap: part.name == 'غنا'
+                ? () => setState(() => _voiceRange = (_voiceRange + 1) % _voiceOptions.length)
+                : null,
+            child: Text(part.note,
+                style: TextStyle(
+                    fontFamily: 'PlexArabic',
+                    fontSize: 10.5,
+                    color: part.name == 'غنا' ? kInk : kInkSoft)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _saveButton(_Part part) => _capturing
+      ? const SizedBox.shrink()
+      : GestureDetector(
+        onTap: () => _savePart(part),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          decoration: BoxDecoration(border: Border.all(color: kRule)),
+          child: const Text('صورة',
+              style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
+        ),
+      );
+
+  /// Paints the card into a PNG with the framework's own renderer and puts it in the gallery.
+  Future<void> _savePart(_Part part) async {
+    final object = _cardKeys[part.name]?.currentContext?.findRenderObject();
+    if (object is! RenderRepaintBoundary) return;
+    setState(() => _capturing = true);
+    await WidgetsBinding.instance.endOfFrame;
+    final image = await object.toImage(pixelRatio: 3);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    if (mounted) setState(() => _capturing = false);
+    if (data == null) return;
+    final name = 'awtar-${_slug(part.name)}-bars-${_from + 1}-${_from + _window.length}.png';
+    final where = await ImageExport.savePng(data.buffer.asUint8List(), name);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(where ?? 'الصورة اتعملت، بس الحفظ على التليفون',
+          style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12)),
+      backgroundColor: kInk,
+      duration: const Duration(seconds: 3),
+    ));
+  }
+
+  static const _partSlugs = <String, String>{
+    'جيتار': 'guitar',
+    'فلوت': 'flute',
+    'غنا': 'voice',
+    'بيانو': 'piano',
+  };
+  static String _slug(String part) => _partSlugs[part] ?? 'part';
 
   Widget _nav(String label, VoidCallback? onTap) {
     return GestureDetector(

@@ -1,10 +1,14 @@
 package com.hamasalshmn.awtar
 
 import android.app.Activity
+import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -30,6 +34,10 @@ class MainActivity : FlutterActivity() {
     // The player's own choices (which key or maqam a song is read in) live in one small JSON file
     // in the app's private directory. No database, no plugin, no permission.
     private val stateChannelName = "awtar/state"
+
+    // A picture the app painted itself, saved where the player can find it. No share plugin and no
+    // storage permission: MediaStore from Android 10, the app's own pictures folder before that.
+    private val exportChannelName = "awtar/export"
     private val pickRequest = 4711
     private var pendingPick: MethodChannel.Result? = null
     private val worker = Executors.newSingleThreadExecutor()
@@ -109,6 +117,28 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, exportChannelName)
+            .setMethodCallHandler { call, result ->
+                if (call.method != "savePng") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val bytes = call.argument<ByteArray>("bytes")
+                val name = call.argument<String>("name") ?: "awtar.png"
+                if (bytes == null) {
+                    result.error("no_bytes", "no image bytes given", null)
+                    return@setMethodCallHandler
+                }
+                worker.execute {
+                    try {
+                        val saved = savePng(bytes, name)
+                        main.post { result.success(saved) }
+                    } catch (e: Exception) {
+                        main.post { result.error("export_failed", e.message ?: "could not save the picture", null) }
+                    }
+                }
+            }
     }
 
     private fun openPicker(result: MethodChannel.Result, mime: String) {
@@ -176,6 +206,33 @@ class MainActivity : FlutterActivity() {
                 main.post { result?.error("copy_failed", e.message ?: "could not read the file", null) }
             }
         }
+    }
+
+    /** Writes the PNG where the gallery app will list it, and says where it went. */
+    private fun savePng(bytes: ByteArray, name: String): Map<String, Any?> {
+        val folder = "Pictures/Awtar"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(MediaStore.Images.Media.RELATIVE_PATH, folder)
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("could not create the picture")
+            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                ?: throw IllegalStateException("could not write the picture")
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            contentResolver.update(uri, values, null, null)
+            return mapOf("uri" to uri.toString(), "name" to name, "folder" to folder)
+        }
+        val base = getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: filesDir
+        val dir = File(base, "Awtar")
+        if (!dir.exists()) dir.mkdirs()
+        val out = File(dir, name)
+        out.writeBytes(bytes)
+        return mapOf("uri" to out.absolutePath, "name" to name, "folder" to "Android/data/.../Pictures/Awtar")
     }
 
     private fun displayName(uri: Uri): String? {
