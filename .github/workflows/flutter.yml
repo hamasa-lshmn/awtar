@@ -98,24 +98,25 @@ jobs:
 
       - name: Build debug APK
         working-directory: flutter_app
-        run: flutter build apk --debug --target-platform android-arm64 \
-          --dart-define=AWTAR_VERSION=$AWTAR_VERSION \
-          --dart-define=AWTAR_COMMIT=$AWTAR_COMMIT \
-          --dart-define=AWTAR_BUILT_AT=$AWTAR_BUILT_AT
+        run: |
+          flutter build apk --debug --target-platform android-arm64 \
+            --dart-define=AWTAR_VERSION="$AWTAR_VERSION" \
+            --dart-define=AWTAR_COMMIT="$AWTAR_COMMIT" \
+            --dart-define=AWTAR_BUILT_AT="$AWTAR_BUILT_AT"
 
       - name: Build the release APKs (arm64 and universal)
         working-directory: flutter_app
         run: |
           set -euo pipefail
           flutter build apk --release --target-platform android-arm64 \
-            --dart-define=AWTAR_VERSION=$AWTAR_VERSION \
-            --dart-define=AWTAR_COMMIT=$AWTAR_COMMIT \
-            --dart-define=AWTAR_BUILT_AT=$AWTAR_BUILT_AT
+            --dart-define=AWTAR_VERSION="$AWTAR_VERSION" \
+            --dart-define=AWTAR_COMMIT="$AWTAR_COMMIT" \
+            --dart-define=AWTAR_BUILT_AT="$AWTAR_BUILT_AT"
           cp build/app/outputs/flutter-apk/app-release.apk /tmp/arm64-unsigned.apk
           flutter build apk --release \
-            --dart-define=AWTAR_VERSION=$AWTAR_VERSION \
-            --dart-define=AWTAR_COMMIT=$AWTAR_COMMIT \
-            --dart-define=AWTAR_BUILT_AT=$AWTAR_BUILT_AT
+            --dart-define=AWTAR_VERSION="$AWTAR_VERSION" \
+            --dart-define=AWTAR_COMMIT="$AWTAR_COMMIT" \
+            --dart-define=AWTAR_BUILT_AT="$AWTAR_BUILT_AT"
           cp build/app/outputs/flutter-apk/app-release.apk /tmp/universal-unsigned.apk
 
       - name: Sign both release APKs with the app's own key
@@ -194,10 +195,11 @@ jobs:
       # (there is no Android device or emulator here). The APK above is the deliverable.
       - name: Build web bundle for recording
         working-directory: flutter_app
-        run: flutter build web --release \
-          --dart-define=AWTAR_VERSION=$AWTAR_VERSION \
-          --dart-define=AWTAR_COMMIT=$AWTAR_COMMIT \
-          --dart-define=AWTAR_BUILT_AT=$AWTAR_BUILT_AT
+        run: |
+          flutter build web --release \
+            --dart-define=AWTAR_VERSION="$AWTAR_VERSION" \
+            --dart-define=AWTAR_COMMIT="$AWTAR_COMMIT" \
+            --dart-define=AWTAR_BUILT_AT="$AWTAR_BUILT_AT"
 
       - name: Upload web bundle
         uses: actions/upload-artifact@v4
