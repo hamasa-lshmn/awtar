@@ -1640,20 +1640,24 @@ class SheetPainter extends CustomPainter {
       }
       final parts = bar.parts;
       final barSpan = math.max(0.05, bar.end - bar.start);
-
+      // Lay the bar's chords out inside its own cell. Each chord's width follows its share of the
+      // bar, but never less than its own name needs: the shortfall comes out of the longest part,
+      // so a chord that sounds for a fifth of a bar is still readable and the divider between two
+      // chords stays close to where the harmony actually moved. A chord can never spill past the
+      // bar line into a cell of its own.
+      final labels = <TextPainter>[];
+      final widths = <double>[];
+      final starts = <double>[];
+      final mins = <double>[];
+      final props = <double>[];
+      var sumMin = 0.0;
+      var sumExtra = 0.0;
       for (var pi = 0; pi < parts.length; pi++) {
         final part = parts[pi];
-        final f0 = ((part.start - bar.start) / barSpan).clamp(0.0, 1.0);
-        final f1 = ((part.end - bar.start) / barSpan).clamp(0.0, 1.0);
-        final px0 = x0 + f0 * slotW;
-        final pw = math.max(18.0, (f1 - f0) * slotW);
-        final isCurrentPart = position >= part.start && position < part.end;
-
-        final displayChord = shapeFor(part.chord, capo);
         final byHand = corrected.contains('${bar.index}:$pi');
-        final chord = TextPainter(
+        labels.add(TextPainter(
           text: TextSpan(
-            text: displayChord,
+            text: shapeFor(part.chord, capo),
             style: TextStyle(
               fontFamily: 'Amiri',
               fontWeight: FontWeight.w700,
@@ -1665,7 +1669,55 @@ class SheetPainter extends CustomPainter {
           ),
           textDirection: TextDirection.ltr,
           maxLines: 1,
-        )..layout();
+        )..layout());
+        final f0 = ((part.start - bar.start) / barSpan).clamp(0.0, 1.0);
+        final f1 = ((part.end - bar.start) / barSpan).clamp(0.0, 1.0);
+        final minW = labels[pi].width + 6;
+        final prop = (f1 - f0) * slotW;
+        mins.add(minW);
+        props.add(prop);
+        sumMin += minW;
+        sumExtra += math.max(0.0, prop - minW);
+      }
+      for (var pi = 0; pi < parts.length; pi++) {
+        final spare = slotW - sumMin;
+        if (spare > 0 && sumExtra > 0) {
+          final extra = math.max(0.0, props[pi] - mins[pi]);
+          widths.add(mins[pi] + extra * spare / sumExtra);
+        } else if (spare > 0) {
+          widths.add(mins[pi] + spare / parts.length);
+        } else {
+          widths.add(props[pi]);
+        }
+        starts.add(pi == 0 ? x0 : starts[pi - 1] + widths[pi - 1]);
+      }
+
+      for (var pi = 0; pi < parts.length; pi++) {
+        final part = parts[pi];
+        final px0 = starts[pi];
+        final pw = widths[pi];
+        final isCurrentPart = position >= part.start && position < part.end;
+        final displayChord = shapeFor(part.chord, capo);
+        final byHand = corrected.contains('${bar.index}:$pi');
+        var chord = labels[pi];
+        if (chord.width > pw - 2) {
+          // only when the bar is too full for the sheet's one type size: shrink this label to fit
+          chord = TextPainter(
+            text: TextSpan(
+              text: displayChord,
+              style: TextStyle(
+                fontFamily: 'Amiri',
+                fontWeight: FontWeight.w700,
+                fontSize: math.max(7.0, sheetChordSize * (pw - 2) / chord.width),
+                color: byHand
+                    ? kAccent.withValues(alpha: 0.12 + 0.88 * barReveal)
+                    : kInk.withValues(alpha: 0.12 + 0.88 * barReveal),
+              ),
+            ),
+            textDirection: TextDirection.ltr,
+            maxLines: 1,
+          )..layout();
+        }
         final cx = px0 + (pw - chord.width) / 2;
         final cy = bandTop + (bandH - chord.height) / 2;
         chord.paint(canvas, Offset(cx, cy));
