@@ -71,22 +71,70 @@ double _pitchOf(Float64List mag, double binHz, double minHz, double maxHz) {
 /// transcription, so it runs before anything is transposed.
 List<TranscribedNote> foldOctaves(List<TranscribedNote> notes) {
   if (notes.length < 5) return notes;
-  final out = <TranscribedNote>[];
-  for (var i = 0; i < notes.length; i++) {
-    final n = notes[i];
-    if (i < 4) {
-      out.add(n);
-      continue;
+
+  // One pass over the line: every note goes in whichever octave sits closest to the notes just
+  // before it. The window is six notes because four is short enough for one bad reading to drag the
+  // median with it, and the candidates go two octaves either way because a tracker can be two off.
+  List<TranscribedNote> pass(List<TranscribedNote> input) {
+    final out = <TranscribedNote>[];
+    for (var i = 0; i < input.length; i++) {
+      final n = input[i];
+      if (i < 3) {
+        out.add(n);
+        continue;
+      }
+      final window = out.sublist(out.length >= 6 ? out.length - 6 : 0).map((e) => e.midi).toList()
+        ..sort();
+      final median = window[window.length ~/ 2].toDouble();
+      var best = n.midi;
+      var bestDistance = (n.midi - median).abs();
+      for (final octave in const [-2, -1, 1, 2]) {
+        final candidate = n.midi + octave * 12;
+        final distance = (candidate - median).abs();
+        if (distance + 0.5 < bestDistance) {
+          best = candidate;
+          bestDistance = distance;
+        }
+      }
+      out.add(TranscribedNote(start: n.start, dur: n.dur, midi: best, cents: n.cents));
     }
-    final recent = out.sublist(out.length - 4).map((e) => e.midi).toList()..sort();
-    final median = (recent[1] + recent[2]) / 2;
-    var best = n.midi;
-    for (final candidate in [n.midi - 12, n.midi + 12]) {
-      if ((candidate - median).abs() + 0.5 < (best - median).abs()) best = candidate;
-    }
-    out.add(TranscribedNote(start: n.start, dur: n.dur, midi: best, cents: n.cents));
+    return out;
   }
-  return out;
+
+  // A note whose neighbours agree with each other and not with it is the tracker, not the tune.
+  // This catches the ones that survive the forward pass because they dragged the median first.
+  List<TranscribedNote> settle(List<TranscribedNote> input) {
+    final out = List<TranscribedNote>.from(input);
+    for (var i = 1; i < out.length - 1; i++) {
+      final before = out[i - 1].midi;
+      final after = out[i + 1].midi;
+      if ((before - after).abs() > 6) continue;
+      final anchor = (before + after) / 2;
+      final n = out[i];
+      if ((n.midi - anchor).abs() <= 6) continue;
+      var best = n.midi;
+      var bestDistance = (n.midi - anchor).abs();
+      for (final octave in const [-2, -1, 1, 2]) {
+        final candidate = n.midi + octave * 12;
+        final distance = (candidate - anchor).abs();
+        if (distance + 0.5 < bestDistance) {
+          best = candidate;
+          bestDistance = distance;
+        }
+      }
+      out[i] = TranscribedNote(start: n.start, dur: n.dur, midi: best, cents: n.cents);
+    }
+    return out;
+  }
+
+  // forward, then backward, then the neighbours again: a line read left to right and right to left
+  // settles in a different place, so run both and settle the result once more
+  final forward = settle(pass(notes));
+  final backward = settle(pass(notes.reversed.toList()).reversed.toList());
+  final merged = <TranscribedNote>[
+    for (var i = 0; i < notes.length; i++) forward[i].midi == backward[i].midi ? forward[i] : backward[i],
+  ];
+  return settle(merged);
 }
 
 /// Transcribe the top line of [pcm] into notes.

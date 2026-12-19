@@ -1,227 +1,264 @@
 {
- "id": "demo-c-g-am-f",
- "title": "ديمو — C G Am F",
- "duration": 23.333,
- "bpm": 90.5,
- "tempoStable": true,
- "tempoConfidence": 0.7,
- "beats": [
-  0,
-  0.557,
-  1.207,
-  1.858,
-  2.554,
-  3.204,
-  3.855,
-  4.551,
-  5.201,
-  5.898,
-  6.548,
-  7.198,
-  7.895,
-  8.545,
-  9.195,
-  9.892,
-  10.542,
-  11.192,
-  11.889,
-  12.539,
-  13.189,
-  13.886,
-  14.536,
-  15.186,
-  15.882,
-  16.533,
-  17.229,
-  17.879,
-  18.53,
-  19.226,
-  19.876,
-  20.526
- ],
- "downbeatPhase": 1,
- "bars": [
-  {
-   "index": 1,
-   "start": 0.557,
-   "end": 3.204,
-   "chord": "C",
-   "confidence": 0.66
+  "id": "demo-band-clip",
+  "title": "ديمو — كليب الفرقة",
+  "duration": 23.336,
+  "bpm": 89.1,
+  "tempoStable": true,
+  "tempoConfidence": 0.7,
+  "beats": [
+    0.023,
+    0.627,
+    1.277,
+    1.95,
+    2.624,
+    3.297,
+    3.947,
+    4.621,
+    5.294,
+    5.944,
+    6.618,
+    7.291,
+    7.964,
+    8.615,
+    9.288,
+    9.961,
+    10.612,
+    11.285,
+    11.958,
+    12.608,
+    13.282,
+    13.955,
+    14.629,
+    15.279,
+    15.952,
+    16.625,
+    17.276,
+    17.949,
+    18.622,
+    19.296,
+    19.946,
+    20.619,
+    21.107,
+    21.734
+  ],
+  "downbeatPhase": 0,
+  "bars": [
+    {
+      "index": 1,
+      "start": 0.023,
+      "end": 2.624,
+      "chord": "Cmaj7",
+      "confidence": 1.0,
+      "chords": [
+        {
+          "start": 0.023,
+          "end": 2.624,
+          "chord": "Cmaj7",
+          "confidence": 1.0
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "start": 2.624,
+      "end": 5.294,
+      "chord": "G",
+      "confidence": 0.56,
+      "chords": [
+        {
+          "start": 2.624,
+          "end": 3.297,
+          "chord": "Em7",
+          "confidence": 1.0
+        },
+        {
+          "start": 3.297,
+          "end": 3.947,
+          "chord": "Bm7",
+          "confidence": 1.0
+        },
+        {
+          "start": 3.947,
+          "end": 5.294,
+          "chord": "G",
+          "confidence": 1.0
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "start": 5.294,
+      "end": 7.964,
+      "chord": "Am7",
+      "confidence": 1.0,
+      "chords": [
+        {
+          "start": 5.294,
+          "end": 7.964,
+          "chord": "Am7",
+          "confidence": 1.0
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "start": 7.964,
+      "end": 10.612,
+      "chord": "Am7",
+      "confidence": 1.0,
+      "chords": [
+        {
+          "start": 7.964,
+          "end": 10.612,
+          "chord": "Am7",
+          "confidence": 1.0
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "start": 10.612,
+      "end": 13.282,
+      "chord": "Em7",
+      "confidence": 0.86,
+      "chords": [
+        {
+          "start": 10.612,
+          "end": 11.285,
+          "chord": "Am7",
+          "confidence": 1.0
+        },
+        {
+          "start": 11.285,
+          "end": 13.282,
+          "chord": "Em7",
+          "confidence": 1.0
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "start": 13.282,
+      "end": 15.952,
+      "chord": "Bm7",
+      "confidence": 0.59,
+      "chords": [
+        {
+          "start": 13.282,
+          "end": 14.629,
+          "chord": "G",
+          "confidence": 1.0
+        },
+        {
+          "start": 14.629,
+          "end": 15.952,
+          "chord": "Bm7",
+          "confidence": 1.0
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "start": 15.952,
+      "end": 18.622,
+      "chord": "Am7",
+      "confidence": 1.0,
+      "chords": [
+        {
+          "start": 15.952,
+          "end": 18.622,
+          "chord": "Am7",
+          "confidence": 1.0
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "start": 18.622,
+      "end": 21.107,
+      "chord": "Am7",
+      "confidence": 0.71,
+      "chords": [
+        {
+          "start": 18.622,
+          "end": 21.107,
+          "chord": "Am7",
+          "confidence": 0.75
+        }
+      ]
+    },
+    {
+      "index": 9,
+      "start": 21.107,
+      "end": 21.734,
+      "chord": "F",
+      "confidence": 1.0,
+      "chords": [
+        {
+          "start": 21.107,
+          "end": 21.734,
+          "chord": "F",
+          "confidence": 0.8
+        }
+      ]
+    }
+  ],
+  "chords": [
+    "Cmaj7",
+    "G",
+    "Am7",
+    "Am7",
+    "Em7",
+    "Bm7",
+    "Am7",
+    "Am7",
+    "F"
+  ],
+  "key": {
+    "name": "A minor",
+    "confidence": "medium",
+    "scaleNotes": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G"
+    ]
   },
-  {
-   "index": 2,
-   "start": 3.204,
-   "end": 5.898,
-   "chord": "G",
-   "confidence": 0.51
-  },
-  {
-   "index": 3,
-   "start": 5.898,
-   "end": 8.545,
-   "chord": "Am",
-   "confidence": 0.59
-  },
-  {
-   "index": 4,
-   "start": 8.545,
-   "end": 11.192,
-   "chord": "F",
-   "confidence": 0.57
-  },
-  {
-   "index": 5,
-   "start": 11.192,
-   "end": 13.886,
-   "chord": "C",
-   "confidence": 0.37
-  },
-  {
-   "index": 6,
-   "start": 13.886,
-   "end": 16.533,
-   "chord": "G",
-   "confidence": 0.43
-  },
-  {
-   "index": 7,
-   "start": 16.533,
-   "end": 19.226,
-   "chord": "Am7",
-   "confidence": 0.56
-  }
- ],
- "chords": [
-  {
-   "start": 0,
-   "end": 2.601,
-   "chord": "C",
-   "confidence": 0.63
-  },
-  {
-   "start": 2.601,
-   "end": 3.251,
-   "chord": "Em7",
-   "confidence": 0.77
-  },
-  {
-   "start": 3.251,
-   "end": 5.016,
-   "chord": "G",
-   "confidence": 0.51
-  },
-  {
-   "start": 5.016,
-   "end": 5.433,
-   "chord": "Em7",
-   "confidence": 0.34
-  },
-  {
-   "start": 5.433,
-   "end": 6.269,
-   "chord": "Am7",
-   "confidence": 0.66
-  },
-  {
-   "start": 6.269,
-   "end": 7.848,
-   "chord": "Am",
-   "confidence": 0.54
-  },
-  {
-   "start": 7.848,
-   "end": 8.684,
-   "chord": "Fmaj7",
-   "confidence": 0.68
-  },
-  {
-   "start": 8.684,
-   "end": 10.217,
-   "chord": "F",
-   "confidence": 0.54
-  },
-  {
-   "start": 10.217,
-   "end": 10.774,
-   "chord": "Fmaj7",
-   "confidence": 0.62
-  },
-  {
-   "start": 10.774,
-   "end": 11.285,
-   "chord": "Am7",
-   "confidence": 0.59
-  },
-  {
-   "start": 11.285,
-   "end": 12.632,
-   "chord": "C",
-   "confidence": 0.54
-  },
-  {
-   "start": 12.632,
-   "end": 13.514,
-   "chord": "Em7",
-   "confidence": 0.07
-  },
-  {
-   "start": 13.514,
-   "end": 15.929,
-   "chord": "G",
-   "confidence": 0.4
-  },
-  {
-   "start": 15.929,
-   "end": 18.483,
-   "chord": "Am7",
-   "confidence": 0.52
-  },
-  {
-   "start": 18.483,
-   "end": 19.412,
-   "chord": "Fmaj7",
-   "confidence": 0.66
-  },
-  {
-   "start": 19.412,
-   "end": 23.174,
-   "chord": "F",
-   "confidence": 0.33
-  }
- ],
- "key": {
-  "name": "C major",
-  "confidence": "medium",
-  "scaleNotes": [
-   "C",
-   "D",
-   "E",
-   "F",
-   "G",
-   "A",
-   "B"
-  ]
- },
- "sections": [
-  {
-   "label": "A",
-   "start": 0,
-   "end": 23.174
-  }
- ],
- "maqam": [
-  {
-   "ar": "عجم",
-   "en": "‘Ajam",
-   "tonic": "C",
-   "score": 0.94
-  },
-  {
-   "ar": "سيكاه",
-   "en": "Sikah",
-   "tonic": "C",
-   "score": 0.92
-  }
- ],
- "note": "Precomputed offline from the bundled demo clip. Honest limits: chords from the recording, confidence per bar, 4/4 assumed."
+  "sections": [
+    {
+      "label": "A",
+      "start": 0.0,
+      "end": 2.624
+    },
+    {
+      "label": "B",
+      "start": 2.624,
+      "end": 5.294
+    },
+    {
+      "label": "C",
+      "start": 5.294,
+      "end": 10.612
+    },
+    {
+      "label": "D",
+      "start": 10.612,
+      "end": 13.282
+    },
+    {
+      "label": "A",
+      "start": 13.282,
+      "end": 15.952
+    },
+    {
+      "label": "B",
+      "start": 15.952,
+      "end": 23.266
+    }
+  ],
+  "maqam": [],
+  "note": "التحليل جاي من نفس الپايبلاين اللي في التطبيق، على نفس الكليب."
 }
