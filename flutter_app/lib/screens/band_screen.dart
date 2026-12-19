@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../audio/melody.dart';
+import '../models/envelope.dart';
 import '../models/song_analysis.dart';
 import '../widgets/fretboard.dart' show voicingFor;
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
@@ -45,6 +46,10 @@ class _BandScreenState extends State<BandScreen> {
   /// the chord chart copied twice. Null until it loads; the cards say so while it does.
   List<({double start, int midi})>? _melody;
 
+  /// The loudness of the same clip, which is where the strumming pattern comes from: a stroke is a
+  /// rise in the envelope on a beat, not a pattern I chose for the card.
+  Envelope? _env;
+
   /// Which voice range the voice card uses. His own measured range first, because a part he cannot
   /// sing is a part he will not use; the written range and an octave down are one tap away.
   int _voiceRange = 0;
@@ -65,10 +70,16 @@ class _BandScreenState extends State<BandScreen> {
   }
 
   Future<void> _load() async {
-    final song = await SongAnalysis.loadAsset('assets/demo/analysis.json');
+    final song = await SongAnalysis.loadAsset('assets/demo/band_analysis.json');
+    Envelope? env;
+    try {
+      env = await Envelope.loadAsset('assets/demo/band_env.json');
+    } catch (_) {
+      env = null;
+    }
     List<({double start, int midi})> melody = const [];
     try {
-      final raw = await rootBundle.loadString('assets/demo/demo_melody.json');
+      final raw = await rootBundle.loadString('assets/demo/band_melody.json');
       final data = jsonDecode(raw) as Map<String, dynamic>;
       final parsed = [
         for (final n in (data['notes'] as List))
@@ -90,6 +101,7 @@ class _BandScreenState extends State<BandScreen> {
     setState(() {
       _song = song;
       _melody = melody;
+      _env = env;
     });
   }
 
@@ -110,12 +122,16 @@ class _BandScreenState extends State<BandScreen> {
   /// it in any octave, and that is the only case where changing key is the answer. Otherwise the
   /// octave that leaves the fewest notes outside wins, the one nearest the middle of the range on a
   /// tie, and anything still outside is counted rather than judged.
-  ({List<int> notes, int shift, int span, int outside, bool tooWide}) _fit(
+  ({List<int> notes, int shift, int span, int outside, bool tooWide, int outliers}) _fit(
       List<int> notes, (int, int) range) {
     if (notes.isEmpty) {
-      return (notes: notes, shift: 0, span: 0, outside: 0, tooWide: false);
+      return (notes: notes, shift: 0, span: 0, outside: 0, tooWide: false, outliers: 0);
     }
-    final span = notes.reduce(math.max) - notes.reduce(math.min);
+    final sorted = [...notes]..sort();
+    final lo = sorted[(0.05 * (sorted.length - 1)).round()];
+    final hi = sorted[(0.95 * (sorted.length - 1)).round()];
+    final span = hi - lo;
+    final outliers = notes.where((n) => n < lo || n > hi).length;
     final width = range.$2 - range.$1;
     final middle = (range.$1 + range.$2) / 2;
     var bestShift = 0;
@@ -138,6 +154,7 @@ class _BandScreenState extends State<BandScreen> {
       span: span,
       outside: bestOutside,
       tooWide: span > width,
+      outliers: outliers,
     );
   }
 
@@ -145,23 +162,25 @@ class _BandScreenState extends State<BandScreen> {
       notes.take(16).map((n) => '${_noteNames[n % 12]}${n ~/ 12 - 1}').join(' ');
 
   String _rangeNote(String instrument,
-      ({List<int> notes, int shift, int span, int outside, bool tooWide}) fit) {
+      ({List<int> notes, int shift, int span, int outside, bool tooWide, int outliers}) fit) {
     final range = instrument == 'غنا' ? _voiceOptions[_voiceRange].$2 : _ranges[instrument]!;
     final low = '${_noteNames[range.$1 % 12]}${range.$1 ~/ 12 - 1}';
     final high = '${_noteNames[range.$2 % 12]}${range.$2 ~/ 12 - 1}';
     final head = 'مدى $instrument $low–$high.';
+    final spread = 'عرض السطر ${fit.span} نصف تون'
+        '${fit.outliers > 0 ? '، و${fit.outliers} نغمة شاذة بره النطاق' : ''}.';
     if (fit.tooWide) {
-      return '$head السطر عرضه ${fit.span} نصف تون، أوسع من المدى، فمحتاج تغيير المقام.';
+      return '$head $spread أوسع من المدى، فمحتاج تغيير المقام.';
     }
     if (fit.shift == 0) {
       return fit.outside == 0
-          ? '$head والسطر جواه زي ما هو.'
-          : '$head وفيه ${fit.outside} نغمة بره المدى.';
+          ? '$head $spread والسطر جواه زي ما هو.'
+          : '$head $spread وفيه ${fit.outside} نغمة بره المدى.';
     }
     final dir = fit.shift > 0 ? 'أوكتاف لفوق' : 'أوكتاف لتحت';
     final times = fit.shift.abs() > 1 ? ' ×${fit.shift.abs()}' : '';
     final tail = fit.outside == 0 ? '' : ' وفيه ${fit.outside} نغمة بره المدى.';
-    return '$head السطر اتنقل $dir$times.$tail';
+    return '$head $spread السطر اتنقل $dir$times.$tail';
   }
 
   /// The notes of the line that fall inside these bars, as MIDI, so each card can move them.
@@ -230,6 +249,36 @@ class _BandScreenState extends State<BandScreen> {
       out.add(f == null ? 'x' : '$f');
     }
     return out.reversed.join(''); // low E first, the way a shape is written
+  }
+
+  /// One entry per beat in the window: whether the analysis heard a stroke there, and which way the
+  /// hand is moving. The direction alternates from the down stroke on the first struck beat of the
+  /// bar, because that is how a hand moves; the strokes themselves are the analysis' own.
+  List<({double time, bool down, bool struck})> _strokes(List<Bar> bars) {
+    final env = _env;
+    final song = _song;
+    if (env == null || song == null || bars.isEmpty) return const [];
+    final out = <({double time, bool down, bool struck})>[];
+    var down = true;
+    for (final beat in song.beats) {
+      if (beat < bars.first.start || beat >= bars.last.end) continue;
+      final i = (beat / env.hopSeconds).round();
+      double at(int k) => (k >= 0 && k < env.rms.length) ? env.rms[k] : 0;
+      final before = (at(i - 4) + at(i - 5) + at(i - 6)) / 3;
+      final after = (at(i) + at(i + 1)) / 2;
+      // a stroke is a real rise over the quiet before it, relative to how loud the clip is there
+      final struck = after - before > math.max(0.0025, before * 0.35);
+      final bar = song.barAt(beat);
+      final isBarStart = bar != null && (beat - bar.start).abs() < 0.02;
+      if (struck) {
+        if (isBarStart) down = true;
+        out.add((time: beat, down: down, struck: true));
+        down = !down;
+      } else {
+        out.add((time: beat, down: down, struck: false));
+      }
+    }
+    return out;
   }
 
   List<_Part> _parts(List<Bar> bars) {
@@ -356,6 +405,20 @@ class _BandScreenState extends State<BandScreen> {
                                     color: kInk,
                                     height: 1.5)),
                             const SizedBox(height: 6),
+                            if (part.name == 'جيتار' && _strokes(_window).isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: SizedBox(
+                                  height: 30,
+                                  width: double.infinity,
+                                  child: CustomPaint(
+                                    painter: _StrokePainter(
+                                      bars: _window,
+                                      strokes: _strokes(_window),
+                                    ),
+                                  ),
+                                ),
+                              ),
                             GestureDetector(
                               onTap: part.name == 'غنا'
                                   ? () => setState(() => _voiceRange = (_voiceRange + 1) % _voiceOptions.length)
@@ -394,4 +457,51 @@ class _BandScreenState extends State<BandScreen> {
       ),
     );
   }
+}
+
+/// The strumming hand over the bars: a down or up stroke on every beat the analysis heard a stroke
+/// on, a dot where the beat passed without one.
+class _StrokePainter extends CustomPainter {
+  _StrokePainter({required this.bars, required this.strokes});
+
+  final List<Bar> bars;
+  final List<({double time, bool down, bool struck})> strokes;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (bars.isEmpty) return;
+    final start = bars.first.start;
+    final end = bars.last.end;
+    final span = (end - start).clamp(0.001, 1e9);
+    final paint = Paint()
+      ..color = kInk.withValues(alpha: 0.8)
+      ..strokeWidth = 1.3
+      ..strokeCap = StrokeCap.round;
+    final faint = Paint()
+      ..color = kInkSoft.withValues(alpha: 0.5)
+      ..strokeWidth = 1.0;
+    for (final bar in bars) {
+      final x = (bar.start - start) / span * size.width;
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), Paint()
+        ..strokeWidth = 0.6
+        ..color = kRule);
+    }
+    for (final s in strokes) {
+      final x = (s.time - start) / span * size.width;
+      if (!s.struck) {
+        canvas.drawCircle(Offset(x, size.height / 2), 1.2, faint);
+        continue;
+      }
+      final y0 = s.down ? 2.0 : size.height - 2.0;
+      final y1 = s.down ? size.height - 6.0 : 6.0;
+      canvas.drawLine(Offset(x, y0), Offset(x, y1), paint);
+      final tip = s.down ? y1 : y0;
+      final dir = s.down ? 1.0 : -1.0;
+      canvas.drawLine(Offset(x, tip), Offset(x - 3, tip - 4 * dir), paint);
+      canvas.drawLine(Offset(x, tip), Offset(x + 3, tip - 4 * dir), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _StrokePainter old) => old.strokes != strokes || old.bars != bars;
 }

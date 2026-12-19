@@ -40,6 +40,9 @@ flutter:
     - assets/demo/mono_analysis.json
     - assets/demo/mono_tab.json
     - assets/demo/demo_melody.json
+    - assets/demo/band_analysis.json
+    - assets/demo/band_env.json
+    - assets/demo/band_melody.json
     - assets/demo/envelope.json
     - assets/demo/demo.wav
     - assets/data/maqamat.json
