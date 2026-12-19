@@ -16,6 +16,7 @@ class TranscribedNote {
     required this.dur,
     required this.midi,
     required this.cents,
+    this.onsetCertain = true,
   });
 
   final double start;
@@ -26,6 +27,12 @@ class TranscribedNote {
 
   /// How far the sounding pitch sits from that note, in cents. A sung note is rarely at 0.
   final double cents;
+
+  /// False when no attack was heard near this note's start: the pitch tracker found the note, but
+  /// nothing in the recording says exactly when it began, so the start is where the pitch settled
+  /// and not where a player would put the beat. Anything that draws rhythm should say so rather
+  /// than print a start it does not have.
+  final bool onsetCertain;
 
   Note toNote() => Note(start: start, dur: dur, midi: midi);
 }
@@ -196,25 +203,50 @@ List<TranscribedNote> transcribeMelody(
   // plucked attack across eight frames. 512 samples with a 128-sample hop is 5.8 ms per frame.
   final onsetTimes = _onsets(pcm, sampleRate);
 
-  final snapped = <({int midi, double start, double end, double cents})>[];
-  for (final r in runs) {
-    var start = r.start;
-    var bestD = 0.04;
-    for (final t in onsetTimes) {
-      final d = (t - r.start).abs();
-      if (d < bestD) {
-        bestD = d;
-        start = t;
-      }
+  // Every attack is given to one note, and every note takes its start from an attack when there is
+  // one near it. The pitch window is 93 ms wide, so where a note starts in the pitch frames is a
+  // late guess; the attack is the only thing in the signal that knows. One-to-one, because two
+  // notes must not both claim the same attack, and the nearest pair wins.
+  final pairs = <({int run, int onset, double distance})>[];
+  for (var i = 0; i < runs.length; i++) {
+    for (var j = 0; j < onsetTimes.length; j++) {
+      final d = (onsetTimes[j] - runs[i].start).abs();
+      if (d <= 0.12) pairs.add((run: i, onset: j, distance: d));
     }
-    snapped.add((midi: r.midi, start: start, end: r.end, cents: r.cents));
+  }
+  pairs.sort((a, b) => a.distance.compareTo(b.distance));
+  final startOf = <int, double>{};
+  final usedOnset = <int>{};
+  for (final pair in pairs) {
+    if (startOf.containsKey(pair.run) || usedOnset.contains(pair.onset)) continue;
+    startOf[pair.run] = onsetTimes[pair.onset];
+    usedOnset.add(pair.onset);
+  }
+
+  final snapped = <({int midi, double start, double end, double cents, bool certain})>[];
+  for (var i = 0; i < runs.length; i++) {
+    final r = runs[i];
+    final onset = startOf[i];
+    snapped.add((
+      midi: r.midi,
+      start: onset ?? r.start,
+      end: r.end,
+      cents: r.cents,
+      certain: onset != null,
+    ));
   }
 
   final out = <TranscribedNote>[];
   for (final r in snapped) {
     final dur = r.end - r.start;
     if (dur < minNoteSeconds) continue;
-    out.add(TranscribedNote(start: r.start, dur: dur, midi: r.midi, cents: r.cents));
+    out.add(TranscribedNote(
+      start: r.start,
+      dur: dur,
+      midi: r.midi,
+      cents: r.cents,
+      onsetCertain: r.certain,
+    ));
   }
   return out;
 }

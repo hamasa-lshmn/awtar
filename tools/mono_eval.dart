@@ -11,6 +11,7 @@ import '../flutter_app/lib/tab/tab.dart' as tablib;
 void main(List<String> args) {
   final dir = Directory(args.isEmpty ? '/tmp/mono_wav' : args[0]);
   var files = 0, truth = 0, pitched = 0, onset50 = 0, onset25 = 0, stringOk = 0, stringChecked = 0;
+  var uncertain = 0, uncertainHit50 = 0;
   var slotOk = 0, slotNear = 0;
   var extra = 0;
   for (final f in dir.listSync().whereType<File>()) {
@@ -78,6 +79,10 @@ void main(List<String> args) {
       } else if (ds == 1) {
         slotNear++;
       }
+      if (!g.onsetCertain) {
+        uncertain++;
+        if (d <= 0.05) uncertainHit50++;
+      }
       if (d <= 0.05) onset50++;
       if (d <= 0.025) onset25++;
       final ref = _firstPosition(t.midi);
@@ -96,6 +101,8 @@ void main(List<String> args) {
   stdout.writeln('pitch recall: $pitched of $truth (${pct(pitched, truth)}%)');
   stdout.writeln('pitch precision: $pitched of $extra transcribed (${pct(pitched, extra)}%)');
   stdout.writeln('onset within 50 ms: $onset50 of $pitched (${pct(onset50, pitched)}%)');
+  stdout.writeln('no attack near the note: $uncertain of $pitched, of which within 50 ms '
+      '$uncertainHit50 (${pct(uncertainHit50, uncertain)}%)');
   stdout.writeln('onset within 25 ms: $onset25 of $pitched (${pct(onset25, pitched)}%)');
   stdout.writeln('eighth-note slot: $slotOk of $pitched (${pct(slotOk, pitched)}%), within one slot $slotNear (${pct(slotNear, pitched)}%)');
   stdout.writeln('string a player would use: $stringOk of $stringChecked (${pct(stringOk, stringChecked)}%)');
