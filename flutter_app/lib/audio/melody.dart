@@ -62,6 +62,33 @@ double _pitchOf(Float64List mag, double binHz, double minHz, double maxHz) {
   return best * binHz;
 }
 
+/// Fold a note that lands an octave away from its neighbours back to the octave nearest the running
+/// median of the notes before it.
+///
+/// A pitch tracker that doubles or halves the period for one frame reports the same note an octave
+/// out. Left alone it turns a smooth line into a staircase, and transposing the whole line into an
+/// instrument's range does not fix that, it only moves the staircase. This is a correction to the
+/// transcription, so it runs before anything is transposed.
+List<TranscribedNote> foldOctaves(List<TranscribedNote> notes) {
+  if (notes.length < 5) return notes;
+  final out = <TranscribedNote>[];
+  for (var i = 0; i < notes.length; i++) {
+    final n = notes[i];
+    if (i < 4) {
+      out.add(n);
+      continue;
+    }
+    final recent = out.sublist(out.length - 4).map((e) => e.midi).toList()..sort();
+    final median = (recent[1] + recent[2]) / 2;
+    var best = n.midi;
+    for (final candidate in [n.midi - 12, n.midi + 12]) {
+      if ((candidate - median).abs() + 0.5 < (best - median).abs()) best = candidate;
+    }
+    out.add(TranscribedNote(start: n.start, dur: n.dur, midi: best, cents: n.cents));
+  }
+  return out;
+}
+
 /// Transcribe the top line of [pcm] into notes.
 ///
 /// [minNoteSeconds] drops blips; [gapSeconds] joins a note that is re-attacked within a gap.

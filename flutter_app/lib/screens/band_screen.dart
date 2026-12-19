@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
+import '../audio/melody.dart';
 import '../models/song_analysis.dart';
 import '../widgets/fretboard.dart' show voicingFor;
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
@@ -59,9 +60,18 @@ class _BandScreenState extends State<BandScreen> {
     try {
       final raw = await rootBundle.loadString('assets/demo/demo_melody.json');
       final data = jsonDecode(raw) as Map<String, dynamic>;
-      melody = [
+      final parsed = [
         for (final n in (data['notes'] as List))
-          (start: ((n as Map)['start'] as num).toDouble(), midi: (n['midi'] as num).toInt())
+          TranscribedNote(
+            start: ((n as Map)['start'] as num).toDouble(),
+            dur: (n['dur'] as num).toDouble(),
+            midi: (n['midi'] as num).toInt(),
+            cents: 0,
+          )
+      ];
+      // octave continuity first: a note an octave off its neighbours is the tracker, not the tune
+      melody = [
+        for (final n in foldOctaves(parsed)) (start: n.start, midi: n.midi)
       ];
     } catch (_) {
       // no line for this clip: the cards fall back to the chart and say why
@@ -74,6 +84,57 @@ class _BandScreenState extends State<BandScreen> {
   }
 
   static const _noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+  /// What each instrument can actually play, in MIDI numbers. The voice range is the one measured
+  /// from his own recordings: D3 to A#3 comfortable, B2 to D#4 at the edges.
+  static const _ranges = <String, (int, int)>{
+    'فلوت': (60, 96), // C4-C7
+    'غنا': (57, 76), // written A3-E5
+    'جيتار': (40, 88), // E2-E6
+    'بيانو': (21, 108), // A0-C8
+  };
+
+  /// The line moved into the instrument's range by whole octaves, and how far it had to move.
+  ({List<int> notes, int shift}) _fit(List<int> notes, String instrument) {
+    final range = _ranges[instrument];
+    if (range == null || notes.isEmpty) return (notes: notes, shift: 0);
+    var shift = 0;
+    List<int> moved(int by) => [for (final n in notes) n + by * 12];
+    var current = notes;
+    while (current.any((n) => n < range.$1) && shift < 4) {
+      shift++;
+      current = moved(shift);
+    }
+    while (current.any((n) => n > range.$2) && shift > -4) {
+      shift--;
+      current = moved(shift);
+    }
+    return (notes: current, shift: shift);
+  }
+
+  String _lineText(List<int> notes) =>
+      notes.take(16).map((n) => '${_noteNames[n % 12]}${n ~/ 12 - 1}').join(' ');
+
+  String _rangeNote(String instrument, int shift, bool fits) {
+    final range = _ranges[instrument]!;
+    final low = '${_noteNames[range.$1 % 12]}${range.$1 ~/ 12 - 1}';
+    final high = '${_noteNames[range.$2 % 12]}${range.$2 ~/ 12 - 1}';
+    if (!fits) return 'السطر أوسع من مدى $instrument ($low–$high)، فمحتاج تغيير المقام مش أوكتاف.';
+    if (shift == 0) return 'مدى $instrument $low–$high، والسطر جواه زي ما هو.';
+    return 'مدى $instrument $low–$high. السطر اتنقل ${shift > 0 ? 'أوكتاف لفوق' : 'أوكتاف لتحت'}${shift.abs() > 1 ? ' ×${shift.abs()}' : ''}.';
+  }
+
+  /// The notes of the line that fall inside these bars, as MIDI, so each card can move them.
+  List<int> _lineMidis(List<Bar> bars) {
+    final melody = _melody;
+    if (melody == null || melody.isEmpty || bars.isEmpty) return const [];
+    final start = bars.first.start;
+    final end = bars.last.end;
+    return [
+      for (final n in melody)
+        if (n.start >= start && n.start < end) n.midi
+    ].take(16).toList();
+  }
 
   /// The notes of the line that fall inside these bars, with their octave.
   String _lineFor(List<Bar> bars) {
@@ -133,17 +194,25 @@ class _BandScreenState extends State<BandScreen> {
 
   List<_Part> _parts(List<Bar> bars) {
     final chords = _chordsFor(bars);
-    final line = _lineFor(bars);
+    final rawNotes = _lineMidis(bars);
+    final fluteFit = _fit(rawNotes, 'فلوت');
+    final voiceFit = _fit(rawNotes, 'غنا');
+    final fluteLine = _lineText(fluteFit.notes);
+    final voiceLine = _lineText(voiceFit.notes);
+    final fluteFits = rawNotes.isEmpty ||
+        (fluteFit.notes.every((n) => n >= _ranges['فلوت']!.$1 && n <= _ranges['فلوت']!.$2));
+    final voiceFits = rawNotes.isEmpty ||
+        (voiceFit.notes.every((n) => n >= _ranges['غنا']!.$1 && n <= _ranges['غنا']!.$2));
     final first = bars.isEmpty ? '—' : bars.first.parts.first.chord;
     final lowest = _lowestRoot(bars);
     return [
       _Part(
         name: 'فلوت',
         role: 'اللحن',
-        detail: line.isEmpty ? chords : line,
-        note: line.isEmpty
+        detail: fluteLine.isEmpty ? chords : fluteLine,
+        note: fluteLine.isEmpty
             ? 'مفيش سطر أعلى واضح في المقاطع دي، فالفلوت يمشي على نغمات الكورد.'
-            : 'السطر الأعلى من نفس التسجيل اللي الشارت اتحلل منه. أول كورد $first، ويبدأ من $lowest.',
+            : 'السطر الأعلى من نفس التسجيل. ${_rangeNote('فلوت', fluteFit.shift, fluteFits)} أول كورد $first.',
       ),
       _Part(
         name: 'بيانو',
@@ -160,8 +229,10 @@ class _BandScreenState extends State<BandScreen> {
       _Part(
         name: 'غنا',
         role: 'اللحن والكلام',
-        detail: line.isEmpty ? chords : line,
-        note: 'نفس السطر الأعلى، والكورد بيتغير تحت الكلمة مش فوقها: علامة الكورد عند أول كلمة في البار.',
+        detail: voiceLine.isEmpty ? chords : voiceLine,
+        note: voiceLine.isEmpty
+            ? 'الكورد بيتغير تحت الكلمة مش فوقها: علامة الكورد عند أول كلمة في البار.'
+            : '${_rangeNote('غنا', voiceFit.shift, voiceFits)} والكورد بيتغير تحت الكلمة.',
       ),
     ];
   }
