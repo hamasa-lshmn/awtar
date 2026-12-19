@@ -180,6 +180,7 @@ class _KeySheetState extends State<_KeySheet> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(c.chord,
+                                    textDirection: TextDirection.ltr,
                                     style: const TextStyle(
                                         fontFamily: 'Amiri',
                                         fontWeight: FontWeight.w700,
@@ -187,6 +188,7 @@ class _KeySheetState extends State<_KeySheet> {
                                         color: kInk)),
                                 const SizedBox(width: 3),
                                 Text(c.numeral,
+                                    textDirection: TextDirection.ltr,
                                     style: const TextStyle(
                                         fontFamily: 'TabMono', fontSize: 9, color: kInkSoft)),
                               ],

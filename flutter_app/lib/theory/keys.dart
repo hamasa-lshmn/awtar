@@ -279,13 +279,58 @@ KeyedSong applyKey(List<String> detectedChords, Mode mode, int root, {bool corre
 
 const _numerals = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 
+const _letters = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+const _naturalPc = [0, 2, 4, 5, 7, 9, 11];
+
+/// The letter a pitch class is written with when it starts a scale. Sharps and flats are both
+/// correct names for some of these; these are the spellings a guitar player reads.
+const _rootLetter = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+/// The seven notes of a mode from a root, spelled by letter rather than by pitch class.
+///
+/// A scale uses each letter once, so the accidentals follow from the letters: locrian on A is
+/// A Bb C D Eb F G, not A A# C D D# F G. Writing every note with a sharp is correct in pitch and
+/// wrong on paper — and the app is a reading tool.
+List<String> spellMode(Mode mode, int root) {
+  final rootName = _rootLetter[((root % 12) + 12) % 12];
+  final rootLetterIndex = _letters.indexOf(rootName[0]);
+  final out = <String>[];
+  for (var i = 0; i < mode.semis.length; i++) {
+    final letterIndex = (rootLetterIndex + i) % 7;
+    final target = (root + mode.semis[i]) % 12;
+    final natural = _naturalPc[letterIndex];
+    final diff = (target - natural + 12) % 12;
+    final letter = _letters[letterIndex];
+    if (diff == 0) {
+      out.add(letter);
+    } else if (diff == 1) {
+      out.add('$letter#');
+    } else if (diff == 11) {
+      // Cb and Fb are correct and unreadable; a guitar player reads B and E
+      out.add(switch ('${letter}b') {
+        'Cb' => 'B',
+        'Fb' => 'E',
+        final name => name,
+      });
+    } else if (diff == 1 && (letter == 'B' || letter == 'E')) {
+      // B# and E# likewise: they are C and F on the neck
+      out.add(letter == 'B' ? 'C' : 'F');
+    } else {
+      // not a letter a scale can use (a quarter-tone mode, or a mode that skips a letter):
+      // fall back to the plain pitch-class name rather than print a double accidental
+      out.add(_sharpNames[target]);
+    }
+  }
+  return out;
+}
+
 /// The seven chords stacked on the mode's own degrees, from the chosen tonic.
 List<KeyChord> keyChordsOf(Mode mode, int root) {
   final out = <KeyChord>[];
+  final names = spellMode(mode, root);
   for (var d = 1; d <= 7; d++) {
     final triad = mode.triadOn(d);
     if (triad == null) continue;
-    final pc = (root + mode.semis[d - 1]) % 12;
     final quality = switch (triad) { 'minor' => 'm', 'dim' => 'dim', 'aug' => 'aug', _ => '' };
     final numeral = switch (triad) {
       'minor' => _numerals[d - 1].toLowerCase(),
@@ -293,7 +338,7 @@ List<KeyChord> keyChordsOf(Mode mode, int root) {
       'aug' => '${_numerals[d - 1]}+',
       _ => _numerals[d - 1],
     };
-    out.add(KeyChord(degree: d, chord: '${_sharpNames[pc]}$quality', numeral: numeral));
+    out.add(KeyChord(degree: d, chord: '${names[d - 1]}$quality', numeral: numeral));
   }
   return out;
 }

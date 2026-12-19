@@ -124,29 +124,7 @@ class Analyzer {
     final key = _key(chroma);
     final sections = _sections(chroma, frameRate, beats, frameRate);
 
-    final bars = <AnalyzedBar>[];
-    for (var i = 0; i < beats.length - 1; i += 4) {
-      final end = math.min(i + 4, beats.length - 1);
-      if (end <= i) break;
-      // the chord that dominates the bar
-      final counts = <String, double>{};
-      for (var b = i; b < end; b++) {
-        final c = b < chords.length ? chords[b] : null;
-        if (c == null) continue;
-        counts[c.chord] = (counts[c.chord] ?? 0) + c.score;
-      }
-      if (counts.isEmpty) continue;
-      final best = counts.entries.reduce((a, b) => a.value >= b.value ? a : b);
-      final total = counts.values.fold(0.0, (a, b) => a + b);
-      bars.add(AnalyzedBar(
-        index: bars.length + 1,
-        start: beats[i],
-        end: beats[end],
-        chord: best.key,
-        confidence: (best.value / total).clamp(0.0, 1.0),
-      ));
-    }
-
+    final bars = _bars(chords, beats);
     // loudness per hop, normalised: the same signal the visuals follow
     final rms = <double>[];
     var peak = 1e-9;
@@ -306,6 +284,15 @@ class Analyzer {
   static double bassBonus = 0.0;
   static double seventhWeight = 1.0;
 
+  /// How the four beats of a bar are weighed when the bar decides its chord. A chord that arrives
+  /// late — the usual case when the grid is a little ahead of the music — owns the end of the bar,
+  /// not its first beat, so the first beat counts for less than the rest.
+  static double firstBeatWeight = 0.5;
+
+  /// Try all four downbeat phases and keep the one whose chord sequence is most stable. The beat
+  /// tracker finds beats, not bar lines; nothing in the signal says which of four beats is the one.
+  static bool chooseBarPhase = true;
+
   List<Float64List>? _foldTable;
   int _foldWin = 0;
   int _foldVersion = -1;
@@ -425,6 +412,74 @@ class Analyzer {
     }
     _bassFrames = bass;
     return out;
+  }
+
+  // ---------------------------------------------------------------- bars
+
+  /// Bars from the per-beat chords: four beats each, the first weighed less than the rest.
+  List<AnalyzedBar> _barsAtPhase(List<_ChordFrame> chords, List<double> beats, int phase) {
+    final bars = <AnalyzedBar>[];
+    for (var i = phase; i < beats.length - 1; i += 4) {
+      final end = math.min(i + 4, beats.length - 1);
+      if (end <= i) break;
+      final counts = <String, double>{};
+      for (var b = i; b < end; b++) {
+        if (b >= chords.length) continue;
+        final weight = b == i ? firstBeatWeight : 1.0;
+        counts[chords[b].chord] = (counts[chords[b].chord] ?? 0) + chords[b].score * weight;
+      }
+      if (counts.isEmpty) continue;
+      final best = counts.entries.reduce((a, b) => a.value >= b.value ? a : b);
+      final total = counts.values.fold(0.0, (a, b) => a + b);
+      bars.add(AnalyzedBar(
+        index: bars.length + 1,
+        start: beats[i],
+        end: beats[end],
+        chord: best.key,
+        confidence: (best.value / total).clamp(0.0, 1.0),
+      ));
+    }
+    return bars;
+  }
+
+  /// How good a bar grid looks: confident bars, and as few chord changes as the music allows.
+  /// A grid one beat early cuts every chord in two, which shows up as changes the music does not
+  /// have.
+  double _gridScore(List<AnalyzedBar> bars) {
+    if (bars.isEmpty) return -1e9;
+    var conf = 0.0;
+    var changes = 0;
+    for (var i = 0; i < bars.length; i++) {
+      conf += bars[i].confidence;
+      if (i > 0 && bars[i].chord != bars[i - 1].chord) changes++;
+    }
+    return conf / bars.length - 0.35 * (changes / bars.length);
+  }
+
+  List<AnalyzedBar> _bars(List<_ChordFrame> chords, List<double> beats) {
+    if (beats.length < 5) return _barsAtPhase(chords, beats, 0);
+    var best = _barsAtPhase(chords, beats, 0);
+    var bestScore = _gridScore(best);
+    if (chooseBarPhase) {
+      for (var phase = 1; phase < 4; phase++) {
+        final candidate = _barsAtPhase(chords, beats, phase);
+        final score = _gridScore(candidate);
+        if (score > bestScore) {
+          bestScore = score;
+          best = candidate;
+        }
+      }
+    }
+    for (var i = 0; i < best.length; i++) {
+      best[i] = AnalyzedBar(
+        index: i + 1,
+        start: best[i].start,
+        end: best[i].end,
+        chord: best[i].chord,
+        confidence: best[i].confidence,
+      );
+    }
+    return best;
   }
 
   // ---------------------------------------------------------------- chords

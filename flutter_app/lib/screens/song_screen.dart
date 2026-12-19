@@ -33,6 +33,8 @@ class SongScreen extends StatefulWidget {
     this.initialSong,
     this.initialEnvelope,
     this.audioPath,
+    this.openKeySheetOnStart = false,
+    this.initialKey,
   });
 
   final bool revealOnStart;
@@ -43,6 +45,13 @@ class SongScreen extends StatefulWidget {
 
   /// Path to the audio file on the device. Null means the bundled demo clip.
   final String? audioPath;
+
+  /// Open the key sheet as soon as the song is loaded. Used by the deterministic screenshot start
+  /// (AWTAR_START=key), never by a player.
+  final bool openKeySheetOnStart;
+
+  /// A key to read the song in from the first frame. Only the screenshot start (AWTAR_KEY) sets it.
+  final KeyOverride? initialKey;
 
   @override
   State<SongScreen> createState() => _SongScreenState();
@@ -151,7 +160,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     if (song == null) return;
     final detected = DetectedKey.parse(song.key);
     await _loadMaqamData();
-    final stored = await SongKeyStore.load(song);
+    final stored = widget.initialKey ?? await SongKeyStore.load(song);
     final mode = stored == null ? null : _modeById(stored.modeId);
     if (!mounted) return;
     setState(() {
@@ -161,6 +170,10 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
         _display = _applyKeyTo(song, mode, stored.root, correct: stored.correct);
       }
     });
+    if (widget.openKeySheetOnStart) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      if (mounted) await _chooseKey();
+    }
   }
 
   /// The same song, renamed through the chosen mode: every bar gets its new chord name and the
