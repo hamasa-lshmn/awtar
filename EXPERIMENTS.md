@@ -88,3 +88,44 @@ Sheet → tab verified live: Mozart *An Chloe* MusicXML → 35 bars, 186 notes; 
 | OpenSheetMusicDisplay | BSD-3 | full notation renderer, unnecessary for note extraction |
 | Audiveris (OMR) | AGPL-3.0 | desktop Java, cannot run in the browser |
 | oemer (OMR) | MIT | Python + ONNX, desktop only |
+
+## 8. The doubled tempo on Lieder (Dec 19)
+
+Corpus: 33 OpenScore Lieder pieces rendered to audio, 1,672 bars labelled one chord per bar from
+the score; the reference tempo is the score's own tempo marking. Every number below was measured
+with `tools/real_corpus.dart` on that corpus, and the guitar figures with the same harness on the
+34 strummed clips (288 bars).
+
+**The range was the first defect.** The autocorrelation searched 60-180 BPM, so a piece slower than
+60 BPM could never be offered its own tempo as a candidate at all, whatever the signals said: seven
+of the twelve doubled pieces sit between 36 and 56 BPM. Widening the search to 30-200 BPM:
+
+| corpus | before | after |
+| --- | --- | --- |
+| Lieder tempo | 17 right, 12 doubled, 1 halved, 3 other | 18 right, 11 doubled, 1 halved, 3 other |
+| Lieder chords | root 55.7%, exact 31.7%, boundary 22.7% | root 56.1%, exact 32.1%, boundary 24.8% |
+| Guitar tempo | 23 right, 4 doubled, 4 halved, 3 other | 23 right, 4 doubled, 7 halved, 0 other |
+| Guitar chords | root 97.1%, exact 95.6%, boundary 86.2% | root 97.8%, exact 96.3%, boundary 89.8% |
+
+**The signals do not separate the grids.** For every piece and every tempo candidate,
+`tools/grid_signal.dart` prints the measures that could tell a real bar from half of one. Measured
+over the 33 pieces:
+
+| signal | on the right grid | on the doubled grid |
+| --- | --- | --- |
+| chord changes per bar (beat frames) | 1.6-2.9 | 1.6-2.9 |
+| bar-level chord changes per bar | 0.70-0.93 | 0.74-0.93 |
+| the same after removing single-beat excursions | 0.44-1.00 | 0.52-0.91 |
+| share of those changes on one bar parity | 0.50-0.62 | 0.50-0.61 |
+| bass-note changes per bar | 0.01-0.39 | 0.01-0.39 |
+| chroma distance one bar away / two bars away | 0.33-0.56 | 0.33-0.54 |
+| downbeat parity contrast | 1.0-9.9 | 1.0-4.1 |
+| share of beats carrying an onset | 0.05-0.38 | 0.09-0.38 |
+
+Every one of these is either the same on both grids or monotone in bar length, which is what makes
+it useless for choosing: a longer bar always shows more contrast and more chroma movement, so the
+measure cannot say which length is the bar. The reason is in the second and third rows: the chord
+stage changes chord in about 0.8 of all bars at either grid, so there is no harmonic rhythm to
+measure. Harmonic change rate becomes usable only after the chord sequence itself is stable enough
+to hold a chord for a bar, which is the next thing to try (a duration-constrained Viterbi over the
+chord frames), not a further threshold on the tempo guard.

@@ -72,6 +72,84 @@ class AnalyzedSection {
   final double end;
 }
 
+/// One tempo candidate, with the signals that can tell a real bar from half of one.
+///
+/// `fit` is the old test (share of chord changes landing on a bar line) and it cannot separate the
+/// grids on chord-per-bar piano: a change every 8 beats is a multiple of 4, so both grids score 1.0.
+/// The other three measure the thing the old test was standing in for.
+class GridSignal {
+  const GridSignal({
+    required this.bpm,
+    required this.fit,
+    required this.changesPerBar,
+    required this.bassPerBar,
+    required this.downbeatContrast,
+    required this.barChromaRatio,
+    required this.barChromaNext,
+    required this.barChromaSkip,
+    required this.onsetCoverage,
+    required this.smoothShare,
+    required this.smoothParity,
+    required this.bars,
+  });
+
+  final double bpm;
+  final double fit;
+
+  /// Chord changes per bar: about 1 when the grid is right, about 0.5 when the bars are half length.
+  final double changesPerBar;
+
+  /// Bass-note changes per bar, the same shape of measure on the left hand.
+  final double bassPerBar;
+
+  /// How much stronger the downbeats are on one bar parity than the other. On a doubled grid the
+  /// real downbeat lands on every second bar, so this is large; on the right grid it is near 1.
+  final double downbeatContrast;
+
+  /// One-bar chroma distance over two-bar chroma distance. Near 1 when the harmony changes at every
+  /// bar; lower when each bar is half of a chord, which is what a doubled grid would do.
+  final double barChromaRatio;
+
+  /// Mean chroma distance to the next bar (one bar away), and to the bar after that (two away).
+  final double barChromaNext;
+  final double barChromaSkip;
+
+  /// Share of beats that carry an onset above half the average beat onset.
+  final double onsetCoverage;
+
+  /// Bar-level chord changes per bar after removing single-beat chord excursions, and the share of
+  /// those changes that sit on one bar parity.
+  final double smoothShare;
+  final double smoothParity;
+
+  final int bars;
+
+  Map<String, Object> toJson() => {
+        'bpm': bpm,
+        'fit': fit,
+        'changesPerBar': changesPerBar,
+        'bassPerBar': bassPerBar,
+        'downbeatContrast': downbeatContrast,
+        'ratio': barChromaRatio,
+        'd1': barChromaNext,
+        'd2': barChromaSkip,
+        'coverage': onsetCoverage,
+        'smoothShare': smoothShare,
+        'smoothParity': smoothParity,
+        'bars': bars,
+      };
+
+  @override
+  String toString() =>
+      'bpm ${bpm.toStringAsFixed(1)} bars $bars fit ${fit.toStringAsFixed(2)} '
+      'chg/bar ${changesPerBar.toStringAsFixed(2)} bass/bar ${bassPerBar.toStringAsFixed(2)} '
+      'contrast ${downbeatContrast.toStringAsFixed(2)} '
+      'd1/d2 ${barChromaRatio.toStringAsFixed(2)} '
+      'd1 ${barChromaNext.toStringAsFixed(3)} d2 ${barChromaSkip.toStringAsFixed(3)} '
+      'cover ${onsetCoverage.toStringAsFixed(2)} '
+      'smooth ${smoothShare.toStringAsFixed(2)}/${smoothParity.toStringAsFixed(2)}';
+}
+
 class Analyzer {
   Analyzer({this.sampleRate = 22050, this.hop = 512, this.win = 2048});
 
@@ -230,8 +308,6 @@ class Analyzer {
   /// is also periodic. The decision between the two is made later, against where the chords change:
   /// periodicity alone cannot tell a slow bar from two fast ones.
   List<double> _tempoCandidates(List<double> onsets, double frameRate) {
-    const minBpm = 60.0;
-    const maxBpm = 180.0;
     final minLag = (frameRate * 60 / maxBpm).floor();
     final maxLag = (frameRate * 60 / minBpm).ceil();
     var bestLag = minLag;
@@ -265,6 +341,188 @@ class Analyzer {
       if (fast > 0 && slow / fast >= halfTempoRatio) {
         out.add(60 * frameRate / slowLag);
       }
+    }
+    return out;
+  }
+
+  /// The signals for every tempo candidate, for measurement. Production uses [_weigh] on the same
+  /// computation, so what the harness prints is what the analyser decides on.
+  List<GridSignal> gridSignals(Float64List pcm) {
+    final fft = _Fft(win);
+    final frames = _spectra(pcm, fft);
+    if (frames.isEmpty) return const [];
+    final frameRate = sampleRate / hop;
+    final onsets = _onsetEnvelope(frames);
+    final chroma = _chroma(frames, fft);
+    return [for (final c in _weigh(onsets, chroma, frameRate)) c.signal];
+  }
+
+  List<_Cand> _weigh(List<double> onsets, List<Float64List> chroma, double frameRate) {
+    final out = <_Cand>[];
+    for (final bpm in _tempoCandidates(onsets, frameRate)) {
+      final beats = _trackBeats(onsets, frameRate, bpm);
+      final chords = _chords(chroma, _bassFrames, beats, frameRate);
+      final bars = beats.length >= 8 ? beats.length ~/ 4 : 0;
+      var changes = 0;
+      for (var i = 1; i < chords.length; i++) {
+        if (chords[i].chord != chords[i - 1].chord) changes++;
+      }
+      var bassChanges = 0;
+      for (var i = 1; i < _bassPerBeat.length; i++) {
+        if (_bassPerBeat[i] != _bassPerBeat[i - 1] && _bassPerBeat[i] >= 0) bassChanges++;
+      }
+
+      // average chroma per bar, normalised, for the self-similarity measures below
+      final barChroma = <List<double>>[];
+      for (var b = 0; b * 4 + 4 < beats.length; b++) {
+        final from = beats[b * 4].round();
+        final to = beats[b * 4 + 4].round();
+        if (from < 0 || to > chroma.length || to <= from) continue;
+        final acc = List<double>.filled(12, 0);
+        for (var f = from; f < to; f++) {
+          for (var k = 0; k < 12; k++) {
+            acc[k] += chroma[f][k];
+          }
+        }
+        var norm = 0.0;
+        for (var k = 0; k < 12; k++) {
+          norm += acc[k] * acc[k];
+        }
+        norm = math.sqrt(norm);
+        if (norm <= 0) continue;
+        for (var k = 0; k < 12; k++) {
+          acc[k] /= norm;
+        }
+        barChroma.add(acc);
+      }
+      double distance(int a, int b) {
+        if (a < 0 || b >= barChroma.length) return 0;
+        var dot = 0.0;
+        for (var k = 0; k < 12; k++) {
+          dot += barChroma[a][k] * barChroma[b][k];
+        }
+        return 1 - dot;
+      }
+
+      // How different the next bar is (one bar away) against two bars away. A chord-per-bar piece
+      // on the right grid changes at every bar, so the two are alike; on a doubled grid the next
+      // bar is the other half of the same chord, so one-bar distance collapses.
+      var d1 = 0.0, n1 = 0, d2 = 0.0, n2 = 0;
+      for (var b = 0; b + 1 < barChroma.length; b++) {
+        d1 += distance(b, b + 1);
+        n1++;
+      }
+      for (var b = 0; b + 2 < barChroma.length; b++) {
+        d2 += distance(b, b + 2);
+        n2++;
+      }
+      d1 = n1 == 0 ? 0 : d1 / n1;
+      d2 = n2 == 0 ? 0 : d2 / n2;
+      final ratio = d2 > 1e-6 ? d1 / d2 : 1.0;
+
+      // The chord sequence with single-beat excursions removed: a chord has to last two beats
+      // before it counts as a change. Measured separately from the production sequence so the
+      // effect of the smoothing can be seen before it is adopted.
+      final smoothed = <String>[];
+      {
+        final runs = <List<Object>>[]; // [name, length]
+        for (final c in chords) {
+          if (runs.isNotEmpty && runs.last[0] == c.chord) {
+            runs.last[1] = (runs.last[1] as int) + 1;
+          } else {
+            runs.add(<Object>[c.chord, 1]);
+          }
+        }
+        for (var i = 0; i < runs.length; i++) {
+          if ((runs[i][1] as int) >= 2 || runs.length == 1) continue;
+          final prev = i > 0 ? runs[i - 1][0] as String : null;
+          final next = i + 1 < runs.length ? runs[i + 1][0] as String : null;
+          runs[i][0] = prev ?? next ?? runs[i][0];
+        }
+        for (final r in runs) {
+          for (var k = 0; k < (r[1] as int); k++) {
+            smoothed.add(r[0] as String);
+          }
+        }
+      }
+      final smoothBarChords = <String>[];
+      for (var b = 0; b * 4 + 4 < beats.length; b++) {
+        final counts = <String, int>{};
+        for (var i = b * 4; i < b * 4 + 4 && i < smoothed.length; i++) {
+          counts[smoothed[i]] = (counts[smoothed[i]] ?? 0) + 1;
+        }
+        if (counts.isEmpty) continue;
+        var bestName = '';
+        var bestCount = -1;
+        for (final e in counts.entries) {
+          if (e.value > bestCount) {
+            bestCount = e.value;
+            bestName = e.key;
+          }
+        }
+        smoothBarChords.add(bestName);
+      }
+      var smoothChanges = 0;
+      var smoothEven = 0;
+      for (var b = 1; b < smoothBarChords.length; b++) {
+        if (smoothBarChords[b] == smoothBarChords[b - 1]) continue;
+        smoothChanges++;
+        if (b.isEven) smoothEven++;
+      }
+      final smoothShare = smoothChanges / math.max(1, smoothBarChords.length - 1);
+      final smoothParity = smoothChanges == 0
+          ? 0.5
+          : math.max(smoothEven, smoothChanges - smoothEven) / smoothChanges;
+
+      // downbeat energy, split by bar parity
+      final even = <double>[];
+      final odd = <double>[];
+      for (var b = 0; b * 4 < beats.length; b++) {
+        final idx = beats[b * 4].round();
+        if (idx < 0 || idx >= onsets.length) continue;
+        (b.isEven ? even : odd).add(onsets[idx]);
+      }
+      double mean(List<double> v) => v.isEmpty ? 0 : v.reduce((a, b) => a + b) / v.length;
+      final e = mean(even);
+      final o = mean(odd);
+
+      // How many beats actually carry an onset. A grid at the subdivision level puts an onset on
+      // nearly every beat; a real beat grid leaves some beats empty.
+      final atBeats = <double>[];
+      for (var b = 0; b < beats.length; b++) {
+        final idx = beats[b].round();
+        if (idx < 0 || idx >= onsets.length) continue;
+        atBeats.add(onsets[idx]);
+      }
+      final avgOnset = mean(atBeats);
+      var covered = 0;
+      for (final v in atBeats) {
+        if (v > avgOnset * 0.5) covered++;
+      }
+      final coverage = atBeats.isEmpty ? 0.0 : covered / atBeats.length;
+      final lo = math.min(e, o);
+      final hi = math.max(e, o);
+      final contrast = lo > 1e-9 ? hi / lo : (hi > 0 ? 99.0 : 1.0);
+
+      out.add(_Cand(
+        bpm: bpm,
+        beats: beats,
+        chords: chords,
+        signal: GridSignal(
+          bpm: bpm,
+          fit: _gridFit(chords, beats),
+          changesPerBar: bars == 0 ? 0 : changes / bars,
+          bassPerBar: bars == 0 ? 0 : bassChanges / bars,
+          downbeatContrast: contrast,
+          barChromaRatio: ratio,
+          barChromaNext: d1,
+          barChromaSkip: d2,
+          onsetCoverage: coverage,
+          smoothShare: smoothShare,
+          smoothParity: smoothParity,
+          bars: bars,
+        ),
+      ));
     }
     return out;
   }
@@ -389,6 +647,15 @@ class Analyzer {
   /// How periodic the half-tempo pulse has to be, relative to the beat the tracker found, before the
   /// slower pulse is taken as the beat.
   static double halfTempoRatio = 0.8;
+
+  /// The tempo range the autocorrelation searches. The old floor was 60 BPM, which meant a piece
+  /// slower than that could never be offered its own tempo as a candidate at all: seven of the
+  /// twelve doubled Lieder pieces sit between 36 and 56 BPM.
+  static double minBpm = 30.0;
+  static double maxBpm = 200.0;
+
+  /// How far two bars' average chroma have to differ before the harmony is called changed.
+  static double barChangeThreshold = 0.06;
 
   /// How much a chord keeps when its root is not the loudest note in the bar. A first-inversion
   /// chord has its third in the bass, and the templates only know root position, so a harsh penalty
@@ -991,7 +1258,7 @@ class Analyzer {
       return [AnalyzedSection(label: 'A', start: 0, end: chroma.length / frameRate)];
     }
     // novelty: distance between the average chroma of consecutive 4-bar windows
-    final barLen = 4;
+    const barLen = 4;
     final scores = <double>[];
     for (var i = barLen; i < beats.length - barLen; i += barLen) {
       final a = _avgChroma(chroma, frameRate, beats[i - barLen], beats[i]);
@@ -1190,4 +1457,19 @@ Float64List? decodeWav(Uint8List bytes, {int targetRate = 22050}) {
     out[i] = mono[i0] * (1 - frac) + mono[i1] * frac;
   }
   return out;
+}
+
+/// A tempo candidate with the grid it produces, so the decision can keep both.
+class _Cand {
+  _Cand({
+    required this.bpm,
+    required this.beats,
+    required this.chords,
+    required this.signal,
+  });
+
+  final double bpm;
+  final List<double> beats;
+  final List<_ChordFrame> chords;
+  final GridSignal signal;
 }

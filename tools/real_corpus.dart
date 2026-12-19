@@ -31,6 +31,10 @@ void main(List<String> args) {
   if (ratio != null) Analyzer.halfTempoRatio = ratio;
   final base = double.tryParse(Platform.environment['ROOTBASE'] ?? '');
   if (base != null) Analyzer.rootPresenceBase = base;
+  final mn = double.tryParse(Platform.environment['MINBPM'] ?? '');
+  if (mn != null) Analyzer.minBpm = mn;
+  final mx = double.tryParse(Platform.environment['MAXBPM'] ?? '');
+  if (mx != null) Analyzer.maxBpm = mx;
   if (Platform.environment['WIDE'] == '1') Analyzer.wideVocabulary = true;
   final prior = double.tryParse(Platform.environment['PRIOR'] ?? '');
   if (prior != null) Analyzer.rareChordPrior = prior;
