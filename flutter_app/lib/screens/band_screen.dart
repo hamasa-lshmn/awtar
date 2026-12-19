@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -103,34 +104,64 @@ class _BandScreenState extends State<BandScreen> {
     'بيانو': (21, 108), // A0-C8
   };
 
-  /// The line moved into the instrument's range by whole octaves, and how far it had to move.
-  ({List<int> notes, int shift}) _fit(List<int> notes, String instrument) {
-    final range = instrument == 'غنا' ? _voiceOptions[_voiceRange].$2 : _ranges[instrument];
-    if (range == null || notes.isEmpty) return (notes: notes, shift: 0);
-    var shift = 0;
-    List<int> moved(int by) => [for (final n in notes) n + by * 12];
-    var current = notes;
-    while (current.any((n) => n < range.$1) && shift < 4) {
-      shift++;
-      current = moved(shift);
+  /// The line moved into the instrument's range by whole octaves.
+  ///
+  /// The span decides the advice, not the position. A line wider than the range cannot be played in
+  /// it in any octave, and that is the only case where changing key is the answer. Otherwise the
+  /// octave that leaves the fewest notes outside wins, the one nearest the middle of the range on a
+  /// tie, and anything still outside is counted rather than judged.
+  ({List<int> notes, int shift, int span, int outside, bool tooWide}) _fit(
+      List<int> notes, (int, int) range) {
+    if (notes.isEmpty) {
+      return (notes: notes, shift: 0, span: 0, outside: 0, tooWide: false);
     }
-    while (current.any((n) => n > range.$2) && shift > -4) {
-      shift--;
-      current = moved(shift);
+    final span = notes.reduce(math.max) - notes.reduce(math.min);
+    final width = range.$2 - range.$1;
+    final middle = (range.$1 + range.$2) / 2;
+    var bestShift = 0;
+    var bestOutside = 1 << 30;
+    var bestDistance = double.infinity;
+    for (var step = -4; step <= 4; step++) {
+      final moved = [for (final n in notes) n + step * 12];
+      final outside = moved.where((n) => n < range.$1 || n > range.$2).length;
+      final centre = (moved.reduce(math.min) + moved.reduce(math.max)) / 2;
+      final distance = (centre - middle).abs();
+      if (outside < bestOutside || (outside == bestOutside && distance < bestDistance)) {
+        bestOutside = outside;
+        bestDistance = distance;
+        bestShift = step;
+      }
     }
-    return (notes: current, shift: shift);
+    return (
+      notes: [for (final n in notes) n + bestShift * 12],
+      shift: bestShift,
+      span: span,
+      outside: bestOutside,
+      tooWide: span > width,
+    );
   }
 
   String _lineText(List<int> notes) =>
       notes.take(16).map((n) => '${_noteNames[n % 12]}${n ~/ 12 - 1}').join(' ');
 
-  String _rangeNote(String instrument, int shift, bool fits) {
+  String _rangeNote(String instrument,
+      ({List<int> notes, int shift, int span, int outside, bool tooWide}) fit) {
     final range = instrument == 'غنا' ? _voiceOptions[_voiceRange].$2 : _ranges[instrument]!;
     final low = '${_noteNames[range.$1 % 12]}${range.$1 ~/ 12 - 1}';
     final high = '${_noteNames[range.$2 % 12]}${range.$2 ~/ 12 - 1}';
-    if (!fits) return 'السطر أوسع من مدى $instrument ($low–$high)، فمحتاج تغيير المقام مش أوكتاف.';
-    if (shift == 0) return 'مدى $instrument $low–$high، والسطر جواه زي ما هو.';
-    return 'مدى $instrument $low–$high. السطر اتنقل ${shift > 0 ? 'أوكتاف لفوق' : 'أوكتاف لتحت'}${shift.abs() > 1 ? ' ×${shift.abs()}' : ''}.';
+    final head = 'مدى $instrument $low–$high.';
+    if (fit.tooWide) {
+      return '$head السطر عرضه ${fit.span} نصف تون، أوسع من المدى، فمحتاج تغيير المقام.';
+    }
+    if (fit.shift == 0) {
+      return fit.outside == 0
+          ? '$head والسطر جواه زي ما هو.'
+          : '$head وفيه ${fit.outside} نغمة بره المدى.';
+    }
+    final dir = fit.shift > 0 ? 'أوكتاف لفوق' : 'أوكتاف لتحت';
+    final times = fit.shift.abs() > 1 ? ' ×${fit.shift.abs()}' : '';
+    final tail = fit.outside == 0 ? '' : ' وفيه ${fit.outside} نغمة بره المدى.';
+    return '$head السطر اتنقل $dir$times.$tail';
   }
 
   /// The notes of the line that fall inside these bars, as MIDI, so each card can move them.
@@ -203,18 +234,12 @@ class _BandScreenState extends State<BandScreen> {
 
   List<_Part> _parts(List<Bar> bars) {
     final chords = _chordsFor(bars);
+    final first = bars.isEmpty ? '—' : bars.first.parts.first.chord;
     final rawNotes = _lineMidis(bars);
-    final fluteFit = _fit(rawNotes, 'فلوت');
-    final voiceFit = _fit(rawNotes, 'غنا');
+    final fluteFit = _fit(rawNotes, _ranges['فلوت']!);
+    final voiceFit = _fit(rawNotes, _voiceOptions[_voiceRange].$2);
     final fluteLine = _lineText(fluteFit.notes);
     final voiceLine = _lineText(voiceFit.notes);
-    final fluteFits = rawNotes.isEmpty ||
-        (fluteFit.notes.every((n) => n >= _ranges['فلوت']!.$1 && n <= _ranges['فلوت']!.$2));
-    final voiceRange = _voiceOptions[_voiceRange].$2;
-    final voiceFits =
-        rawNotes.isEmpty || voiceFit.notes.every((n) => n >= voiceRange.$1 && n <= voiceRange.$2);
-    final first = bars.isEmpty ? '—' : bars.first.parts.first.chord;
-    final lowest = _lowestRoot(bars);
     return [
       _Part(
         name: 'فلوت',
@@ -222,7 +247,7 @@ class _BandScreenState extends State<BandScreen> {
         detail: fluteLine.isEmpty ? chords : fluteLine,
         note: fluteLine.isEmpty
             ? 'مفيش سطر أعلى واضح في المقاطع دي، فالفلوت يمشي على نغمات الكورد.'
-            : 'السطر الأعلى من نفس التسجيل. ${_rangeNote('فلوت', fluteFit.shift, fluteFits)} أول كورد $first.',
+            : 'السطر الأعلى من نفس التسجيل. ${_rangeNote('فلوت', fluteFit)} أول كورد $first.',
       ),
       _Part(
         name: 'بيانو',
@@ -242,7 +267,7 @@ class _BandScreenState extends State<BandScreen> {
         detail: voiceLine.isEmpty ? chords : voiceLine,
         note: voiceLine.isEmpty
             ? 'الكورد بيتغير تحت الكلمة مش فوقها: علامة الكورد عند أول كلمة في البار.'
-            : '${_rangeNote('غنا', voiceFit.shift, voiceFits)} والكورد بيتغير تحت الكلمة.',
+            : '${_rangeNote('غنا', voiceFit)} والكورد بيتغير تحت الكلمة.',
       ),
     ];
   }
