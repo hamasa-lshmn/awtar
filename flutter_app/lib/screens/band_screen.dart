@@ -228,29 +228,6 @@ class _BandScreenState extends State<BandScreen> {
     return out.join(' · ');
   }
 
-  /// The guitar part as the player reads it: the shape, not the chord name.
-  String _shapesFor(List<Bar> bars) {
-    final seen = <String>[];
-    for (final b in bars) {
-      for (final p in b.parts) {
-        if (!seen.contains(p.chord)) seen.add(p.chord);
-      }
-    }
-    return seen
-        .take(5)
-        .map((c) => '$c ${_shapeText(c)}')
-        .join(' · ');
-  }
-
-  String _shapeText(String chord) {
-    final shape = voicingFor(chord);
-    final out = <String>[];
-    for (final f in shape) {
-      out.add(f == null ? 'x' : '$f');
-    }
-    return out.reversed.join(''); // low E first, the way a shape is written
-  }
-
   /// One entry per beat in the window: whether the analysis heard a stroke there, and which way the
   /// hand is moving. The direction alternates from the down stroke on the first struck beat of the
   /// bar, because that is how a hand moves; the strokes themselves are the analysis' own.
@@ -309,7 +286,7 @@ class _BandScreenState extends State<BandScreen> {
       PartSheet(
         name: 'جيتار',
         role: 'الإيقاع',
-        line: shapesLine(bars, _shapeText),
+        line: shapesLine(bars),
         note: 'الأشكال المفتوحة اللي بتتعزف: من الوتر التخين للأرفع، x يعني وتر مش بيتضرب. '
             'والسهام تحت هي اللي التحليل سمعه في التسجيل.',
         strokes: _strokes(bars),

@@ -1,5 +1,6 @@
 import '../arrange/arrangement.dart' show chordTones, nearestPitch, pitchClass;
 import '../models/song_analysis.dart';
+import '../widgets/fretboard.dart' show voicingFor;
 
 const _names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
@@ -86,8 +87,32 @@ String _inversionName(String chord, int bassPc) {
   };
 }
 
+/// A chord's fingering the way a guitarist writes it: low E first, x for a string left out.
+String shapeText(String chord) {
+  final shape = voicingFor(chord);
+  final out = <String>[];
+  for (final fret in shape) {
+    out.add(fret == null ? 'x' : '$fret');
+  }
+  return out.reversed.join('');
+}
+
 /// The guitar part as a player reads it: the shape, not the chord name.
-String shapesLine(List<Bar> bars, String Function(String) shapeText, {int max = 5}) {
+String shapesLine(List<Bar> bars, {String Function(String)? shapeText, int max = 5}) {
+  final shape = shapeText ?? (c) => '';
+  if (shapeText == null) {
+    return _guitarRows(bars, max);
+  }
+  final seen = <String>[];
+  for (final b in bars) {
+    for (final p in b.parts) {
+      if (!seen.contains(p.chord)) seen.add(p.chord);
+    }
+  }
+  return seen.take(max).map((c) => '$c ${shape(c)}').join(' · ');
+}
+
+String _guitarRows(List<Bar> bars, int max) {
   final seen = <String>[];
   for (final b in bars) {
     for (final p in b.parts) {

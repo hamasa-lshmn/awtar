@@ -166,8 +166,8 @@ double _paintChart(Canvas canvas, List<Bar> bars, double left, double top, doubl
   for (var i = 0; i < bars.length; i += perRow) {
     final row = bars.sublist(i, (i + perRow).clamp(0, bars.length));
     for (var j = 0; j < row.length; j++) {
-      // right to left, the way the sheet reads
-      final x = left + width - boxWidth - j * (boxWidth + gap);
+      // time runs left to right, whatever the language of the page
+      final x = left + j * (boxWidth + gap);
       canvas.drawRect(Rect.fromLTWH(x, y, boxWidth, rowHeight), rule);
       final bar = row[j];
       final number = TextPainter(

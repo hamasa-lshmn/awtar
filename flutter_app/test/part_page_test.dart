@@ -75,7 +75,7 @@ void main() {
       PartSheet(
         name: 'جيتار',
         role: 'الإيقاع',
-        line: shapesLine(bars, (c) => 'x02210'),
+        line: shapesLine(bars),
         note: 'الأشكال المفتوحة.',
         strokes: [
           for (var i = 0; i < 24; i++)
