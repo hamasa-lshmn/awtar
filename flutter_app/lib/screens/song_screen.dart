@@ -323,7 +323,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     if (song != null && _playing && song.bars.isNotEmpty) {
       final idx = song.bars.indexWhere((b) => pos >= b.start && pos < b.end);
       if (idx >= 0) {
-        final target = idx ~/ SheetPainter.barsPerPage;
+        final target = idx ~/ SheetPainter.barsPerPageFor(song);
         if (target != _page) {
           _page = target;
           if (_pageCtrl.hasClients) {
@@ -567,14 +567,6 @@ class _Notebook extends StatelessWidget {
           ),
         ),
 
-        // ---------- the living string, in ink ----------
-        SizedBox(
-          height: 58,
-          child: CustomPaint(
-            painter: InkStringPainter(rms: rms + kick, centroid: centroid, position: position, reveal: reveal),
-          ),
-        ),
-
         // ---------- the sheet: one readable window at a time, never the whole song ----------
         Expanded(
           child: PageView.builder(
@@ -798,54 +790,6 @@ class _MarkPainter extends CustomPainter {
   bool shouldRepaint(covariant _MarkPainter old) => old.kind != kind;
 }
 
-/// Six strings drawn as ink lines: thickness from the string, amplitude from the real RMS,
-/// wobble from the spectral centroid. No glow, no gradient — a pen that moves.
-class InkStringPainter extends CustomPainter {
-  InkStringPainter({required this.rms, required this.centroid, required this.position, required this.reveal});
-
-  final double rms;
-  final double centroid;
-  final double position;
-  final double reveal;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final left = 22.0;
-    final right = size.width - 22;
-    final top = size.height * 0.22;
-    final gap = size.height * 0.11;
-    for (var i = 0; i < 6; i++) {
-      final y = top + i * gap;
-      final amplitude = (0.6 + rms * 5.5) * (0.5 + 0.5 * (i / 5));
-      final path = Path();
-      const segments = 40;
-      for (var k = 0; k <= segments; k++) {
-        final t = k / segments;
-        final x = left + (right - left) * t;
-        final env = math.sin(math.pi * t);
-        final wobble = math.sin(t * math.pi * 2 * (1.6 + centroid * 2.4) + position * 2.1 + i * 0.7);
-        final dy = wobble * amplitude * env * reveal;
-        if (k == 0) {
-          path.moveTo(x, y + dy);
-        } else {
-          path.lineTo(x, y + dy);
-        }
-      }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.7 + (5 - i) * 0.22
-          ..color = kInk.withValues(alpha: 0.55 + 0.25 * (i / 5)),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant InkStringPainter old) =>
-      old.rms != rms || old.centroid != centroid || old.position != position || old.reveal != reveal;
-}
-
 /// The sheet: bar numbers, chord symbols in Amiri, a six-line tab staff carrying each chord's
 /// voicing, confidence as the chord's underline (solid / dashed / dotted), the playhead in
 /// pencil red, and a hand-drawn circle around the chord being played.
@@ -877,17 +821,27 @@ class SheetPainter extends CustomPainter {
   final double beatPhase;
   final bool isDownbeat;
 
-  static const barsPerPage = 4;
+  /// Bars on a page. Four when the music is one chord to a bar, three when a bar has to hold four
+  /// chords: the type stays the same size and the page holds fewer bars, rather than the other way
+  /// round.
+  static int barsPerPageFor(SongAnalysis song) {
+    var most = 1;
+    for (final b in song.bars) {
+      final n = b.parts.length;
+      if (n > most) most = n;
+    }
+    return most >= 4 ? 3 : 4;
+  }
 
   /// The bars on one page: a window, never the whole song.
   static List<Bar> barsForPage(SongAnalysis song, int page) {
-    final start = page * barsPerPage;
+    final start = page * barsPerPageFor(song);
     if (start >= song.bars.length) return const [];
-    final end = (start + barsPerPage).clamp(0, song.bars.length);
+    final end = (start + barsPerPageFor(song)).clamp(0, song.bars.length);
     return song.bars.sublist(start, end);
   }
 
-  static int pageCount(SongAnalysis song) => (song.bars.length / barsPerPage).ceil();
+  static int pageCount(SongAnalysis song) => (song.bars.length / barsPerPageFor(song)).ceil();
 
   /// Which bar sits under a tap on this page.
   static int barIndexAt(Offset p, Size size, SongAnalysis song, int page) {
@@ -898,7 +852,7 @@ class SheetPainter extends CustomPainter {
     if (bars.isEmpty) return -1;
     final slotW = (right - left) / bars.length;
     final inPage = ((p.dx - left) / slotW).floor().clamp(0, bars.length - 1);
-    return page * barsPerPage + inPage;
+    return page * barsPerPageFor(song) + inPage;
   }
 
   @override
@@ -921,7 +875,15 @@ class SheetPainter extends CustomPainter {
     final inner = size.height - barNoH - 26;
     final chordH = inner * 0.36;
     final staffH = inner * 0.54;
-    final slotW = usable / bars.length;
+    final perPage = barsPerPageFor(song);
+    final slotW = usable / perPage;
+    // one type size for the whole sheet: set by the narrowest slot the busiest bar needs, and never
+    // varied per bar. If that makes the type too small the page holds fewer bars instead.
+    var mostParts = 1;
+    for (final b in song.bars) {
+      mostParts = math.max(mostParts, b.parts.length);
+    }
+    final sheetChordSize = _fitChordSize('maj7', slotW / mostParts - 10, chordH);
 
     for (var b = 0; b < bars.length; b++) {
       final bar = bars[b];
@@ -956,51 +918,10 @@ class SheetPainter extends CustomPainter {
         deg.paint(canvas, Offset(x0 + slotW - 6 - deg.width, top));
       }
 
-      // the chords of this bar, each sized to its own stretch: a bar can hold one, two or four
+      // the chords of this bar, all at the sheet's one type size
       final parts = bar.parts;
-      final land = isCurrent ? (0.92 + 0.08 * landing) : 1.0;
       final barSpan = math.max(0.05, bar.end - bar.start);
       final staffTop = top + barNoH + chordH + 8;
-      final stringGap = staffH / 5;
-
-      // staff lines once per bar, the numbers once per chord
-      for (var i = 0; i < 6; i++) {
-        final y = staffTop + i * stringGap;
-        canvas.drawLine(
-          Offset(x0 + 2, y),
-          Offset(x0 + 2 + (slotW - 10) * barReveal, y),
-          Paint()
-            ..strokeWidth = 0.8
-            ..color = kInk.withValues(alpha: 0.45),
-        );
-      }
-
-      // one size for every chord in the bar, set by the narrowest of them: a bar of four chords
-      // with one huge chord and three cramped ones reads as an accident, not a chart
-      double fitSize(String text, double maxWidth) {
-        // capped so a bar of one chord and a bar of four do not look like two different charts
-        var size = math.min(34.0, (chordH * 0.78).clamp(20.0, 44.0) * land);
-        while (size > 12) {
-          final tp = TextPainter(
-            text: TextSpan(
-                text: text,
-                style: TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: size)),
-            textDirection: TextDirection.ltr,
-            maxLines: 1,
-          )..layout();
-          if (tp.width <= maxWidth - 12) break;
-          size -= 1;
-        }
-        return size;
-      }
-
-      var barChordSize = math.min(34.0, (chordH * 0.78).clamp(20.0, 44.0) * land);
-      for (final part in parts) {
-        final f0 = ((part.start - bar.start) / barSpan).clamp(0.0, 1.0);
-        final f1 = ((part.end - bar.start) / barSpan).clamp(0.0, 1.0);
-        barChordSize = math.min(
-            barChordSize, fitSize(shapeFor(part.chord, capo), math.max(18.0, (f1 - f0) * slotW)));
-      }
 
       for (var pi = 0; pi < parts.length; pi++) {
         final part = parts[pi];
@@ -1010,7 +931,6 @@ class SheetPainter extends CustomPainter {
         final pw = math.max(18.0, (f1 - f0) * slotW);
         final isCurrentPart = position >= part.start && position < part.end;
 
-        // the chord, at the bar's shared size, so the four of them read as one row
         final displayChord = shapeFor(part.chord, capo);
         final chord = TextPainter(
           text: TextSpan(
@@ -1018,7 +938,7 @@ class SheetPainter extends CustomPainter {
             style: TextStyle(
               fontFamily: 'Amiri',
               fontWeight: FontWeight.w700,
-              fontSize: barChordSize,
+              fontSize: sheetChordSize,
               color: kInk.withValues(alpha: 0.12 + 0.88 * barReveal),
             ),
           ),
@@ -1040,17 +960,16 @@ class SheetPainter extends CustomPainter {
           sounding.paint(canvas, Offset(cx + (chord.width - sounding.width) / 2, cy + chord.height - 2));
         }
 
-        // confidence underline under the chord, in ink
-        final markY = top + barNoH + chordH - 6;
+        // confidence underline under the chord, where there is room for it to mean something
         final markW = math.min(chord.width, pw - 10);
         final markX = cx + (chord.width - markW) / 2;
-        final hasRoom = pw >= 34;
+        final markY = cy + chord.height + 2;
         final band = part.confidence >= 0.62
             ? ConfidenceBand.sure
             : part.confidence >= 0.42
                 ? ConfidenceBand.unsure
                 : ConfidenceBand.guessing;
-        if (hasRoom) {
+        if (pw >= 34) {
           _confidenceMark(canvas, Offset(markX, markY), markW, band, barReveal);
         }
 
@@ -1058,69 +977,6 @@ class SheetPainter extends CustomPainter {
         final isTapped = bar.index - 1 == tappedBar;
         if ((isCurrentPart && playing) || (isTapped && pi == 0)) {
           _pencilCircle(canvas, Rect.fromLTWH(cx - 6, cy - 4, chord.width + 12, chord.height + 6));
-        }
-
-        // The neck sketch is one column per bar, not one per chord: four columns of numbers in a
-        // bar's width was unreadable at 390, measured on a still. The column shows the chord under
-        // the playhead while playing, and the bar's first chord otherwise.
-        final activePart = parts.firstWhere(
-          (p) => position >= p.start && position < p.end,
-          orElse: () => parts.first,
-        );
-        if (!identical(activePart, part)) {
-          // nothing to draw here: the numbers belong to the bar's column, not to each chord
-        } else {
-        final shape = voicingFor(part.chord);
-        final colX = x0 + slotW / 2;
-        final played = <int>[for (var i = 0; i < 6; i++) if (shape[i] != null) i];
-        var litIndex = -1;
-        var litFade = 0.0;
-        if (isCurrentPart && playing && played.isNotEmpty) {
-          final partLen = math.max(0.05, part.end - part.start);
-          final phase = ((position - part.start) / (partLen / 2)).clamp(0.0, 1.999);
-          final strum = (phase * played.length).floor() % played.length;
-          litIndex = played[strum];
-          litFade = 1 - ((phase * played.length) % 1.0);
-        }
-        for (var i = 0; i < 6; i++) {
-          final fret = shape[i];
-          if (fret == null) continue;
-          final y = staffTop + i * stringGap;
-          final lit = i == litIndex;
-          final tp = TextPainter(
-            text: TextSpan(
-              text: '$fret',
-              style: TextStyle(
-                fontFamily: 'TabMono',
-                fontSize: math.min(11.0, stringGap * 1.35),
-                color: lit ? kAccent : kInk.withValues(alpha: 0.25 + 0.75 * barReveal),
-              ),
-            ),
-            textDirection: TextDirection.ltr,
-          )..layout();
-          if (lit) {
-            canvas.drawCircle(
-              Offset(colX, y),
-              math.min(stringGap * 0.95, 9) * (0.85 + 0.15 * litFade),
-              Paint()..color = kAccent.withValues(alpha: 0.10 + 0.12 * litFade),
-            );
-          }
-          canvas.drawRect(
-            Rect.fromCenter(center: Offset(colX, y), width: tp.width + 3, height: tp.height * 0.9),
-            Paint()..color = kPaper,
-          );
-          tp.paint(canvas, Offset(colX - tp.width / 2, y - tp.height / 2));
-          if (lit) {
-            canvas.drawLine(
-              Offset(colX - 16, y),
-              Offset(colX + 16, y),
-              Paint()
-                ..strokeWidth = 1.6
-                ..color = kAccent.withValues(alpha: 0.35 * litFade),
-            );
-          }
-        }
-
         }
 
         // a hairline between two chords of the same bar, so the split is visible even in ink
@@ -1134,6 +990,26 @@ class SheetPainter extends CustomPainter {
           );
         }
       }
+
+      // one fretboard sketch per bar: the chord under the playhead, with a nut, strings and frets,
+      // so it reads as a neck and not as numbers on paper
+      final activePart = parts.firstWhere(
+        (p) => position >= p.start && position < p.end,
+        orElse: () => parts.first,
+      );
+      final neckH = (staffH * 0.40).clamp(60.0, 92.0);
+      final neckW = math.min(neckH * 0.86, slotW - 24);
+      _fretSketch(
+        canvas,
+        Rect.fromCenter(
+          center: Offset(x0 + slotW / 2, staffTop + staffH * 0.5),
+          width: neckW,
+          height: neckH,
+        ),
+        voicingFor(activePart.chord),
+        barReveal,
+        isCurrent,
+      );
 
       // barline
       canvas.drawLine(
@@ -1152,10 +1028,10 @@ class SheetPainter extends CustomPainter {
       for (var i = 0; i < song.beats.length; i++) {
         final t = song.beats[i];
         final idx = song.bars.indexWhere((b) => t >= b.start && t < b.end);
-        if (idx < 0 || idx ~/ barsPerPage != page) continue;
+        if (idx < 0 || idx ~/ barsPerPageFor(song) != page) continue;
         final local = ((stampReveal * song.beats.length) - i).clamp(0.0, 1.0);
         if (local <= 0) continue;
-        final inPage = idx - page * barsPerPage;
+        final inPage = idx - page * barsPerPageFor(song);
         final bar = song.bars[idx];
         final bx = left + inPage * slotW + ((t - bar.start) / (bar.end - bar.start)) * slotW;
         final h = 6 * Curves.easeOutBack.transform(local);
@@ -1180,8 +1056,8 @@ class SheetPainter extends CustomPainter {
 
     // playhead: a pencil line down the current bar, when it is on this page
     final currentIdx = song.bars.indexWhere((b) => position >= b.start && position < b.end);
-    if (currentIdx >= 0 && currentIdx ~/ barsPerPage == page) {
-      final inPage = currentIdx - page * barsPerPage;
+    if (currentIdx >= 0 && currentIdx ~/ barsPerPageFor(song) == page) {
+      final inPage = currentIdx - currentIdx ~/ barsPerPageFor(song) * barsPerPageFor(song);
       final bar = song.bars[currentIdx];
       final frac = ((position - bar.start) / (bar.end - bar.start)).clamp(0.0, 1.0);
       final x = left + inPage * slotW + frac * slotW;
@@ -1192,6 +1068,87 @@ class SheetPainter extends CustomPainter {
           ..strokeWidth = 1.4
           ..color = kAccent.withValues(alpha: 0.85),
       );
+    }
+  }
+
+  /// The largest type size at which the widest chord name fits a slot [maxWidth] wide.
+  double _fitChordSize(String widest, double maxWidth, double chordH) {
+    var size = math.min(34.0, (chordH * 0.78).clamp(20.0, 44.0));
+    while (size > 11) {
+      final tp = TextPainter(
+        text: TextSpan(
+            text: widest,
+            style: TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: size)),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      if (tp.width <= maxWidth) break;
+      size -= 1;
+    }
+    return size;
+  }
+
+  /// A chord diagram, at the size a chord chart is actually read: a nut, four or five fret
+  /// spaces, six strings, a dot on each fingered note, a ring for an open string and a cross for a
+  /// muted one. The chord under the playhead is in pencil red; the others are in ink.
+  void _fretSketch(Canvas canvas, Rect area, List<int?> shape, double reveal, bool isActive) {
+    final fretted = [for (final f in shape) if (f != null && f > 0) f];
+    final top = fretted.isEmpty ? 0 : fretted.reduce(math.min);
+    final bottom = fretted.isEmpty ? 3 : fretted.reduce(math.max);
+    // a shape high on the neck is drawn from the fret it starts on, like a chord chart does
+    final fromFret = bottom <= 4 ? 0 : top - 1;
+    final shown = (bottom - fromFret + 1).clamp(4, 5);
+    final fh = area.height / shown;
+    final dx = area.width / 5;
+    final ink = kInk.withValues(alpha: 0.2 + (isActive ? 0.65 : 0.4) * reveal);
+    final wire = ink.withValues(alpha: ink.a * 0.55);
+    final dot = (isActive ? kAccent : kInk).withValues(alpha: 0.35 + 0.55 * reveal);
+
+    // nut, heavier than a fret wire, then the fret spaces below it
+    canvas.drawLine(
+      Offset(area.left - 1.5, area.top),
+      Offset(area.right + 1.5, area.top),
+      Paint()
+        ..strokeWidth = 2.2
+        ..color = ink
+        ..strokeCap = StrokeCap.round,
+    );
+    for (var k = 1; k <= shown; k++) {
+      final y = area.top + k * fh;
+      canvas.drawLine(Offset(area.left, y), Offset(area.right, y), Paint()
+        ..strokeWidth = 0.6
+        ..color = wire);
+    }
+    for (var i = 0; i < 6; i++) {
+      final x = area.right - i * dx; // thin e on the right, low E on the left
+      canvas.drawLine(Offset(x, area.top), Offset(x, area.top + shown * fh), Paint()
+        ..strokeWidth = 0.6
+        ..color = wire);
+    }
+
+    final r = math.min(dx * 0.40, fh * 0.30);
+    for (var i = 0; i < 6; i++) {
+      final fret = shape[i];
+      final x = area.right - i * dx; // thin e on the right, low E on the left
+      final markerY = area.top - fh * 0.42;
+      if (fret == null) {
+        final c = r * 0.8;
+        final p = Paint()
+          ..strokeWidth = 1.0
+          ..color = ink;
+        canvas.drawLine(Offset(x - c, markerY - c), Offset(x + c, markerY + c), p);
+        canvas.drawLine(Offset(x + c, markerY - c), Offset(x - c, markerY + c), p);
+        continue;
+      }
+      if (fret == 0) {
+        canvas.drawCircle(Offset(x, markerY), r * 0.85, Paint()
+          ..color = ink
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.0);
+        continue;
+      }
+      final y = area.top + (fret - fromFret - 0.5) * fh;
+      canvas.drawCircle(Offset(x, y), r, Paint()..color = dot);
     }
   }
 
