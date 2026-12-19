@@ -9,6 +9,7 @@ import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -25,6 +26,10 @@ import java.util.concurrent.Executors
  */
 class MainActivity : FlutterActivity() {
     private val channelName = "awtar/decode"
+
+    // The player's own choices (which key or maqam a song is read in) live in one small JSON file
+    // in the app's private directory. No database, no plugin, no permission.
+    private val stateChannelName = "awtar/state"
     private val pickRequest = 4711
     private var pendingPick: MethodChannel.Result? = null
     private val worker = Executors.newSingleThreadExecutor()
@@ -69,6 +74,39 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, stateChannelName)
+            .setMethodCallHandler { call, result ->
+                val key = call.argument<String>("key")
+                if (key == null) {
+                    result.error("no_key", "no key given", null)
+                    return@setMethodCallHandler
+                }
+                worker.execute {
+                    try {
+                        val file = File(filesDir, "awtar-state.json")
+                        val json = if (file.exists() && file.length() > 0) JSONObject(file.readText()) else JSONObject()
+                        when (call.method) {
+                            "load" -> main.post {
+                                result.success(if (json.has(key)) json.getString(key) else null)
+                            }
+                            "save" -> {
+                                json.put(key, call.argument<String>("value") ?: "")
+                                file.writeText(json.toString())
+                                main.post { result.success(true) }
+                            }
+                            "remove" -> {
+                                json.remove(key)
+                                file.writeText(json.toString())
+                                main.post { result.success(true) }
+                            }
+                            else -> main.post { result.notImplemented() }
+                        }
+                    } catch (e: Exception) {
+                        main.post { result.error("state_failed", e.message ?: "state failed", null) }
+                    }
                 }
             }
     }

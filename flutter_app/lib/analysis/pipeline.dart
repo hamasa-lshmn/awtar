@@ -120,7 +120,7 @@ class Analyzer {
     final bpm = _tempo(onsets, frameRate);
     final beats = _trackBeats(onsets, frameRate, bpm);
     final chroma = _chroma(frames, fft);
-    final chords = _chords(chroma, beats, frameRate);
+    final chords = _chords(chroma, _bassFrames, beats, frameRate);
     final key = _key(chroma);
     final sections = _sections(chroma, frameRate, beats, frameRate);
 
@@ -281,15 +281,83 @@ class Analyzer {
 
   // ---------------------------------------------------------------- chroma
 
-  List<Float64List> _chroma(List<Float64List> frames, _Fft fft) {
-    final out = <Float64List>[];
+  /// How the spectrum becomes twelve pitch classes.
+  ///
+  /// A note played on a guitar arrives with its overtones, and an overtone is a real bin at a
+  /// frequency that is also some other note's fundamental — E's third harmonic sits exactly on B.
+  /// Crediting every bin as if it were a fundamental is what made a C chord read as Cmaj7 and an F
+  /// chord read as Am7 on the demo recording: the seventh and the sixth were overtones, not notes.
+  ///
+  /// So the pitch classes are built the other way round: for every candidate fundamental in the
+  /// guitar's register, sum the magnitudes at its own harmonics, and take the strongest octave for
+  /// each pitch class. A note that is only there as an overtone scores below the note that owns it,
+  /// because its own harmonics are missing.
+  static double harmonicDecay = 0.55;
+  static int harmonics = 4;
+  static int lowestMidi = 36; // C2
+  static int highestMidi = 88; // E6
+  static bool maxOverOctaves = true;
+  /// Which chroma runs. Measured over the corpus and the demo recording (tools/sweep.dart): the
+  /// candidate fold gets the corpus roots to 100% but costs the seventh chords, which is a bad
+  /// trade for real music, and neither fold fixes the demo, whose bar grid starts about 0.6 s
+  /// early. The defaults are the measured best, not a guess.
+  static bool candidateFold = false;
+  static int bassHighestMidi = 55; // G3: the register a chord's root lives in
+  static double bassBonus = 0.0;
+  static double seventhWeight = 1.0;
+
+  List<Float64List>? _foldTable;
+  int _foldWin = 0;
+  int _foldVersion = -1;
+
+  /// Forget the cached harmonic table. Only the measurement harness calls this, after changing a
+  /// tuning knob between runs.
+  static void resetTuning() {
+    _tuningVersion++;
+  }
+
+  static int _tuningVersion = 0;
+
+  /// For each candidate note: the (bin, weight) pairs of its first harmonics.
+  List<Float64List> _fold(int bins) {
+    if (_foldTable != null && _foldWin == win && _foldVersion == _tuningVersion) return _foldTable!;
+    _foldVersion = _tuningVersion;
     final binHz = sampleRate / win;
+    final table = <Float64List>[];
+    for (var midi = lowestMidi; midi <= highestMidi; midi++) {
+      final pairs = Float64List(harmonics * 2);
+      for (var h = 1; h <= harmonics; h++) {
+        final hz = 440.0 * math.pow(2, (midi - 69) / 12.0) * h;
+        final k = (hz / binHz).round();
+        pairs[(h - 1) * 2] = k.toDouble();
+        pairs[(h - 1) * 2 + 1] = math.pow(harmonicDecay, h - 1).toDouble() * (k < bins ? 1.0 : 0.0);
+      }
+      table.add(pairs);
+    }
+    _foldTable = table;
+    _foldWin = win;
+    return table;
+  }
+
+  /// The loudest pitch class in the bass register, per frame: a chord's root is normally its
+  /// lowest sounding note, and that is the cheapest evidence the twelve-bin chroma throws away.
+  List<Float64List> _bassFrames = const [];
+
+  List<Float64List> bassFrames(Float64List pcm) {
+    final fft = _Fft(win);
+    _chroma(_spectra(pcm, fft), fft);
+    return _bassFrames;
+  }
+
+  /// The first chroma: every bin credited to the fundamentals it could belong to. Kept so the
+  /// measurement harness can compare the two on the same audio; [candidateFold] picks which runs.
+  List<Float64List> _chromaByBin(List<Float64List> frames) {
+    final binHz = sampleRate / win;
+    final out = <Float64List>[];
+    final bass = <Float64List>[];
+    const harmonicWeights = [1.0, 0.5, 0.33, 0.25];
     for (final mag in frames) {
       final chroma = Float64List(12);
-      // Harmonic folding: a bin contributes to the pitch classes of its fundamental and of the
-      // fundamentals it could be a harmonic of (f, f/2, f/3, f/4), so overtones reinforce the note
-      // they belong to instead of polluting the octave above.
-      const harmonicWeights = [1.0, 0.5, 0.33, 0.25];
       for (var k = 1; k < mag.length; k++) {
         final hz = k * binHz;
         if (hz < 60 || hz > 2000) continue;
@@ -303,8 +371,8 @@ class Analyzer {
         }
       }
       var sum = 0.0;
-      for (final v in chroma) {
-        sum += v;
+      for (var i = 0; i < 12; i++) {
+        sum += chroma[i];
       }
       if (sum > 0) {
         for (var i = 0; i < 12; i++) {
@@ -312,13 +380,57 @@ class Analyzer {
         }
       }
       out.add(chroma);
+      bass.add(Float64List.fromList(chroma));
     }
+    _bassFrames = bass;
+    return out;
+  }
+
+  List<Float64List> _chroma(List<Float64List> frames, _Fft fft) {
+    if (!candidateFold) return _chromaByBin(frames);
+    final out = <Float64List>[];
+    final bass = <Float64List>[];
+    final table = _fold(frames.isEmpty ? win ~/ 2 : frames.first.length);
+    for (final mag in frames) {
+      final chroma = Float64List(12);
+      final low = Float64List(12);
+      for (var i = 0; i < table.length; i++) {
+        final midi = lowestMidi + i;
+        final pairs = table[i];
+        var score = 0.0;
+        for (var h = 0; h < harmonics; h++) {
+          final k = pairs[h * 2].toInt();
+          if (k <= 0 || k >= mag.length) continue;
+          score += mag[k] * pairs[h * 2 + 1];
+        }
+        final pc = ((midi % 12) + 12) % 12;
+        if (maxOverOctaves) {
+          if (score > chroma[pc]) chroma[pc] = score;
+        } else {
+          chroma[pc] += score;
+        }
+        if (midi <= bassHighestMidi && score > low[pc]) low[pc] = score;
+      }
+      var sum = 0.0;
+      for (var i = 0; i < 12; i++) {
+        sum += chroma[i];
+      }
+      if (sum > 0) {
+        for (var i = 0; i < 12; i++) {
+          chroma[i] /= sum;
+        }
+      }
+      out.add(chroma);
+      bass.add(low);
+    }
+    _bassFrames = bass;
     return out;
   }
 
   // ---------------------------------------------------------------- chords
 
-  List<_ChordFrame> _chords(List<Float64List> chroma, List<double> beats, double frameRate) {
+  List<_ChordFrame> _chords(
+      List<Float64List> chroma, List<Float64List> bass, List<double> beats, double frameRate) {
     // average chroma per beat, then Viterbi over the 12 major and 12 minor triads
     final names = <String>[];
     final templates = <List<double>>[];
@@ -352,7 +464,7 @@ class Analyzer {
       for (final pc in e.value) {
         dom7[pc] = 1;
       }
-      dom7[(e.value[0] + 10) % 12] = 1;
+      dom7[(e.value[0] + 10) % 12] = seventhWeight;
       names.add('${e.key}7');
       templates.add(dom7);
       roots.add(e.value[0]);
@@ -361,7 +473,7 @@ class Analyzer {
       for (final pc in e.value) {
         maj7[pc] = 1;
       }
-      maj7[(e.value[0] + 11) % 12] = 1;
+      maj7[(e.value[0] + 11) % 12] = seventhWeight;
       names.add('${e.key}maj7');
       templates.add(maj7);
       roots.add(e.value[0]);
@@ -372,13 +484,14 @@ class Analyzer {
       }
       min7[e.value[1]] = 0; // major third off
       min7[(e.value[0] + 3) % 12] = 1; // minor third on
-      min7[(e.value[0] + 10) % 12] = 1;
+      min7[(e.value[0] + 10) % 12] = seventhWeight;
       names.add('${e.key}m7');
       templates.add(min7);
       roots.add(e.value[0]);
     }
 
     final perBeat = <Float64List>[];
+    final bassPerBeat = <int>[];
     for (var i = 0; i < beats.length - 1; i++) {
       final a = (beats[i] * frameRate).round();
       final b = (beats[i + 1] * frameRate).round();
@@ -396,6 +509,25 @@ class Analyzer {
         }
       }
       perBeat.add(acc);
+
+      // the bass note of the beat: the pitch class that stays loudest in the low register
+      final low = Float64List(12);
+      var lowCount = 0;
+      for (var f = a; f < b && f < bass.length; f++) {
+        for (var k = 0; k < 12; k++) {
+          low[k] += bass[f][k];
+        }
+        lowCount++;
+      }
+      var bestPc = -1;
+      var bestLow = 0.0;
+      for (var k = 0; k < 12; k++) {
+        if (low[k] > bestLow) {
+          bestLow = low[k];
+          bestPc = k;
+        }
+      }
+      bassPerBeat.add(lowCount == 0 ? -1 : bestPc);
     }
 
     final n = perBeat.length;
@@ -434,6 +566,11 @@ class Analyzer {
         }
         if (maxBin > 0) {
           score *= 0.25 + 0.75 * (perBeat[i][roots[c]] / maxBin);
+        }
+        // a chord whose root is the note actually sounding lowest in the bass is the chord the ear
+        // hears; without this, C over a loud E reads as Em and F over a loud A reads as Am
+        if (bassPerBeat[i] >= 0 && bassPerBeat[i] == roots[c]) {
+          score *= 1 + bassBonus;
         }
         scores[i][c] = score;
       }

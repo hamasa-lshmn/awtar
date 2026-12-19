@@ -5,3 +5,11 @@ keystore.properties
 mobile/www/
 mobile/android/
 .DS_Store
+
+# Flutter
+flutter_app/.dart_tool/
+flutter_app/build/
+flutter_app/android/
+flutter_app/web/
+flutter_app/.flutter-plugins
+flutter_app/.flutter-plugins-dependencies

@@ -65,7 +65,9 @@ jobs:
 
       - name: Test
         working-directory: flutter_app
-        run: flutter test || echo "no tests yet"
+        # a failing test fails the build: this used to swallow failures with `|| echo`, which is
+        # how four broken tests sat in the repo while the build went green
+        run: flutter test
 
       - name: Build debug APK
         working-directory: flutter_app

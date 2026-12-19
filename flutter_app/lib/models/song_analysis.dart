@@ -10,6 +10,7 @@ class Bar {
     required this.end,
     required this.chord,
     required this.confidence,
+    this.degree,
   });
 
   final int index;
@@ -17,6 +18,19 @@ class Bar {
   final double end;
   final String chord;
   final double confidence;
+
+  /// Which degree of the chosen key or maqam this bar's chord sits on, 1..7, when the player has
+  /// overridden the key. Null means the analysis' own reading, or a chord outside the mode.
+  final int? degree;
+
+  Bar copyWith({String? chord, int? degree}) => Bar(
+        index: index,
+        start: start,
+        end: end,
+        chord: chord ?? this.chord,
+        confidence: confidence,
+        degree: degree ?? this.degree,
+      );
 
   /// Confidence bands. Three levels, and the UI must show the band three ways
   /// (colour + strip pattern + motion), never colour alone.
@@ -120,6 +134,24 @@ class SongAnalysis {
         sections: (json['sections'] as List).map((e) => Section.fromJson(e as Map<String, dynamic>)).toList(),
         maqam: (json['maqam'] as List).map((e) => MaqamGuess.fromJson(e as Map<String, dynamic>)).toList(),
         note: json['note'] as String,
+      );
+
+  /// The same song with the player's key override applied: renamed bars, the chosen key, and the
+  /// degree each bar sits on.
+  SongAnalysis copyWith({List<Bar>? bars, String? key}) => SongAnalysis(
+        id: id,
+        title: title,
+        duration: duration,
+        bpm: bpm,
+        tempoStable: tempoStable,
+        tempoConfidence: tempoConfidence,
+        beats: beats,
+        bars: bars ?? this.bars,
+        key: key ?? this.key,
+        keyConfidence: keyConfidence,
+        sections: sections,
+        maqam: maqam,
+        note: note,
       );
 
   /// The bar that contains [position], or the last bar before it.

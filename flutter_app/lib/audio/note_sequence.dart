@@ -14,6 +14,7 @@ class NoteSequencePlayer {
   final AudioPlayer _player = AudioPlayer();
   Timer? _timer;
   bool _stopped = false;
+  bool _disposed = false;
 
   bool get playing => _timer != null;
 
@@ -41,10 +42,13 @@ class NoteSequencePlayer {
     _timer?.cancel();
     _timer = null;
     _player.stop();
-    onIndex(-1);
+    // a screen that is going away must not be told to rebuild: dispose() calls stop(), and a
+    // setState on a widget that is being unmounted is an error
+    if (!_disposed) onIndex(-1);
   }
 
   void dispose() {
+    _disposed = true;
     stop();
     _player.dispose();
   }

@@ -6,6 +6,11 @@ import 'package:awtar/theory/scales.dart';
 
 void main() {
   testWidgets('the reference screen has both tabs and the scales content', (tester) async {
+    // a tall surface, so every scale row is laid out and findable: a lazily built list would
+    // otherwise only have the rows that fit a phone-shaped test window
+    tester.view.physicalSize = const Size(1000, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(const MaterialApp(home: ReferenceScreen()));
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -29,7 +34,9 @@ void main() {
 
     // the selected scale is spelled out for the selected root: C major by default
     expect(find.text('ماچور من دو'), findsOneWidget);
-    expect(find.textContaining('W W H W W W H'), findsOneWidget);
+    // the pattern in tones and semitones, in both notations, on the selected scale
+    expect(find.textContaining('W W H W W W H'), findsWidgets);
+    expect(find.textContaining('ت · ت · ن'), findsOneWidget);
     for (final note in ['دو', 'ري', 'مي', 'فا', 'صول', 'لا', 'سي']) {
       expect(find.text(note), findsWidgets);
     }
@@ -39,6 +46,9 @@ void main() {
   });
 
   testWidgets('changing the root respells the scale', (tester) async {
+    tester.view.physicalSize = const Size(1000, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(const MaterialApp(home: ReferenceScreen()));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('السكيلز'));

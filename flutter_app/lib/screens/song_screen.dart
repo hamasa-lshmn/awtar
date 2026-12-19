@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart' show rootBundle;
 
 import '../audio/chord_synth.dart';
 import '../tab/capo.dart';
@@ -11,6 +13,10 @@ import 'analyse_screen.dart';
 import 'tuner_screen.dart';
 import '../models/envelope.dart';
 import '../models/song_analysis.dart';
+import '../storage/song_key_store.dart';
+import '../theory/keys.dart';
+import '../theory/scales.dart' show scales;
+import 'key_sheet.dart';
 import '../widgets/fretboard.dart';
 
 // The musician's notebook: warm paper, ink, one pencil accent.
@@ -71,6 +77,13 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   int _page = 0;
   final PageController _pageCtrl = PageController();
 
+  /// The player's key/maqam override, the mode it resolves to, and the song as it is drawn once
+  /// the override is applied. All three are null until the player overrides something.
+  KeyOverride? _keyOverride;
+  SongAnalysis? _display;
+  DetectedKey? _detected;
+  List<Map<String, dynamic>>? _maqamat;
+
   @override
   void initState() {
     super.initState();
@@ -88,6 +101,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
         _env = widget.initialEnvelope;
       });
       if (widget.revealOnStart) _reveal.forward();
+      await _restoreKey();
       return;
     }
     try {
@@ -101,9 +115,96 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
         _env = results[1] as Envelope;
       });
       if (widget.revealOnStart) _reveal.forward();
+      await _restoreKey();
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
+  }
+
+  // ---------------------------------------------------------------- key / maqam override
+
+  List<Mode> get _allModes => [
+        for (final s in scales) Mode.fromScale(s),
+        for (final m in _maqamat ?? const <Map<String, dynamic>>[]) Mode.fromMaqam(m),
+      ];
+
+  Mode? _modeById(String id) {
+    for (final m in _allModes) {
+      if (m.id == id) return m;
+    }
+    return null;
+  }
+
+  Future<void> _loadMaqamData() async {
+    if (_maqamat != null) return;
+    try {
+      final raw = await rootBundle.loadString('assets/data/maqamat.json');
+      _maqamat = (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
+    } catch (_) {
+      _maqamat = const [];
+    }
+  }
+
+  /// Bring back the key this song was last read in, if the player set one.
+  Future<void> _restoreKey() async {
+    final song = _song;
+    if (song == null) return;
+    final detected = DetectedKey.parse(song.key);
+    await _loadMaqamData();
+    final stored = await SongKeyStore.load(song);
+    final mode = stored == null ? null : _modeById(stored.modeId);
+    if (!mounted) return;
+    setState(() {
+      _detected = detected;
+      if (stored != null && mode != null) {
+        _keyOverride = stored;
+        _display = _applyKeyTo(song, mode, stored.root, correct: stored.correct);
+      }
+    });
+  }
+
+  /// The same song, renamed through the chosen mode: every bar gets its new chord name and the
+  /// degree of the mode it sits on. The tab follows because it is drawn from these names.
+  SongAnalysis _applyKeyTo(SongAnalysis song, Mode mode, int root, {bool correct = false}) {
+    final keyed = applyKey([for (final b in song.bars) b.chord], mode, root, correct: correct);
+    return song.copyWith(
+      key: keyed.label,
+      bars: [
+        for (var i = 0; i < song.bars.length; i++)
+          song.bars[i].copyWith(chord: keyed.bars[i].chord, degree: keyed.bars[i].degree),
+      ],
+    );
+  }
+
+  Future<void> _chooseKey() async {
+    final song = _song;
+    final detected = _detected ?? (song == null ? null : DetectedKey.parse(song.key));
+    if (song == null || detected == null) return;
+    await _loadMaqamData();
+    if (!mounted) return;
+    final choice = await showKeySheet(
+      context,
+      detected: detected,
+      chords: [for (final b in song.bars) b.chord],
+      current: _keyOverride,
+    );
+    if (choice == null || !mounted) return;
+    final chosen = choice.override;
+    if (chosen == null) {
+      setState(() {
+        _keyOverride = null;
+        _display = null;
+      });
+      await SongKeyStore.save(song, null);
+      return;
+    }
+    final mode = _modeById(chosen.modeId);
+    if (mode == null) return;
+    setState(() {
+      _keyOverride = chosen;
+      _display = _applyKeyTo(song, mode, chosen.root, correct: chosen.correct);
+    });
+    await SongKeyStore.save(song, chosen);
   }
 
   @override
@@ -225,7 +326,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final song = _song;
+    final song = _display ?? _song;
     final env = _env;
 
     return Scaffold(
@@ -257,6 +358,10 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
                           onSeek: _seek,
                           capo: _capo,
                           onCapo: (c) => setState(() => _capo = c),
+                          detectedLabel: _detected?.label ?? '',
+                          overrideActive: _keyOverride != null,
+                          onKey: _chooseKey,
+                          onKeyReset: _keyOverride == null ? null : _chooseKey,
                           pageCtrl: _pageCtrl,
                           page: _page,
                           onPage: (p) => setState(() => _page = p),
@@ -286,6 +391,10 @@ class _Notebook extends StatelessWidget {
     required this.onSeek,
     required this.capo,
     required this.onCapo,
+    required this.detectedLabel,
+    required this.overrideActive,
+    required this.onKey,
+    required this.onKeyReset,
     required this.pageCtrl,
     required this.page,
     required this.onPage,
@@ -306,6 +415,13 @@ class _Notebook extends StatelessWidget {
   final void Function(double seconds) onSeek;
   final int capo;
   final void Function(int capo) onCapo;
+
+  /// The key the analysis named, shown small under the override so the player can always see what
+  /// the app heard before they changed it.
+  final String detectedLabel;
+  final bool overrideActive;
+  final VoidCallback onKey;
+  final VoidCallback? onKeyReset;
   final PageController pageCtrl;
   final int page;
   final void Function(int page) onPage;
@@ -368,10 +484,66 @@ class _Notebook extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              Text(
-                '${song.bpm.toStringAsFixed(0)} نبضة · ${song.key} · ${song.tempoStable ? "إيقاع ثابت" : "إيقاع مش ثابت"}',
-                style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft),
+              // bpm · the key this song is being read in · tempo. The key is a control: tap it to
+              // say which key or maqam the chords should be read against.
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('${song.bpm.toStringAsFixed(0)} نبضة',
+                      style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
+                  const Text(' · ',
+                      style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
+                  GestureDetector(
+                    onTap: onKey,
+                    behavior: HitTestBehavior.opaque,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            song.key,
+                            style: const TextStyle(
+                              fontFamily: 'PlexArabic',
+                              fontSize: 11.5,
+                              color: kInk,
+                              decoration: TextDecoration.underline,
+                              decorationStyle: TextDecorationStyle.dotted,
+                              decorationColor: kInkSoft,
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          const Text('✎',
+                              style: TextStyle(fontSize: 10, color: kAccent, height: 1.1)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Text(' · ${song.tempoStable ? "إيقاع ثابت" : "إيقاع مش ثابت"}',
+                      style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
+                ],
               ),
+              if (overrideActive)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'التحليل قال $detectedLabel — المفتاح ده اختيارك',
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 9.5, color: kInkSoft),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      GestureDetector(
+                        onTap: onKeyReset,
+                        child: const Text('غيّر',
+                            style: TextStyle(fontFamily: 'PlexArabic', fontSize: 9.5, color: kAccent)),
+                      ),
+                    ],
+                  ),
+                ),
               const SizedBox(height: 12),
               // the rule draws itself, like a line pulled with a ruler
               Align(
@@ -754,6 +926,23 @@ class SheetPainter extends CustomPainter {
       )..layout();
       no.paint(canvas, Offset(x0 + 2, top));
 
+      // the bar's degree in the key the player chose, on the same line as the bar number: the
+      // visible proof that the chart is being read against their key, not the analysis' one
+      if (bar.degree != null) {
+        final deg = TextPainter(
+          text: TextSpan(
+            text: '${bar.degree}',
+            style: TextStyle(
+              fontFamily: 'TabMono',
+              fontSize: 9,
+              color: kAccent.withValues(alpha: 0.35 + 0.65 * barReveal),
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        deg.paint(canvas, Offset(x0 + slotW - 6 - deg.width, top));
+      }
+
       // the chord: one per bar, sized to the slot so it can never overlap its neighbour
       final displayChord = shapeFor(bar.chord, capo);
       final land = isCurrent ? (0.92 + 0.08 * landing) : 1.0;
@@ -972,6 +1161,7 @@ class SheetPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant SheetPainter old) =>
+      old.song != song ||
       old.position != position ||
       old.reveal != reveal ||
       old.playing != playing ||
