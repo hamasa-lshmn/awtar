@@ -459,6 +459,34 @@ class _Notebook extends StatelessWidget {
   final int page;
   final void Function(int page) onPage;
 
+  /// The chord the playhead is on, as the shape to play (capo applied).
+  String _chordUnderPlayhead() {
+    for (final b in song.bars) {
+      if (position >= b.start && position < b.end) {
+        for (final p in b.parts) {
+          if (position >= p.start && position < p.end) {
+            return shapeFor(p.chord, capo);
+          }
+        }
+        return shapeFor(b.chord, capo);
+      }
+    }
+    return song.bars.isEmpty ? 'C' : shapeFor(song.bars.first.chord, capo);
+  }
+
+  /// The same chord as it sounds, which is what the capo line names.
+  String _soundingUnderPlayhead() {
+    for (final b in song.bars) {
+      if (position >= b.start && position < b.end) {
+        for (final p in b.parts) {
+          if (position >= p.start && position < p.end) return p.chord;
+        }
+        return b.chord;
+      }
+    }
+    return song.bars.isEmpty ? 'C' : song.bars.first.chord;
+  }
+
   @override
   Widget build(BuildContext context) {
     final bar = song.barAt(position);
@@ -621,46 +649,47 @@ class _Notebook extends StatelessWidget {
         // ---------- the sheet: one readable window at a time, never the whole song ----------
         Expanded(
           child: LayoutBuilder(builder: (context, box) {
-            final pageH = _SheetMetrics.of(box.maxWidth, song).height;
-            return Align(
-              alignment: Alignment.topCenter,
-              child: SizedBox(
-                height: pageH,
-                child: PageView.builder(
-                  controller: pageCtrl,
-                  onPageChanged: onPage,
-                  itemCount: SheetPainter.pageCount(song).clamp(1, 9999),
-                  itemBuilder: (context, i) {
-                    return GestureDetector(
-                      onTapDown: (details) {
-                        final box = context.findRenderObject() as RenderBox?;
-                        if (box == null) return;
-                        final idx = SheetPainter.barIndexAt(
-                            details.localPosition, box.size, song, i);
-                        if (idx >= 0) onPlayBar(idx);
-                      },
-                      behavior: HitTestBehavior.opaque,
-                      child: CustomPaint(
-                        painter: SheetPainter(
-                          song: song,
-                          tappedBar: tappedBar,
-                          page: i,
-                          capo: capo,
-                          position: position,
-                          reveal: reveal,
-                          playing: playing,
-                          landing: landing,
-                          beatPhase: _beatPhase(song, position),
-                          isDownbeat: _beatIndex(song, position) % 4 == 0,
-                        ),
-                        child: const SizedBox.expand(),
-                      ),
-                    );
+            final pageSize = Size(box.maxWidth, box.maxHeight);
+            return PageView.builder(
+              controller: pageCtrl,
+              onPageChanged: onPage,
+              itemCount: SheetPainter.pageCount(song, pageSize),
+              itemBuilder: (context, i) {
+                return GestureDetector(
+                  onTapDown: (details) {
+                    final box = context.findRenderObject() as RenderBox?;
+                    if (box == null) return;
+                    final idx = SheetPainter.barIndexAt(
+                        details.localPosition, box.size, song, i);
+                    if (idx >= 0) onPlayBar(idx);
                   },
-                ),
-              ),
+                  behavior: HitTestBehavior.opaque,
+                  child: CustomPaint(
+                    painter: SheetPainter(
+                      song: song,
+                      tappedBar: tappedBar,
+                      page: i,
+                      capo: capo,
+                      position: position,
+                      reveal: reveal,
+                      playing: playing,
+                      landing: landing,
+                      beatPhase: _beatPhase(song, position),
+                      isDownbeat: _beatIndex(song, position) % 4 == 0,
+                    ),
+                    child: const SizedBox.expand(),
+                  ),
+                );
+              },
             );
           }),
+        ),
+
+        // ---------- the shape of the chord under the playhead ----------
+        _NeckPanel(
+          chord: _chordUnderPlayhead(),
+          capo: capo,
+          sounding: _soundingUnderPlayhead(),
         ),
 
         // ---------- footer: legend + transport ----------
@@ -885,58 +914,50 @@ class _MarkPainter extends CustomPainter {
 
 /// One set of measurements for a sheet page, so the painter and the widget that sizes the page
 /// agree: a chord line, its diagram directly under it, then the beat marks and the rule. The page
-/// is exactly as tall as that, so it never ends in an empty band.
+/// One set of measurements for a sheet page: how many bars to a system, how many systems on the
+/// page, and one chord type size for the whole sheet. A system is a chord line with its beat marks
+/// and rule; nothing else sits in it, so the page carries eight to twelve bars at once.
 class _SheetMetrics {
   _SheetMetrics({
-    required this.perPage,
+    required this.perRow,
+    required this.rows,
     required this.slotW,
     required this.chordSize,
-    required this.chordH,
-    required this.staffTop,
-    required this.neckW,
-    required this.neckH,
+    required this.rowH,
   });
 
-  final int perPage;
+  final int perRow;
+  final int rows;
   final double slotW;
   final double chordSize;
-  final double chordH;
-  final double staffTop;
-  final double neckW;
-  final double neckH;
+  final double rowH;
 
   static const double left = 22.0;
-  static const double top = 6.0;
-  static const double barNoH = 16.0;
-  static const double gap = 24.0;
-  static const double below = 30.0;
+  static const double top = 4.0;
+  static const double barNoH = 14.0;
 
-  /// Height of a page: the chord line, the diagram, and the room the beat marks need.
-  double get height => staffTop + neckH + below;
+  /// The height one system needs to stay readable.
+  static const double rowContent = 96.0;
 
-  static _SheetMetrics of(double width, SongAnalysis song) {
-    final perPage = SheetPainter.barsPerPageFor(song);
-    final usable = width - left * 2;
-    final slotW = usable / perPage;
+  static _SheetMetrics of(double width, double height, SongAnalysis song) {
+    final perRow = SheetPainter.barsPerPageFor(song);
+    final slotW = (width - left * 2) / perRow;
     var mostParts = 1;
     for (final b in song.bars) {
       if (b.parts.length > mostParts) mostParts = b.parts.length;
     }
     // one type size for the whole sheet, set by the busiest bar
     final chordSize = SheetPainter.fitChordSize('maj7', slotW / mostParts - 10);
-    final chordH = chordSize * 1.32;
-    final staffTop = top + barNoH + chordH + gap;
-    // the diagram gets the width the slot allows; its height follows the chart's own proportions
-    final neckW = math.min(slotW - 14, 97.0);
-    final neckH = neckW * 1.35;
+    final wanted = (song.bars.length / perRow).ceil();
+    final fits = (height / rowContent).floor().clamp(1, 4);
+    final rows = math.max(1, math.min(wanted, fits));
+    final rowH = math.min(height / rows, 122.0);
     return _SheetMetrics(
-      perPage: perPage,
+      perRow: perRow,
+      rows: rows,
       slotW: slotW,
       chordSize: chordSize,
-      chordH: chordH,
-      staffTop: staffTop,
-      neckW: neckW,
-      neckH: neckH,
+      rowH: rowH,
     );
   }
 }
@@ -984,27 +1005,23 @@ class SheetPainter extends CustomPainter {
     return most >= 4 ? 3 : 4;
   }
 
-  /// The bars on one page: a window, never the whole song.
-  static List<Bar> barsForPage(SongAnalysis song, int page) {
-    final start = page * barsPerPageFor(song);
-    if (start >= song.bars.length) return const [];
-    final end = (start + barsPerPageFor(song)).clamp(0, song.bars.length);
-    return song.bars.sublist(start, end);
+  /// How many pages the song needs at this size: systems of bars, not one wall of slivers.
+  static int pageCount(SongAnalysis song, Size size) {
+    final m = _SheetMetrics.of(size.width, size.height, song);
+    return (song.bars.length / (m.perRow * m.rows)).ceil().clamp(1, 9999);
   }
-
-  static int pageCount(SongAnalysis song) =>
-      (song.bars.length / barsPerPageFor(song)).ceil();
 
   /// Which bar sits under a tap on this page.
   static int barIndexAt(Offset p, Size size, SongAnalysis song, int page) {
-    const left = 22.0;
-    final right = size.width - 22;
+    final m = _SheetMetrics.of(size.width, size.height, song);
+    const left = _SheetMetrics.left;
+    final right = size.width - left;
     if (p.dx < left || p.dx > right) return -1;
-    final bars = barsForPage(song, page);
-    if (bars.isEmpty) return -1;
-    final slotW = (right - left) / bars.length;
-    final inPage = ((p.dx - left) / slotW).floor().clamp(0, bars.length - 1);
-    return page * barsPerPageFor(song) + inPage;
+    final row = (p.dy / m.rowH).floor();
+    if (row < 0 || row >= m.rows) return -1;
+    final col = ((p.dx - left) / m.slotW).floor().clamp(0, m.perRow - 1);
+    final idx = page * m.perRow * m.rows + row * m.perRow + col;
+    return idx < song.bars.length ? idx : -1;
   }
 
   @override
@@ -1017,31 +1034,41 @@ class SheetPainter extends CustomPainter {
       canvas.translate(0, -lift);
     }
 
-    final bars = barsForPage(song, page);
-    if (bars.isEmpty) return;
+    final m = _SheetMetrics.of(size.width, size.height, song);
+    final pageStart = page * m.perRow * m.rows;
+    if (pageStart >= song.bars.length) return;
 
-    final m = _SheetMetrics.of(size.width, song);
+    for (var r = 0; r < m.rows; r++) {
+      final rowStart = pageStart + r * m.perRow;
+      if (rowStart >= song.bars.length) break;
+      final rowEnd = math.min(rowStart + m.perRow, song.bars.length);
+      canvas.save();
+      canvas.translate(0, r * m.rowH);
+      _paintRow(
+          canvas, song.bars.sublist(rowStart, rowEnd), rowStart, m, size.width);
+      canvas.restore();
+    }
+  }
+
+  /// One system: bar numbers, the bar's chords at the sheet's one type size, the hairline between
+  /// two chords of a bar, the beat marks and the rule.
+  void _paintRow(Canvas canvas, List<Bar> bars, int rowStart, _SheetMetrics m,
+      double width) {
     const left = _SheetMetrics.left;
-    final right = size.width - left;
-    final usable = right - left;
+    final right = width - left;
     const top = _SheetMetrics.top;
     const barNoH = _SheetMetrics.barNoH;
-    final chordH = m.chordH;
-    // the chord line and its diagram are one block: nothing below the diagram but the beat marks
-    final staffTop0 = m.staffTop;
-    final staffH = m.neckH;
-    final perPage = m.perPage;
     final slotW = m.slotW;
-    // one type size for the whole sheet: set by the busiest bar, never varied per bar
     final sheetChordSize = m.chordSize;
+    final ruleY = m.rowH - 18;
+    final bandTop = top + barNoH;
+    final bandH = math.max(24.0, ruleY - bandTop - 10);
 
     for (var b = 0; b < bars.length; b++) {
       final bar = bars[b];
       final x0 = left + b * slotW;
-      final isCurrent = position >= bar.start && position < bar.end;
       final barReveal = ((reveal - b * 0.06) / 0.4).clamp(0.0, 1.0);
 
-      final staffTop = staffTop0;
       // bar number
       final no = TextPainter(
         text: TextSpan(
@@ -1053,8 +1080,7 @@ class SheetPainter extends CustomPainter {
       )..layout();
       no.paint(canvas, Offset(x0 + 2, top));
 
-      // the bar's degree in the key the player chose, on the same line as the bar number: the
-      // visible proof that the chart is being read against their key, not the analysis' one
+      // the bar's degree in the key the player chose, on the same line as the bar number
       if (bar.degree != null) {
         final deg = TextPainter(
           text: TextSpan(
@@ -1097,7 +1123,7 @@ class SheetPainter extends CustomPainter {
           maxLines: 1,
         )..layout();
         final cx = px0 + (pw - chord.width) / 2;
-        final cy = top + barNoH + (chordH - chord.height) / 2;
+        final cy = bandTop + (bandH - chord.height) / 2;
         chord.paint(canvas, Offset(cx, cy));
 
         if (capo > 0) {
@@ -1142,8 +1168,8 @@ class SheetPainter extends CustomPainter {
         // a hairline between two chords of the same bar, so the split is visible even in ink
         if (pi > 0) {
           canvas.drawLine(
-            Offset(px0, top + barNoH),
-            Offset(px0, staffTop + staffH + 5),
+            Offset(px0, bandTop),
+            Offset(px0, ruleY),
             Paint()
               ..strokeWidth = 0.6
               ..color = kInk.withValues(alpha: 0.18),
@@ -1151,54 +1177,33 @@ class SheetPainter extends CustomPainter {
         }
       }
 
-      // one fretboard sketch per bar: the chord under the playhead, with a nut, strings and frets,
-      // so it reads as a neck and not as numbers on paper
-      final activePart = parts.firstWhere(
-        (p) => position >= p.start && position < p.end,
-        orElse: () => parts.first,
-      );
-      _fretSketch(
-        canvas,
-        Rect.fromLTWH(
-          x0 + (slotW - m.neckW) / 2,
-          staffTop + 2,
-          m.neckW,
-          m.neckH,
-        ),
-        voicingFor(activePart.chord),
-        barReveal,
-        isCurrent,
-      );
-
       // barline
       canvas.drawLine(
-        Offset(x0 + slotW - 1, top + barNoH),
-        Offset(x0 + slotW - 1, staffTop + staffH + 5),
+        Offset(x0 + slotW - 1, bandTop),
+        Offset(x0 + slotW - 1, ruleY),
         Paint()
           ..strokeWidth = 0.9
           ..color = kInk.withValues(alpha: 0.35),
       );
     }
 
-    // beat marks under the staff, for the beats that fall on this page
-    final staffTop = staffTop0;
+    // beat marks just above the rule, for the beats that fall in this system
     final stampReveal = ((reveal - 0.45) / 0.3).clamp(0.0, 1.0);
     if (stampReveal > 0) {
       for (var i = 0; i < song.beats.length; i++) {
         final t = song.beats[i];
         final idx = song.bars.indexWhere((b) => t >= b.start && t < b.end);
-        if (idx < 0 || idx ~/ barsPerPageFor(song) != page) continue;
+        if (idx < rowStart || idx >= rowStart + bars.length) continue;
         final local = ((stampReveal * song.beats.length) - i).clamp(0.0, 1.0);
         if (local <= 0) continue;
-        final inPage = idx - page * barsPerPageFor(song);
         final bar = song.bars[idx];
         final bx = left +
-            inPage * slotW +
+            (idx - rowStart) * slotW +
             ((t - bar.start) / (bar.end - bar.start)) * slotW;
-        final h = 6 * Curves.easeOutBack.transform(local);
+        final h = 7 * Curves.easeOutBack.transform(local);
         canvas.drawLine(
-          Offset(bx, staffTop + staffH + 2),
-          Offset(bx, staffTop + staffH + 2 + h),
+          Offset(bx, ruleY - 2),
+          Offset(bx, ruleY - 2 - h),
           Paint()
             ..strokeWidth = (i % 4 == 0) ? 1.4 : 0.9
             ..color = kInk.withValues(alpha: 0.5 * local),
@@ -1208,26 +1213,24 @@ class SheetPainter extends CustomPainter {
 
     // system rule
     canvas.drawLine(
-      Offset(left, staffTop + staffH + 5),
-      Offset(left + usable, staffTop + staffH + 5),
+      Offset(left, ruleY),
+      Offset(right, ruleY),
       Paint()
         ..strokeWidth = 1.1
         ..color = kInk.withValues(alpha: 0.5),
     );
 
-    // playhead: a pencil line down the current bar, when it is on this page
+    // playhead: a pencil line down the current bar, when it is in this system
     final currentIdx =
         song.bars.indexWhere((b) => position >= b.start && position < b.end);
-    if (currentIdx >= 0 && currentIdx ~/ barsPerPageFor(song) == page) {
-      final inPage = currentIdx -
-          currentIdx ~/ barsPerPageFor(song) * barsPerPageFor(song);
+    if (currentIdx >= rowStart && currentIdx < rowStart + bars.length) {
       final bar = song.bars[currentIdx];
       final frac =
           ((position - bar.start) / (bar.end - bar.start)).clamp(0.0, 1.0);
-      final x = left + inPage * slotW + frac * slotW;
+      final x = left + (currentIdx - rowStart) * slotW + frac * slotW;
       canvas.drawLine(
-        Offset(x, top + 2),
-        Offset(x, staffTop + staffH + 5),
+        Offset(x, top),
+        Offset(x, ruleY),
         Paint()
           ..strokeWidth = 1.4
           ..color = kAccent.withValues(alpha: 0.85),
@@ -1258,83 +1261,6 @@ class SheetPainter extends CustomPainter {
   /// A chord diagram, at the size a chord chart is actually read: a nut, four or five fret
   /// spaces, six strings, a dot on each fingered note, a ring for an open string and a cross for a
   /// muted one. The chord under the playhead is in pencil red; the others are in ink.
-  void _fretSketch(Canvas canvas, Rect area, List<int?> shape, double reveal,
-      bool isActive) {
-    final fretted = [
-      for (final f in shape)
-        if (f != null && f > 0) f
-    ];
-    final top = fretted.isEmpty ? 0 : fretted.reduce(math.min);
-    final bottom = fretted.isEmpty ? 3 : fretted.reduce(math.max);
-    // a shape high on the neck is drawn from the fret it starts on, like a chord chart does
-    final fromFret = bottom <= 4 ? 0 : top - 1;
-    final shown = (bottom - fromFret + 1).clamp(4, 5);
-    final fh = area.height / shown;
-    final dx = area.width / 5;
-    final ink = kInk.withValues(alpha: 0.2 + (isActive ? 0.65 : 0.4) * reveal);
-    final wire = ink.withValues(alpha: ink.a * 0.55);
-    final dot =
-        (isActive ? kAccent : kInk).withValues(alpha: 0.35 + 0.55 * reveal);
-
-    // nut, heavier than a fret wire, then the fret spaces below it
-    canvas.drawLine(
-      Offset(area.left - 1.5, area.top),
-      Offset(area.right + 1.5, area.top),
-      Paint()
-        ..strokeWidth = 2.2
-        ..color = ink
-        ..strokeCap = StrokeCap.round,
-    );
-    for (var k = 1; k <= shown; k++) {
-      final y = area.top + k * fh;
-      canvas.drawLine(
-          Offset(area.left, y),
-          Offset(area.right, y),
-          Paint()
-            ..strokeWidth = 0.6
-            ..color = wire);
-    }
-    for (var i = 0; i < 6; i++) {
-      final x = area.right - i * dx; // thin e on the right, low E on the left
-      canvas.drawLine(
-          Offset(x, area.top),
-          Offset(x, area.top + shown * fh),
-          Paint()
-            ..strokeWidth = 0.6
-            ..color = wire);
-    }
-
-    final r = math.min(dx * 0.40, fh * 0.30);
-    for (var i = 0; i < 6; i++) {
-      final fret = shape[i];
-      final x = area.right - i * dx; // thin e on the right, low E on the left
-      final markerY = area.top - fh * 0.42;
-      if (fret == null) {
-        final c = r * 0.8;
-        final p = Paint()
-          ..strokeWidth = 1.0
-          ..color = ink;
-        canvas.drawLine(
-            Offset(x - c, markerY - c), Offset(x + c, markerY + c), p);
-        canvas.drawLine(
-            Offset(x + c, markerY - c), Offset(x - c, markerY + c), p);
-        continue;
-      }
-      if (fret == 0) {
-        canvas.drawCircle(
-            Offset(x, markerY),
-            r * 0.85,
-            Paint()
-              ..color = ink
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.0);
-        continue;
-      }
-      final y = area.top + (fret - fromFret - 0.5) * fh;
-      canvas.drawCircle(Offset(x, y), r, Paint()..color = dot);
-    }
-  }
-
   void _confidenceMark(Canvas canvas, Offset at, double width,
       ConfidenceBand band, double reveal) {
     final p = Paint()
@@ -1419,4 +1345,151 @@ class _SeekPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SeekPainter old) => old.progress != progress;
+}
+
+/// A chord diagram at the size a chord chart is read: a nut, four or five fret spaces, six
+/// strings, a filled dot per fingered note, a ring for an open string and a cross for a muted one.
+/// Low E on the left, thin e on the right.
+void _drawNeck(
+    Canvas canvas, Rect area, List<int?> shape, double reveal, bool isActive) {
+  final fretted = [
+    for (final f in shape)
+      if (f != null && f > 0) f
+  ];
+  final top = fretted.isEmpty ? 0 : fretted.reduce(math.min);
+  final bottom = fretted.isEmpty ? 3 : fretted.reduce(math.max);
+  final fromFret = bottom <= 4 ? 0 : top - 1;
+  final shown = (bottom - fromFret + 1).clamp(4, 5);
+  final fh = area.height / shown;
+  final dx = area.width / 5;
+  final ink = kInk.withValues(alpha: 0.2 + (isActive ? 0.65 : 0.4) * reveal);
+  final wire = ink.withValues(alpha: ink.a * 0.55);
+  final dot =
+      (isActive ? kAccent : kInk).withValues(alpha: 0.35 + 0.55 * reveal);
+
+  canvas.drawLine(
+    Offset(area.left - 1.5, area.top),
+    Offset(area.right + 1.5, area.top),
+    Paint()
+      ..strokeWidth = 2.2
+      ..color = ink
+      ..strokeCap = StrokeCap.round,
+  );
+  for (var k = 1; k <= shown; k++) {
+    final y = area.top + k * fh;
+    canvas.drawLine(
+        Offset(area.left, y),
+        Offset(area.right, y),
+        Paint()
+          ..strokeWidth = 0.6
+          ..color = wire);
+  }
+  for (var i = 0; i < 6; i++) {
+    final x = area.right - i * dx; // thin e on the right, low E on the left
+    canvas.drawLine(
+        Offset(x, area.top),
+        Offset(x, area.top + shown * fh),
+        Paint()
+          ..strokeWidth = 0.6
+          ..color = wire);
+  }
+
+  final r = math.min(dx * 0.40, fh * 0.30);
+  for (var i = 0; i < 6; i++) {
+    final fret = shape[i];
+    final x = area.right - i * dx;
+    final markerY = area.top - fh * 0.42;
+    if (fret == null) {
+      final c = r * 0.8;
+      final p = Paint()
+        ..strokeWidth = 1.0
+        ..color = ink;
+      canvas.drawLine(
+          Offset(x - c, markerY - c), Offset(x + c, markerY + c), p);
+      canvas.drawLine(
+          Offset(x + c, markerY - c), Offset(x - c, markerY + c), p);
+      continue;
+    }
+    if (fret == 0) {
+      canvas.drawCircle(
+          Offset(x, markerY),
+          r * 0.85,
+          Paint()
+            ..color = ink
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.0);
+      continue;
+    }
+    final y = area.top + (fret - fromFret - 0.5) * fh;
+    canvas.drawCircle(Offset(x, y), r, Paint()..color = dot);
+  }
+}
+
+/// The shape of the chord under the playhead, in one panel above the transport. This is the thing a
+/// player looks at while playing, so it gets the room that per-bar diagrams used to spend.
+class _NeckPanel extends StatelessWidget {
+  const _NeckPanel(
+      {required this.chord, required this.capo, required this.sounding});
+
+  final String chord;
+  final int capo;
+  final String sounding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: kRule, width: 1)),
+      ),
+      padding: const EdgeInsets.fromLTRB(22, 6, 22, 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(chord,
+                    style: const TextStyle(
+                        fontFamily: 'Amiri',
+                        fontWeight: FontWeight.w700,
+                        fontSize: 30,
+                        color: kInk)),
+                const SizedBox(height: 2),
+                Text(
+                  capo > 0
+                      ? 'شكل الكابو · بيطلع $sounding'
+                      : 'شكل الكورد اللي تحت المؤشر',
+                  style: const TextStyle(
+                      fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 14),
+          SizedBox(
+            width: 78,
+            height: 104,
+            child: CustomPaint(painter: _NeckPanelPainter(chord)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NeckPanelPainter extends CustomPainter {
+  _NeckPanelPainter(this.chord);
+  final String chord;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final h = math.min(size.height - 18, 84.0);
+    final w = math.min(size.width - 4, h / 1.32);
+    final rect = Rect.fromLTWH((size.width - w) / 2, 16, w, h);
+    _drawNeck(canvas, rect, voicingFor(chord), 1.0, true);
+  }
+
+  @override
+  bool shouldRepaint(covariant _NeckPanelPainter old) => old.chord != chord;
 }
