@@ -9,8 +9,11 @@ import 'package:flutter/services.dart' show rootBundle;
 import '../audio/melody.dart';
 import '../models/envelope.dart';
 import '../models/song_analysis.dart';
-import '../export/pdf.dart';
+import '../export/pdf.dart' show rgbaToRgb;
+import '../print/part_page.dart';
+import '../print/part_sheet.dart';
 import '../storage/image_export.dart';
+import 'pdf_preview_screen.dart';
 import '../widgets/fretboard.dart' show voicingFor;
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
@@ -26,20 +29,6 @@ class BandScreen extends StatefulWidget {
 
   @override
   State<BandScreen> createState() => _BandScreenState();
-}
-
-class _Part {
-  const _Part({
-    required this.name,
-    required this.role,
-    required this.detail,
-    required this.note,
-  });
-
-  final String name;
-  final String role;
-  final String detail;
-  final String note;
 }
 
 class _BandScreenState extends State<BandScreen> {
@@ -292,41 +281,47 @@ class _BandScreenState extends State<BandScreen> {
     return out;
   }
 
-  List<_Part> _parts(List<Bar> bars) {
-    final chords = _chordsFor(bars);
+  List<PartSheet> _parts(List<Bar> bars) {
+    final chords = chartLine(bars);
     final first = bars.isEmpty ? '—' : bars.first.parts.first.chord;
     final rawNotes = _lineMidis(bars);
     final fluteFit = _fit(rawNotes, _ranges['فلوت']!);
     final voiceFit = _fit(rawNotes, _voiceOptions[_voiceRange].$2);
-    final fluteLine = _lineText(fluteFit.notes);
-    final voiceLine = _lineText(voiceFit.notes);
+    final fluteLine = notesLine(fluteFit.notes);
+    final voiceLine = notesLine(voiceFit.notes);
     return [
-      _Part(
+      PartSheet(
         name: 'فلوت',
         role: 'اللحن',
-        detail: fluteLine.isEmpty ? chords : fluteLine,
+        line: fluteLine.isEmpty ? chords : fluteLine,
+        chartOnly: fluteLine.isEmpty,
         note: fluteLine.isEmpty
-            ? 'مفيش سطر أعلى واضح في المقاطع دي، فالفلوت يمشي على نغمات الكورد.'
+            ? 'التحليل مالقاش سطر أعلى واضح في المقاطع دي، فاللي تحت هو الشارت نفسه، مش بارت فلوت.'
             : 'السطر الأعلى من نفس التسجيل. ${_rangeNote('فلوت', fluteFit)} أول كورد $first.',
       ),
-      _Part(
+      PartSheet(
         name: 'بيانو',
         role: 'الكوردات والقاع',
-        detail: chords,
-        note: 'كورد في كل بار، والباص على جذر الكورد. يسيب الفراغ للفلوت في الجمل.',
+        line: pianoLine(bars),
+        note: 'كل كورد بنغماته مكتوبة: إيد شمال عند الجذر وإيد يمين حوالين C4. '
+            'الانقلاب بيتكتب لما الشارت نفسه يقول باص تاني.',
       ),
-      _Part(
+      PartSheet(
         name: 'جيتار',
         role: 'الإيقاع',
-        detail: _shapesFor(bars),
-        note: 'الأشكال المفتوحة اللي بتتعزف: من الوتر التخين للأرفع، x يعني وتر مش بيتضرب.',
+        line: shapesLine(bars, _shapeText),
+        note: 'الأشكال المفتوحة اللي بتتعزف: من الوتر التخين للأرفع، x يعني وتر مش بيتضرب. '
+            'والسهام تحت هي اللي التحليل سمعه في التسجيل.',
+        strokes: _strokes(bars),
+        strokeBars: bars,
       ),
-      _Part(
+      PartSheet(
         name: 'غنا',
         role: 'اللحن والكلام',
-        detail: voiceLine.isEmpty ? chords : voiceLine,
+        line: voiceLine.isEmpty ? chords : voiceLine,
+        chartOnly: voiceLine.isEmpty,
         note: voiceLine.isEmpty
-            ? 'الكورد بيتغير تحت الكلمة مش فوقها: علامة الكورد عند أول كلمة في البار.'
+            ? 'الكورد بيتغير تحت الكلمة مش فوقها: علامة الكورد عند أول كلمة في البار. واللي فوق هو الشارت.'
             : '${_rangeNote('غنا', voiceFit)} والكورد بيتغير تحت الكلمة.',
       ),
     ];
@@ -381,7 +376,7 @@ class _BandScreenState extends State<BandScreen> {
                         _nav('بعد',
                             _from + 8 < song.bars.length ? () => setState(() => _from = (_from + 8).clamp(0, song.bars.length - 1)) : null),
                         const SizedBox(width: 8),
-                        _nav('PDF', _savePdf),
+                        _nav('PDF', _openPdf),
                         const Spacer(),
                         Text('${song.bpm.round()} نبضة · ${song.key}',
                             style: const TextStyle(fontFamily: 'TabMono', fontSize: 10, color: kInkSoft)),
@@ -406,7 +401,7 @@ class _BandScreenState extends State<BandScreen> {
 
   /// One player's part on its own piece of paper. The card is what gets exported, so the paper
   /// colour sits inside the boundary: the picture is a sheet, not a transparent rectangle.
-  Widget _card(_Part part) {
+  Widget _card(PartSheet part) {
     final strokes = _strokes(_window);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -428,7 +423,7 @@ class _BandScreenState extends State<BandScreen> {
             ],
           ),
           const SizedBox(height: 6),
-          Text(part.detail,
+          Text(part.line,
               style: const TextStyle(
                   fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 19, color: kInk, height: 1.5)),
           const SizedBox(height: 6),
@@ -456,7 +451,7 @@ class _BandScreenState extends State<BandScreen> {
     );
   }
 
-  Widget _saveButton(_Part part) => _capturing
+  Widget _saveButton(PartSheet part) => _capturing
       ? const SizedBox.shrink()
       : GestureDetector(
         onTap: () => _savePart(part),
@@ -469,7 +464,7 @@ class _BandScreenState extends State<BandScreen> {
       );
 
   /// Paints the card into a PNG with the framework's own renderer and puts it in the gallery.
-  Future<void> _savePart(_Part part) async {
+  Future<void> _savePart(PartSheet part) async {
     final object = _cardKeys[part.name]?.currentContext?.findRenderObject();
     if (object is! RenderRepaintBoundary) return;
     setState(() => _capturing = true);
@@ -490,40 +485,41 @@ class _BandScreenState extends State<BandScreen> {
     ));
   }
 
-  /// Every part of these bars as one PDF, a page each: the same cards, painted by the framework and
-  /// put together without a PDF library.
-  Future<void> _savePdf() async {
-    setState(() => _capturing = true);
-    await WidgetsBinding.instance.endOfFrame;
-    final pages = <PdfImagePage>[];
-    for (final part in _parts(_window)) {
-      final context = _cardKeys[part.name]?.currentContext;
-      if (context == null) continue;
-      // a card below the fold has no pixels yet: bring it on screen for the frame we paint it in
-      await Scrollable.ensureVisible(context, duration: Duration.zero);
-      await WidgetsBinding.instance.endOfFrame;
-      final object = context.findRenderObject();
-      if (object is! RenderRepaintBoundary) continue;
-      final image = await object.toImage(pixelRatio: 3);
+  /// The band's parts as A4 pages: painted for the page, shown, then saved.
+  Future<void> _openPdf() async {
+    final song = _song;
+    if (song == null) return;
+    final bars = _window;
+    final sheets = _parts(bars);
+    final pages = <PdfPreviewPage>[];
+    for (var i = 0; i < sheets.length; i++) {
+      final image = await paintPartPage(
+        songTitle: pageTitle(song),
+        meta: pageMeta(song, bars),
+        sheet: sheets[i],
+        bars: bars,
+        pageNumber: i + 1,
+        pageCount: sheets.length,
+      );
       final width = image.width;
       final height = image.height;
-      final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      final raw = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
       image.dispose();
-      if (data == null) continue;
-      final rgba = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-      pages.add(PdfImagePage(rgb: rgbaToRgb(rgba, width, height), width: width, height: height));
+      if (png == null || raw == null) continue;
+      pages.add(PdfPreviewPage(
+        png: png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
+        rgb: rgbaToRgb(raw.buffer.asUint8List(raw.offsetInBytes, raw.lengthInBytes), width, height),
+        width: width,
+        height: height,
+      ));
     }
-    if (mounted) setState(() => _capturing = false);
-    if (pages.isEmpty) return;
-    final bytes = buildPdf(pages);
-    final name = 'awtar-band-bars-${_from + 1}-${_from + _window.length}.pdf';
-    final where = await ImageExport.saveFile(bytes, name, 'application/pdf');
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(where ?? 'الـ PDF اتعمل، بس الحفظ على التليفون',
-          style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12)),
-      backgroundColor: kInk,
-      duration: const Duration(seconds: 3),
+    if (!mounted || pages.isEmpty) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => PdfPreviewScreen(
+        pages: pages,
+        fileName: 'awtar-band-bars-${_from + 1}-${_from + _window.length}.pdf',
+      ),
     ));
   }
 

@@ -1,0 +1,124 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+
+import '../export/pdf.dart';
+import '../storage/image_export.dart';
+import 'song_screen.dart' show kInk, kInkSoft, kPaper, kRule;
+
+/// One page of the PDF, already painted: the picture to show, and the pixels to write.
+class PdfPreviewPage {
+  const PdfPreviewPage({
+    required this.png,
+    required this.rgb,
+    required this.width,
+    required this.height,
+  });
+
+  final Uint8List png;
+  final Uint8List rgb;
+  final int width;
+  final int height;
+}
+
+/// What the PDF will be, before it is saved.
+///
+/// The pages here are the same pictures that go into the file, painted for A4 rather than
+/// screenshotted, so nothing from the screen leaks in: no buttons, no scroll edges.
+class PdfPreviewScreen extends StatefulWidget {
+  const PdfPreviewScreen({super.key, required this.pages, required this.fileName});
+
+  final List<PdfPreviewPage> pages;
+  final String fileName;
+
+  @override
+  State<PdfPreviewScreen> createState() => _PdfPreviewScreenState();
+}
+
+class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
+  int _page = 0;
+  bool _saving = false;
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    final bytes = buildPdf([
+      for (final page in widget.pages)
+        PdfImagePage(rgb: page.rgb, width: page.width, height: page.height),
+    ], margin: 0);
+    final where = await ImageExport.saveFile(bytes, widget.fileName, 'application/pdf');
+    if (!mounted) return;
+    setState(() => _saving = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(where ?? 'الـ PDF اتعمل، بس الحفظ على التليفون',
+          style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12)),
+      backgroundColor: kInk,
+      duration: const Duration(seconds: 4),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = widget.pages;
+    return Scaffold(
+      backgroundColor: kPaper,
+      body: SafeArea(
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                child: Row(
+                  children: [
+                    GestureDetector(
+                      onTap: () => Navigator.of(context).maybePop(),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(border: Border.all(color: kRule)),
+                        child: const Text('رجوع',
+                            style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text('${pages.length} صفحات · A4',
+                        style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
+                    const Spacer(),
+                    GestureDetector(
+                      onTap: _saving ? null : _save,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                        decoration: BoxDecoration(border: Border.all(color: kInk)),
+                        child: Text(_saving ? 'بيحفظ…' : 'حفظ PDF',
+                            style: const TextStyle(
+                                fontFamily: 'PlexArabic', fontSize: 12.5, color: kInk)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: PageView.builder(
+                  itemCount: pages.length,
+                  onPageChanged: (i) => setState(() => _page = i),
+                  itemBuilder: (context, i) => Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(border: Border.all(color: kRule)),
+                      child: Image.memory(pages[i].png, fit: BoxFit.contain),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text('${_page + 1} / ${pages.length}',
+                    style: const TextStyle(fontFamily: 'TabMono', fontSize: 11, color: kInkSoft)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
