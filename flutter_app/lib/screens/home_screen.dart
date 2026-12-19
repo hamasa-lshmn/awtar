@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'analyse_screen.dart';
+import 'band_screen.dart';
 import 'ear_screen.dart';
 import 'reference_screen.dart';
 import 'song_screen.dart';
@@ -76,6 +77,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 subtitle: 'خمسة مستويات، من نغمة على المدرج لحد المقام',
                 icon: Icons.hearing_outlined,
                 onTap: () => _open(const EarScreen()),
+              ),
+              const SizedBox(height: 10),
+              _Entry(
+                title: 'الفرقة',
+                subtitle: 'مين ياخد إيه من الشارت: اقتراح جزء لكل عازف',
+                icon: Icons.groups_outlined,
+                onTap: () => _open(const BandScreen()),
               ),
               const SizedBox(height: 10),
               _Entry(

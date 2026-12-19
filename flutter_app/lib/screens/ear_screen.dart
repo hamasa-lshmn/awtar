@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../audio/chord_synth.dart';
 import '../theory/keys.dart';
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
@@ -221,17 +221,17 @@ class _EarScreenState extends State<EarScreen> {
       if (q.kind == _Kind.note || q.kind == _Kind.interval) {
         for (var i = 0; i < q.midis.length; i++) {
           if (i > 0) await Future<void>.delayed(const Duration(milliseconds: 800));
-          await _player.play(BytesSource(ChordSynth.tone(_hz(q.midis[i]), duration: 0.9, amp: 0.45)));
+          await _player.play(BytesSource(_pluck(_hz(q.midis[i]), seconds: 1.0)));
         }
       } else if (q.kind == _Kind.maqam) {
         for (var i = 0; i < q.midis.length; i++) {
-          await _player.play(BytesSource(ChordSynth.tone(_hz(q.midis[i]), duration: 0.55, amp: 0.4)));
+          await _player.play(BytesSource(_pluck(_hz(q.midis[i]), seconds: 0.7)));
           await Future<void>.delayed(const Duration(milliseconds: 330));
         }
       } else {
         // a chord is strummed, not stacked: that is how it is heard on the instrument
         for (var i = 0; i < q.midis.length; i++) {
-          await _player.play(BytesSource(ChordSynth.tone(_hz(q.midis[i]), duration: 1.1, amp: 0.38)));
+          await _player.play(BytesSource(_pluck(_hz(q.midis[i]), seconds: 1.2)));
           await Future<void>.delayed(const Duration(milliseconds: 90));
         }
       }
@@ -242,6 +242,56 @@ class _EarScreenState extends State<EarScreen> {
   }
 
   double _hz(int midi) => 440.0 * math.pow(2, (midi - 69) / 12).toDouble();
+
+  /// A plucked string, not the app's sustained generator: a burst of noise round the loop, a
+  /// lowpass in the feedback, and a decay that dies like a guitar does. Ear training on a
+  /// synthesizer pad teaches the pad; this is the sound he actually plays.
+  Uint8List _pluck(double hz, {double seconds = 1.0, double amp = 0.5}) {
+    const rate = 22050;
+    final n = (seconds * rate).round();
+    final period = math.max(2, (rate / hz).round());
+    final buf = Float64List(n);
+    final rnd = math.Random(11);
+    for (var i = 0; i < period && i < n; i++) {
+      buf[i] = (rnd.nextDouble() * 2 - 1) * 0.6;
+    }
+    for (var i = period; i < n; i++) {
+      final a = buf[i - period];
+      final b = i - period - 1 >= 0 ? buf[i - period - 1] : 0.0;
+      buf[i] = 0.5 * (a + b) * 0.997;
+    }
+    var peak = 1e-9;
+    for (final v in buf) {
+      if (v.abs() > peak) peak = v.abs();
+    }
+    final out = Uint8List(44 + n * 2);
+    void put32(int at, int v) {
+      out[at] = v & 0xff;
+      out[at + 1] = (v >> 8) & 0xff;
+      out[at + 2] = (v >> 16) & 0xff;
+      out[at + 3] = (v >> 24) & 0xff;
+    }
+
+    out.setAll(0, 'RIFF'.codeUnits);
+    put32(4, 36 + n * 2);
+    out.setAll(8, 'WAVE'.codeUnits);
+    out.setAll(12, 'fmt '.codeUnits);
+    put32(16, 16);
+    out[20] = 1;
+    out[22] = 1;
+    put32(24, rate);
+    put32(28, rate * 2);
+    out[32] = 2;
+    out[34] = 16;
+    out.setAll(36, 'data'.codeUnits);
+    put32(40, n * 2);
+    for (var i = 0; i < n; i++) {
+      final v = (buf[i] / peak * amp * 32767).clamp(-32768, 32767).toInt();
+      out[44 + i * 2] = v & 0xff;
+      out[45 + i * 2] = (v >> 8) & 0xff;
+    }
+    return out;
+  }
 
   // ------------------------------------------------------------------ answers
 
@@ -315,6 +365,8 @@ class _EarScreenState extends State<EarScreen> {
     );
   }
 
+  static String _arabic(int n) => const ['', '١', '٢', '٣', '٤', '٥'][n];
+
   Widget _header() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
@@ -341,7 +393,7 @@ class _EarScreenState extends State<EarScreen> {
               style: const TextStyle(
                   fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 26, color: kInk, height: 1.2)),
           const SizedBox(height: 4),
-          Text('$_right من $_asked في المستوى ده',
+          Text('$_right من ${math.max(10, _asked)} في المستوى ده',
               style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
           const SizedBox(height: 10),
           Row(
@@ -360,10 +412,10 @@ class _EarScreenState extends State<EarScreen> {
                       border: Border.all(color: i == _level ? kAccent : kRule, width: i == _level ? 1.4 : 1),
                     ),
                     child: Text(
-                      _unlocked(i - 1) ? '$i' : 'قفل $i',
+                      'مستوى ${_arabic(i)}',
                       style: TextStyle(
-                        fontFamily: 'TabMono',
-                        fontSize: 11,
+                        fontFamily: 'PlexArabic',
+                        fontSize: 10.5,
                         color: i == _level
                             ? kAccent
                             : _unlocked(i - 1)
@@ -424,14 +476,14 @@ class _EarScreenState extends State<EarScreen> {
           Expanded(
             child: LayoutBuilder(builder: (context, c) {
               final h = math.min(c.maxHeight, 430.0);
-              return Align(
-                alignment: Alignment.topCenter,
-                child: SizedBox(
+              return Column(
+                children: [
+                  SizedBox(
                   height: h,
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTapDown: (d) {
-                      final fret = (d.localPosition.dx / (c.maxWidth - 18) * 6).floor().clamp(0, 5);
+                      final fret = (d.localPosition.dx / (c.maxWidth - 18) * 13).floor().clamp(0, 12);
                       final string = (d.localPosition.dy / h * 6).floor().clamp(0, 5);
                       _answerAtNeck(string, fret);
                     },
@@ -440,7 +492,25 @@ class _EarScreenState extends State<EarScreen> {
                       painter: _NeckPainter(q: q, answered: answered, picked: _picked),
                     ),
                   ),
-                ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Text(_streak >= 2 ? '$_streak ورا بعض' : 'لسه مفيش سلسلة',
+                          style: TextStyle(
+                              fontFamily: 'PlexArabic',
+                              fontSize: 10.5,
+                              color: _streak >= 2 ? kAccent : kInkSoft)),
+                      const Spacer(),
+                      if (_missed.isNotEmpty)
+                        GestureDetector(
+                          onTap: () => _play(_missed.last.q),
+                          child: Text('اسمع آخر غلطة',
+                              style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kInk)),
+                        ),
+                    ],
+                  ),
+                ],
               );
             }),
           ),
@@ -534,7 +604,7 @@ class _EarScreenState extends State<EarScreen> {
       child: Text(
         _unlocked(_level) && _level < 5
             ? 'المستوى اللي بعده بيفتح لما تجيب ٧ من ١٠ هنا'
-            : 'من غير مؤقت. اسمع براحتك، والغلط بيتسجل عشان تسمعه تاني.',
+            : 'من غير مؤقت. اسمع براحتك، والغلط بيتحفظ عشان ترجع له.',
         style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft),
       ),
     );
@@ -576,7 +646,7 @@ class _NeckPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     const labelW = 18.0;
     final width = size.width - labelW;
-    final step = width / 6;
+    final step = width / 13;
     final gap = size.height / 5;
 
     final wire = Paint()
@@ -597,10 +667,10 @@ class _NeckPainter extends CustomPainter {
       )..layout();
       label.paint(canvas, Offset(width + 4, y - label.height / 2));
     }
-    for (var f = 0; f <= 6; f++) {
+    for (var f = 0; f <= 13; f++) {
       final x = f * step;
       canvas.drawLine(Offset(x, 0), Offset(x, 5 * gap), f == 0 ? nut : wire);
-      if (f > 0) {
+      if (f > 0 && f % 2 == 1 && f <= 11) {
         final label = TextPainter(
           text: TextSpan(
               text: '$f',
@@ -611,10 +681,21 @@ class _NeckPainter extends CustomPainter {
       }
     }
 
+    // the position dots a player steers by
+    for (final f in const [3, 5, 7, 9, 12]) {
+      final x = (f - 0.5) * step;
+      if (f == 12) {
+        canvas.drawCircle(Offset(x, gap * 1.6), 3, Paint()..color = kInk.withValues(alpha: 0.25));
+        canvas.drawCircle(Offset(x, gap * 3.4), 3, Paint()..color = kInk.withValues(alpha: 0.25));
+      } else {
+        canvas.drawCircle(Offset(x, gap * 2.5), 3, Paint()..color = kInk.withValues(alpha: 0.25));
+      }
+    }
+
     final target = q.kind == _Kind.note ? q.midis.first : q.midis.last;
     final anchor = q.anchor;
     for (var s = 0; s < 6; s++) {
-      for (var f = 0; f < 6; f++) {
+      for (var f = 0; f < 12; f++) {
         final midi = _openStrings[s] + f;
         final x = (f + 0.5) * step;
         final y = s * gap;
