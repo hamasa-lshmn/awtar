@@ -63,6 +63,12 @@ jobs:
         working-directory: flutter_app
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
+      - name: Render the public-domain chord corpus
+        run: |
+          pip install --quiet numpy
+          python3 tools/render_corpus.py flutter_app/test/real_corpus/scores /tmp/rendered
+          ls /tmp/rendered | wc -l
+
       - name: Test
         working-directory: flutter_app
         # a failing test fails the build: this used to swallow failures with `|| echo`, which is

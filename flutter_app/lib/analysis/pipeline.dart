@@ -203,6 +203,23 @@ class Analyzer {
         bestLag = lag;
       }
     }
+    // Half-tempo is the commonest tempo error there is: at 53 BPM every other beat is strong enough
+    // that the 106 BPM grid correlates almost as well, and the tracker takes the faster one. If the
+    // pulse twice as slow is nearly as periodic, the slower pulse is the beat a player would count.
+    final slowLag = bestLag * 2;
+    if (slowLag <= maxLag) {
+      var slow = 0.0;
+      var fast = 0.0;
+      for (var i = 0; i + slowLag < onsets.length; i++) {
+        slow += onsets[i] * onsets[i + slowLag];
+      }
+      for (var i = 0; i + bestLag < onsets.length; i++) {
+        fast += onsets[i] * onsets[i + bestLag];
+      }
+      if (fast > 0 && slow / fast >= halfTempoRatio) {
+        bestLag = slowLag;
+      }
+    }
     return 60 * frameRate / bestLag;
   }
 
@@ -283,6 +300,15 @@ class Analyzer {
   static int bassHighestMidi = 55; // G3: the register a chord's root lives in
   static double bassBonus = 0.0;
   static double seventhWeight = 1.0;
+
+  /// How periodic the half-tempo pulse has to be, relative to the beat the tracker found, before the
+  /// slower pulse is taken as the beat.
+  static double halfTempoRatio = 0.8;
+
+  /// How much a chord keeps when its root is not the loudest note in the bar. A first-inversion
+  /// chord has its third in the bass, and the templates only know root position, so a harsh penalty
+  /// here reads C/E as Em — which was 53% of the misses on the rendered corpus.
+  static double rootPresenceBase = 0.65;
 
   /// How the four beats of a bar are weighed when the bar decides its chord. A chord that arrives
   /// late — the usual case when the grid is a little ahead of the music — owns the end of the bar,
@@ -620,7 +646,7 @@ class Analyzer {
           if (perBeat[i][k] > maxBin) maxBin = perBeat[i][k];
         }
         if (maxBin > 0) {
-          score *= 0.25 + 0.75 * (perBeat[i][roots[c]] / maxBin);
+          score *= rootPresenceBase + (1 - rootPresenceBase) * (perBeat[i][roots[c]] / maxBin);
         }
         // a chord whose root is the note actually sounding lowest in the bass is the chord the ear
         // hears; without this, C over a loud E reads as Em and F over a loud A reads as Am
