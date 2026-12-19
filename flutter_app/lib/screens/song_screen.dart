@@ -35,6 +35,7 @@ class SongScreen extends StatefulWidget {
     this.initialEnvelope,
     this.audioPath,
     this.openKeySheetOnStart = false,
+    this.openPracticeOnStart = false,
     this.initialKey,
     this.initialTab,
   });
@@ -51,6 +52,10 @@ class SongScreen extends StatefulWidget {
   /// Open the key sheet as soon as the song is loaded. Used by the deterministic screenshot start
   /// (AWTAR_START=key), never by a player.
   final bool openKeySheetOnStart;
+
+  /// Start with practice on, the loop set and the recording slower. Only the screenshot start
+  /// (AWTAR_START=songpractice) sets it.
+  final bool openPracticeOnStart;
 
   /// A key to read the song in from the first frame. Only the screenshot start (AWTAR_KEY) sets it.
   final KeyOverride? initialKey;
@@ -88,6 +93,15 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   double _fpsWindowStart = 0;
   double _lastTick = 0;
   bool _playing = false;
+
+  // ---------- practice: a loop over a bar range, and the same music slower ----------
+  bool _practice = false;
+  int _loopFrom = 0;
+  int _loopTo = 3;
+
+  /// 1.0 is the recording's own tempo. Slower is the point of the loop, and the player keeps the
+  /// pitch where it is, so the notes he is learning do not move under his hand.
+  double _speed = 1.0;
   bool _started = false;
   int _capo = 0;
   int _page = 0;
@@ -108,8 +122,22 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     _landing = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 260));
     _ticker = createTicker(_onTick)..start();
-    _posSub = _player.onPositionChanged
-        .listen((d) => _position = d.inMicroseconds / 1e6);
+    if (widget.openPracticeOnStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _setPractice(true);
+        _setSpeed(0.75);
+      });
+    }
+    _posSub = _player.onPositionChanged.listen((d) {
+      final pos = d.inMicroseconds / 1e6;
+      final loop = _loopSeconds;
+      if (_practice && _playing && loop != null && pos >= loop.$2 - 0.02) {
+        _player.seek(Duration(milliseconds: (loop.$1 * 1000).round()));
+        _position = loop.$1;
+        return;
+      }
+      _position = pos;
+    });
     _load();
   }
 
@@ -266,6 +294,11 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     } else {
       await _player.resume();
     }
+    try {
+      await _player.setPlaybackRate(_speed);
+    } catch (_) {
+      // a player that refuses a rate must not break the screen
+    }
     if (mounted) setState(() => _playing = true);
   }
 
@@ -279,6 +312,43 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
       // a player that refuses a seek must not break the screen
     }
     if (mounted) setState(() => _position = target);
+  }
+
+  /// The loop as seconds, or null when the song has no bars or practice is off.
+  (double, double)? get _loopSeconds {
+    final song = _song;
+    if (song == null || song.bars.isEmpty) return null;
+    final from = _loopFrom.clamp(0, song.bars.length - 1);
+    final to = _loopTo.clamp(from, song.bars.length - 1);
+    return (song.bars[from].start, song.bars[to].end);
+  }
+
+  Future<void> _setSpeed(double speed) async {
+    setState(() => _speed = speed);
+    try {
+      await _player.setPlaybackRate(speed);
+    } catch (_) {
+      // a player that refuses a rate must not break the screen
+    }
+  }
+
+  Future<void> _setPractice(bool on) async {
+    setState(() {
+      _practice = on;
+      if (on) {
+        // the loop starts on the bar the playhead is in, four bars long
+        final song = _song;
+        if (song != null && song.bars.isNotEmpty) {
+          final bar = song.barAt(_position);
+          _loopFrom = bar?.index ?? 0;
+          _loopTo = (_loopFrom + 3).clamp(_loopFrom, song.bars.length - 1);
+        }
+      }
+    });
+    final loop = _loopSeconds;
+    if (on && loop != null) {
+      await _seek(loop.$1);
+    }
   }
 
   Future<void> _playBar(int index) async {
@@ -385,6 +455,16 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
                           song: song,
                           tab: _tab,
                           position: _position,
+                          practice: _practice,
+                          loopFrom: _loopFrom,
+                          loopTo: _loopTo,
+                          speed: _speed,
+                          onPractice: _setPractice,
+                          onLoop: (from, to) => setState(() {
+                            _loopFrom = from;
+                            _loopTo = to;
+                          }),
+                          onSpeed: _setSpeed,
                           rms: _smoothRms,
                           kick: _kick,
                           centroid: _smoothCentroid,
@@ -416,6 +496,59 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   }
 }
 
+/// A bar number with a step either side: the loop is a range, and both ends move.
+class _LoopStep extends StatelessWidget {
+  const _LoopStep({
+    required this.label,
+    required this.value,
+    required this.onMinus,
+    required this.onPlus,
+  });
+
+  final String label;
+  final int value;
+  final VoidCallback? onMinus;
+  final VoidCallback? onPlus;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget step(String sign, VoidCallback? onTap) => GestureDetector(
+          onTap: onTap,
+          child: Container(
+            width: 22,
+            height: 20,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+                border: Border.all(
+                    color: onTap == null ? kRule.withValues(alpha: 0.4) : kRule)),
+            child: Text(sign,
+                style: TextStyle(
+                    fontFamily: 'TabMono',
+                    fontSize: 11,
+                    color: onTap == null ? kInkSoft.withValues(alpha: 0.4) : kInk)),
+          ),
+        );
+
+    return Row(
+      children: [
+        Text(label,
+            style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
+        const SizedBox(width: 6),
+        step('−', onMinus),
+        Container(
+          width: 30,
+          height: 20,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(border: Border.all(color: kRule)),
+          child: Text('$value',
+              style: const TextStyle(fontFamily: 'TabMono', fontSize: 11, color: kInk)),
+        ),
+        step('+', onPlus),
+      ],
+    );
+  }
+}
+
 class _Notebook extends StatelessWidget {
   const _Notebook({
     required this.song,
@@ -428,6 +561,13 @@ class _Notebook extends StatelessWidget {
     required this.landing,
     required this.playing,
     required this.fps,
+    required this.practice,
+    required this.loopFrom,
+    required this.loopTo,
+    required this.speed,
+    required this.onPractice,
+    required this.onLoop,
+    required this.onSpeed,
     required this.onToggle,
     required this.onPlayBar,
     required this.tappedBar,
@@ -455,6 +595,15 @@ class _Notebook extends StatelessWidget {
   final double reveal;
   final bool playing;
   final int fps;
+
+  /// Practice: a loop over two bars and the recording slowed without moving the pitch.
+  final bool practice;
+  final int loopFrom;
+  final int loopTo;
+  final double speed;
+  final void Function(bool on) onPractice;
+  final void Function(int from, int to) onLoop;
+  final void Function(double speed) onSpeed;
   final VoidCallback onToggle;
   final void Function(int barIndex) onPlayBar;
   final int tappedBar;
@@ -825,6 +974,81 @@ class _Notebook extends StatelessWidget {
                           color: kInkSoft)),
                 ],
               ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  GestureDetector(
+                    onTap: () => onPractice(!practice),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: practice ? kAccent : kRule, width: practice ? 1.4 : 1),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                      child: Text('تمرين',
+                          style: TextStyle(
+                              fontFamily: 'PlexArabic',
+                              fontSize: 10,
+                              color: practice ? kAccent : kInk)),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  for (final rate in const [0.6, 0.75, 0.9, 1.0])
+                    GestureDetector(
+                      onTap: () => onSpeed(rate),
+                      child: Container(
+                        margin: const EdgeInsets.only(left: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: speed == rate ? kAccent : kRule, width: speed == rate ? 1.4 : 1),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                        child: Text(rate == 1.0 ? '×1' : '×${rate.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '')}',
+                            style: TextStyle(
+                                fontFamily: 'TabMono',
+                                fontSize: 10,
+                                color: speed == rate ? kAccent : kInk)),
+                      ),
+                    ),
+                  const Spacer(),
+                  if (practice)
+                    Text('بار ${loopFrom + 1}–${loopTo + 1}',
+                        style: const TextStyle(
+                            fontFamily: 'PlexArabic', fontSize: 10, color: kAccent)),
+                ],
+              ),
+              if (practice)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(
+                    children: [
+                      _LoopStep(
+                        label: 'من',
+                        value: loopFrom + 1,
+                        onMinus: loopFrom > 0 ? () => onLoop(loopFrom - 1, loopTo) : null,
+                        onPlus: loopFrom < loopTo ? () => onLoop(loopFrom + 1, loopTo) : null,
+                      ),
+                      const SizedBox(width: 14),
+                      _LoopStep(
+                        label: 'إلى',
+                        value: loopTo + 1,
+                        onMinus: loopTo > loopFrom ? () => onLoop(loopFrom, loopTo - 1) : null,
+                        onPlus: loopTo < song.bars.length - 1
+                            ? () => onLoop(loopFrom, loopTo + 1)
+                            : null,
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'اللوب بيرجع لأول بار في المدى، والسرعة مش بتغيّر درجة الصوت.',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               const SizedBox(height: 6),
               Row(
                 children: [

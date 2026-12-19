@@ -65,6 +65,7 @@ class _RootState extends State<_Root> {
       return SongScreen(initialSong: longDemoSong(), initialEnvelope: longDemoEnvelope());
     }
     if (_start == 'key') return const SongScreen(openKeySheetOnStart: true);
+    if (_start == 'songpractice') return const SongScreen(openPracticeOnStart: true);
     if (_start == 'tabaudio') return const MonoTabDemo();
     if (_start == 'ear') return const EarScreen();
     if (_start == 'band') return const BandScreen();
