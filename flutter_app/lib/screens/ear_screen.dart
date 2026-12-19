@@ -670,14 +670,15 @@ class _NeckPainter extends CustomPainter {
     for (var f = 0; f <= 13; f++) {
       final x = f * step;
       canvas.drawLine(Offset(x, 0), Offset(x, 5 * gap), f == 0 ? nut : wire);
-      if (f > 0 && f % 2 == 1 && f <= 11) {
+      if (f > 0 && f <= 12) {
         final label = TextPainter(
           text: TextSpan(
               text: '$f',
               style: const TextStyle(fontFamily: 'TabMono', fontSize: 8, color: kInkSoft)),
           textDirection: TextDirection.ltr,
         )..layout();
-        label.paint(canvas, Offset(x - label.width / 2, 5 * gap + 3));
+        // the number sits under the fret space it belongs to, so a dot and its number line up
+        label.paint(canvas, Offset((f - 0.5) * step - label.width / 2, 5 * gap + 3));
       }
     }
 

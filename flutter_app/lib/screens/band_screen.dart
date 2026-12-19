@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/song_analysis.dart';
+import '../widgets/fretboard.dart' show voicingFor;
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
 /// The band: what each player could take from the chart in front of them.
@@ -69,6 +70,29 @@ class _BandScreenState extends State<BandScreen> {
     return out.join(' · ');
   }
 
+  /// The guitar part as the player reads it: the shape, not the chord name.
+  String _shapesFor(List<Bar> bars) {
+    final seen = <String>[];
+    for (final b in bars) {
+      for (final p in b.parts) {
+        if (!seen.contains(p.chord)) seen.add(p.chord);
+      }
+    }
+    return seen
+        .take(5)
+        .map((c) => '$c ${_shapeText(c)}')
+        .join(' · ');
+  }
+
+  String _shapeText(String chord) {
+    final shape = voicingFor(chord);
+    final out = <String>[];
+    for (final f in shape) {
+      out.add(f == null ? 'x' : '$f');
+    }
+    return out.reversed.join(''); // low E first, the way a shape is written
+  }
+
   List<_Part> _parts(List<Bar> bars) {
     final chords = _chordsFor(bars);
     final first = bars.isEmpty ? '—' : bars.first.parts.first.chord;
@@ -89,8 +113,8 @@ class _BandScreenState extends State<BandScreen> {
       _Part(
         name: 'جيتار',
         role: 'الإيقاع',
-        detail: chords,
-        note: 'نفس الكوردات بشكل مفتوح، ضربات هادية في المقاطع الأولى.',
+        detail: _shapesFor(bars),
+        note: 'الأشكال المفتوحة اللي بتتعزف: من الوتر التخين للأرفع، x يعني وتر مش بيتضرب.',
       ),
       _Part(
         name: 'غنا',
