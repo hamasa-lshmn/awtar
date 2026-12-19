@@ -4,6 +4,9 @@ import 'screens/launch_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/reference_screen.dart';
 import 'screens/long_song_demo.dart';
+import 'models/envelope.dart';
+import 'models/melody_tab.dart';
+import 'models/song_analysis.dart';
 import 'screens/song_screen.dart';
 import 'theory/keys.dart';
 
@@ -60,6 +63,7 @@ class _RootState extends State<_Root> {
       return SongScreen(initialSong: longDemoSong(), initialEnvelope: longDemoEnvelope());
     }
     if (_start == 'key') return const SongScreen(openKeySheetOnStart: true);
+    if (_start == 'tabaudio') return const MonoTabDemo();
     // AWTAR_KEY=9:minor reads the demo in A natural minor, so the degrees can be seen in a still
     final parts = _key.split(':');
     if (_start == 'songminor' && parts.length == 2) {
@@ -69,5 +73,54 @@ class _RootState extends State<_Root> {
       }
     }
     return const HomeScreen();
+  }
+}
+
+/// The monophonic demo: a real single line, analysed and transcribed by the app's own code, with
+/// the tab panel on. Used by AWTAR_START=tabaudio so a still shows the panel on real output.
+class MonoTabDemo extends StatefulWidget {
+  const MonoTabDemo({super.key});
+
+  @override
+  State<MonoTabDemo> createState() => _MonoTabDemoState();
+}
+
+class _MonoTabDemoState extends State<MonoTabDemo> {
+  SongAnalysis? _song;
+  MelodyTab? _tab;
+  Envelope? _env;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final results = await Future.wait([
+      SongAnalysis.loadAsset('assets/demo/mono_analysis.json'),
+      MelodyTab.loadAsset('assets/demo/mono_tab.json'),
+      Envelope.loadAsset('assets/demo/envelope.json'),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _song = results[0] as SongAnalysis;
+      _tab = results[1] as MelodyTab;
+      _env = results[2] as Envelope;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final song = _song;
+    final tab = _tab;
+    if (song == null || tab == null) {
+      return const ColoredBox(color: kPaper, child: SizedBox.expand());
+    }
+    return SongScreen(
+      initialSong: song,
+      initialEnvelope: _env,
+      initialTab: tab.isSingleLine ? tab : null,
+    );
   }
 }

@@ -12,6 +12,7 @@ import '../tab/capo.dart';
 import 'analyse_screen.dart';
 import 'tuner_screen.dart';
 import '../models/envelope.dart';
+import '../models/melody_tab.dart';
 import '../models/song_analysis.dart';
 import '../storage/song_key_store.dart';
 import '../theory/keys.dart';
@@ -35,6 +36,7 @@ class SongScreen extends StatefulWidget {
     this.audioPath,
     this.openKeySheetOnStart = false,
     this.initialKey,
+    this.initialTab,
   });
 
   final bool revealOnStart;
@@ -53,6 +55,10 @@ class SongScreen extends StatefulWidget {
   /// A key to read the song in from the first frame. Only the screenshot start (AWTAR_KEY) sets it.
   final KeyOverride? initialKey;
 
+  /// Tab read from the audio, when the material is single-line. Null means no panel: a strummed
+  /// song has no line to read, and the panel must not pretend it does.
+  final MelodyTab? initialTab;
+
   @override
   State<SongScreen> createState() => _SongScreenState();
 }
@@ -66,6 +72,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   late final AnimationController _landing;
 
   SongAnalysis? _song;
+  MelodyTab? _tab;
   Envelope? _env;
   Object? _error;
 
@@ -111,6 +118,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
       setState(() {
         _song = widget.initialSong;
         _env = widget.initialEnvelope;
+        _tab = widget.initialTab;
       });
       if (widget.revealOnStart) _reveal.forward();
       await _restoreKey();
@@ -375,6 +383,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
                             : Curves.easeOutCubic.transform(_reveal.value);
                         return _Notebook(
                           song: song,
+                          tab: _tab,
                           position: _position,
                           rms: _smoothRms,
                           kick: _kick,
@@ -410,6 +419,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
 class _Notebook extends StatelessWidget {
   const _Notebook({
     required this.song,
+    this.tab,
     required this.position,
     required this.rms,
     required this.kick,
@@ -434,6 +444,9 @@ class _Notebook extends StatelessWidget {
   });
 
   final SongAnalysis song;
+
+  /// Tab read from the audio, when there is one. Null on a strummed song.
+  final MelodyTab? tab;
   final double position;
   final double rms;
   final double kick;
@@ -646,6 +659,32 @@ class _Notebook extends StatelessWidget {
           ),
         ),
 
+        // ---------- what this tab is, said on the tab itself ----------
+        if (tab != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 4, 22, 0),
+            child: Row(
+              children: [
+                Text('تاب من السطر الأعلى',
+                    style: TextStyle(
+                        fontFamily: 'PlexArabic',
+                        fontSize: 10.5,
+                        color: kInk.withValues(alpha: 0.8))),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    tab!.tempoUncertain
+                        ? 'قراءة تقريبية، مش نسخ · الوزن مش مؤكد'
+                        : 'قراءة تقريبية، مش نسخ',
+                    textAlign: TextAlign.left,
+                    style: const TextStyle(
+                        fontFamily: 'PlexArabic', fontSize: 9.5, color: kInkSoft),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
         // ---------- the sheet: one readable window at a time, never the whole song ----------
         Expanded(
           child: LayoutBuilder(builder: (context, box) {
@@ -653,7 +692,7 @@ class _Notebook extends StatelessWidget {
             return PageView.builder(
               controller: pageCtrl,
               onPageChanged: onPage,
-              itemCount: SheetPainter.pageCount(song, pageSize),
+              itemCount: SheetPainter.pageCount(song, pageSize, withTab: tab != null),
               itemBuilder: (context, i) {
                 return GestureDetector(
                   onTapDown: (details) {
@@ -676,6 +715,7 @@ class _Notebook extends StatelessWidget {
                       landing: landing,
                       beatPhase: _beatPhase(song, position),
                       isDownbeat: _beatIndex(song, position) % 4 == 0,
+                      tab: tab,
                     ),
                     child: const SizedBox.expand(),
                   ),
@@ -686,7 +726,10 @@ class _Notebook extends StatelessWidget {
         ),
 
         // ---------- the shape of the chord under the playhead ----------
-        _NeckPanel(
+        // not on a single line: the chord names there are a guess from one note at a time, and a
+        // diagram of a guessed chord is worse than no diagram
+        if (tab == null)
+          _NeckPanel(
           chord: _chordUnderPlayhead(),
           capo: capo,
           sounding: _soundingUnderPlayhead(),
@@ -939,7 +982,11 @@ class _SheetMetrics {
   /// The height one system needs to stay readable.
   static const double rowContent = 96.0;
 
-  static _SheetMetrics of(double width, double height, SongAnalysis song) {
+  /// Room the tab staff takes under the chord line, when there is one.
+  static const double tabH = 46.0;
+
+  static _SheetMetrics of(double width, double height, SongAnalysis song,
+      {bool withTab = false}) {
     final perRow = SheetPainter.barsPerPageFor(song);
     final slotW = (width - left * 2) / perRow;
     var mostParts = 1;
@@ -949,7 +996,8 @@ class _SheetMetrics {
     // one type size for the whole sheet, set by the busiest bar
     final chordSize = SheetPainter.fitChordSize('maj7', slotW / mostParts - 10);
     final wanted = (song.bars.length / perRow).ceil();
-    final fits = (height / rowContent).floor().clamp(1, 4);
+    final rowNeed = rowContent + (withTab ? tabH : 0.0);
+    final fits = (height / rowNeed).floor().clamp(1, 4);
     final rows = math.max(1, math.min(wanted, fits));
     final rowH = math.min(height / rows, 122.0);
     return _SheetMetrics(
@@ -977,6 +1025,7 @@ class SheetPainter extends CustomPainter {
     required this.landing,
     required this.beatPhase,
     required this.isDownbeat,
+    this.tab,
   });
 
   final SongAnalysis song;
@@ -993,6 +1042,9 @@ class SheetPainter extends CustomPainter {
   final double beatPhase;
   final bool isDownbeat;
 
+  /// Tab read from the audio, drawn on the same bar grid as the chords. Null on a strummed song.
+  final MelodyTab? tab;
+
   /// Bars on a page. Four when the music is one chord to a bar, three when a bar has to hold four
   /// chords: the type stays the same size and the page holds fewer bars, rather than the other way
   /// round.
@@ -1006,14 +1058,15 @@ class SheetPainter extends CustomPainter {
   }
 
   /// How many pages the song needs at this size: systems of bars, not one wall of slivers.
-  static int pageCount(SongAnalysis song, Size size) {
-    final m = _SheetMetrics.of(size.width, size.height, song);
+  static int pageCount(SongAnalysis song, Size size, {bool withTab = false}) {
+    final m = _SheetMetrics.of(size.width, size.height, song, withTab: withTab);
     return (song.bars.length / (m.perRow * m.rows)).ceil().clamp(1, 9999);
   }
 
   /// Which bar sits under a tap on this page.
-  static int barIndexAt(Offset p, Size size, SongAnalysis song, int page) {
-    final m = _SheetMetrics.of(size.width, size.height, song);
+  static int barIndexAt(Offset p, Size size, SongAnalysis song, int page,
+      {bool withTab = false}) {
+    final m = _SheetMetrics.of(size.width, size.height, song, withTab: withTab);
     const left = _SheetMetrics.left;
     final right = size.width - left;
     if (p.dx < left || p.dx > right) return -1;
@@ -1034,7 +1087,7 @@ class SheetPainter extends CustomPainter {
       canvas.translate(0, -lift);
     }
 
-    final m = _SheetMetrics.of(size.width, size.height, song);
+    final m = _SheetMetrics.of(size.width, size.height, song, withTab: tab != null);
     final pageStart = page * m.perRow * m.rows;
     if (pageStart >= song.bars.length) return;
 
@@ -1061,8 +1114,9 @@ class SheetPainter extends CustomPainter {
     final slotW = m.slotW;
     final sheetChordSize = m.chordSize;
     final ruleY = m.rowH - 18;
+    final tabH = tab == null ? 0.0 : _SheetMetrics.tabH;
     final bandTop = top + barNoH;
-    final bandH = math.max(24.0, ruleY - bandTop - 10);
+    final bandH = math.max(24.0, ruleY - bandTop - 10 - tabH);
 
     for (var b = 0; b < bars.length; b++) {
       final bar = bars[b];
@@ -1096,7 +1150,18 @@ class SheetPainter extends CustomPainter {
         deg.paint(canvas, Offset(x0 + slotW - 6 - deg.width, top));
       }
 
-      // the chords of this bar, all at the sheet's one type size
+      // the chords of this bar, all at the sheet's one type size. On a single line the tab is
+      // the chart: a chord name guessed from one note at a time would be noise, so it is not drawn.
+      if (tab != null) {
+        canvas.drawLine(
+          Offset(x0 + slotW - 1, bandTop),
+          Offset(x0 + slotW - 1, ruleY),
+          Paint()
+            ..strokeWidth = 0.9
+            ..color = kInk.withValues(alpha: 0.35),
+        );
+        continue;
+      }
       final parts = bar.parts;
       final barSpan = math.max(0.05, bar.end - bar.start);
 
@@ -1185,6 +1250,56 @@ class SheetPainter extends CustomPainter {
           ..strokeWidth = 0.9
           ..color = kInk.withValues(alpha: 0.35),
       );
+    }
+
+    // the tab read from the audio, on the same grid: six lines, one number per note, the string
+    // given by the line it sits on, and a stem wherever a number had to move so two notes close
+    // together still read as two notes on two strings
+    if (tab != null) {
+      final tabTop = bandTop + (bandH - 35) / 2 + 6;
+      for (var i = 0; i < 6; i++) {
+        canvas.drawLine(
+          Offset(left, tabTop + i * 7),
+          Offset(right, tabTop + i * 7),
+          Paint()
+            ..strokeWidth = 0.5
+            ..color = kInk.withValues(alpha: 0.20),
+        );
+      }
+      final placedX = <double>[];
+      for (final n in tab!.notes) {
+        final idx = song.bars.indexWhere((b) => n.start >= b.start && n.start < b.end);
+        if (idx < rowStart || idx >= rowStart + bars.length) continue;
+        final bar = song.bars[idx];
+        final frac = ((n.start - bar.start) / (bar.end - bar.start)).clamp(0.0, 1.0);
+        final x = left + (idx - rowStart) * slotW + frac * slotW;
+        final y = tabTop + n.string * 7;
+        final crowded = placedX.any((px) => (px - x).abs() < 10);
+        placedX.add(x);
+        final label = TextPainter(
+          text: TextSpan(
+            text: '${n.fret}',
+            style: TextStyle(
+              fontFamily: 'TabMono',
+              fontSize: 8.5,
+              color: kInk.withValues(alpha: 0.85),
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final tx = x - label.width / 2;
+        final ty = crowded ? y - 15 : y - 9;
+        if (crowded) {
+          canvas.drawLine(
+            Offset(x, ty + label.height),
+            Offset(x, y),
+            Paint()
+              ..strokeWidth = 0.5
+              ..color = kInk.withValues(alpha: 0.45),
+          );
+        }
+        label.paint(canvas, Offset(tx, ty));
+      }
     }
 
     // beat marks just above the rule, for the beats that fall in this system
