@@ -659,17 +659,66 @@ class Analyzer {
         }
       }
     }
-    for (var i = 0; i < best.length; i++) {
-      best[i] = AnalyzedBar(
+    final settled = _dropStubTail(best);
+    for (var i = 0; i < settled.length; i++) {
+      settled[i] = AnalyzedBar(
         index: i + 1,
-        start: best[i].start,
-        end: best[i].end,
-        chord: best[i].chord,
-        confidence: best[i].confidence,
-        segments: best[i].segments,
+        start: settled[i].start,
+        end: settled[i].end,
+        chord: settled[i].chord,
+        confidence: settled[i].confidence,
+        segments: settled[i].segments,
       );
     }
-    return best;
+    return settled;
+  }
+
+  /// A last bar cut short by the end of the recording is not a bar.
+  ///
+  /// The tracker stops at the audio, so the final bar can be a fraction of a beat long, which then
+  /// draws as a stub with a chord nobody played for a bar. It is dropped when it is under half the
+  /// usual bar and says the same chord as the bar before it. When it says something different, the
+  /// analysis genuinely heard that chord, so it is kept: the previous bar is stretched to the end of
+  /// the audio and the tail's segments are appended to it, which is the honest reading of "the last
+  /// chord started inside the last bar".
+  List<AnalyzedBar> _dropStubTail(List<AnalyzedBar> bars) {
+    if (bars.length < 3) return bars;
+    final last = bars.last;
+    final previous = bars[bars.length - 2];
+    final lengths = [
+      for (var i = 0; i < bars.length - 1; i++) bars[i].end - bars[i].start,
+    ]..sort();
+    final median = lengths[lengths.length ~/ 2];
+    if (median <= 0) return bars;
+    if (last.end - last.start >= median * 0.5) return bars;
+
+    final tailEnd = last.end;
+    if (last.chord == previous.chord) {
+      bars[bars.length - 2] = AnalyzedBar(
+        index: previous.index,
+        start: previous.start,
+        end: tailEnd,
+        chord: previous.chord,
+        confidence: previous.confidence,
+        segments: previous.segments,
+      );
+      return bars.sublist(0, bars.length - 1);
+    }
+
+    final merged = <BarSegment>[
+      for (final segment in previous.segments)
+        if (segment.start < last.start) segment,
+      for (final segment in last.segments) segment,
+    ];
+    bars[bars.length - 2] = AnalyzedBar(
+      index: previous.index,
+      start: previous.start,
+      end: tailEnd,
+      chord: previous.chord,
+      confidence: previous.confidence,
+      segments: merged,
+    );
+    return bars.sublist(0, bars.length - 1);
   }
 
   List<int> _bassPerBeat = const [];

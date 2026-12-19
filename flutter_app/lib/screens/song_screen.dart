@@ -1019,22 +1019,24 @@ class _Notebook extends StatelessWidget {
               itemCount: SheetPainter.pageCount(song, pageSize, withTab: tab != null),
               itemBuilder: (context, i) {
                 return GestureDetector(
+                  // a tap always plays the bar it lands on, in practice too: the player's finger
+                  // does the same thing whatever mode the screen is in
                   onTapDown: (details) {
                     final box = context.findRenderObject() as RenderBox?;
                     if (box == null) return;
-                    // in practice a tap on a chord is a correction; a tap on the bar still plays it
-                    if (practice) {
-                      final hit = SheetPainter.chordAt(
-                          details.localPosition, box.size, song, i,
-                          withTab: tab != null);
-                      if (hit != null) {
-                        onChordTap(hit.$1, hit.$2);
-                        return;
-                      }
-                    }
                     final idx = SheetPainter.barIndexAt(
                         details.localPosition, box.size, song, i);
                     if (idx >= 0) onPlayBar(idx);
+                  },
+                  // correcting a chord is a deliberate act, so it is a long press
+                  onLongPressStart: (details) {
+                    if (!practice) return;
+                    final box = context.findRenderObject() as RenderBox?;
+                    if (box == null) return;
+                    final hit = SheetPainter.chordAt(
+                        details.localPosition, box.size, song, i,
+                        withTab: tab != null);
+                    if (hit != null) onChordTap(hit.$1, hit.$2);
                   },
                   behavior: HitTestBehavior.opaque,
                   child: CustomPaint(
@@ -1228,7 +1230,7 @@ class _Notebook extends StatelessWidget {
                       const SizedBox(width: 10),
                       const Expanded(
                         child: Text(
-                          'اللوب بيرجع لأول بار في المدى، والسرعة مش بتغيّر درجة الصوت.',
+                          'اللوب بيرجع لأول بار في المدى. اضغط مطوّل على كورد عشان تصحّحه.',
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                               fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft),

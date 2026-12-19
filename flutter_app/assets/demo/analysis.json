@@ -175,7 +175,7 @@
     {
       "index": 8,
       "start": 18.622,
-      "end": 21.107,
+      "end": 21.734,
       "chord": "Am7",
       "confidence": 0.71,
       "chords": [
@@ -184,16 +184,7 @@
           "end": 21.107,
           "chord": "Am7",
           "confidence": 0.75
-        }
-      ]
-    },
-    {
-      "index": 9,
-      "start": 21.107,
-      "end": 21.734,
-      "chord": "F",
-      "confidence": 1.0,
-      "chords": [
+        },
         {
           "start": 21.107,
           "end": 21.734,
@@ -211,8 +202,7 @@
     "Em7",
     "Bm7",
     "Am7",
-    "Am7",
-    "F"
+    "Am7"
   ],
   "key": {
     "name": "A minor",

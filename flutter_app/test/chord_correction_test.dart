@@ -59,7 +59,9 @@ void main() {
     final choices = chordChoices(current: 'Am', key: 'A minor');
     expect(choices.first, 'Am');
     expect(choices, containsAll(['Am', 'C', 'Dm', 'Em', 'F', 'G']));
-    expect(choices, contains('A'), reason: 'the parallel major is one tap away');
+    // nothing outside the key: the parallel major was noise and is gone
+    expect(choices, isNot(contains('A')));
+    expect(choices.every((c) => const ['Am', 'C', 'Dm', 'Em', 'F', 'G', 'Bdim'].contains(c)), isTrue);
     expect(choices.length, lessThanOrEqualTo(12));
   });
 }

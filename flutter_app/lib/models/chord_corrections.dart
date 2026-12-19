@@ -1,4 +1,4 @@
-import '../arrange/arrangement.dart' show pitchClass, scalePitchClasses;
+import '../arrange/arrangement.dart' show scalePitchClasses;
 import '../models/song_analysis.dart';
 
 const _names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -81,9 +81,9 @@ class ChordCorrections {
   }
 }
 
-/// The chords worth offering for a bar: the analysis' own reading first, then the diatonic set of
-/// the key, then the parallel major or minor of the chord that is there. Nothing exotic: a picker
-/// the player has to read is worse than one he can hit.
+/// The chords worth offering for a bar: the analysis' own reading first, then the key's own
+/// chords. Nothing else: a picker the player has to read is worse than one he can hit, and a chip
+/// outside the key is a chip he has to reject every time.
 List<String> chordChoices({required String current, required String key, int limit = 12}) {
   final out = <String>[];
   void add(String chord) {
@@ -101,11 +101,6 @@ List<String> chordChoices({required String current, required String key, int lim
   for (var i = 0; i < degrees.length && i < qualities.length; i++) {
     add('${_names[degrees[i]]}${qualities[i]}');
   }
-
-  // the same root, the other way: a major chord read as minor and back again
-  final root = pitchClass(current);
-  final isMinor = current.contains('m') && !current.contains('maj');
-  add('${_names[root]}${isMinor ? '' : 'm'}');
 
   return out.take(limit).toList();
 }
