@@ -44,6 +44,15 @@ class _BandScreenState extends State<BandScreen> {
   /// the chord chart copied twice. Null until it loads; the cards say so while it does.
   List<({double start, int midi})>? _melody;
 
+  /// Which voice range the voice card uses. His own measured range first, because a part he cannot
+  /// sing is a part he will not use; the written range and an octave down are one tap away.
+  int _voiceRange = 0;
+  static const _voiceOptions = <(String, (int, int))>[
+    ('مداك المقاس D3–A#3', (50, 58)),
+    ('مكتوب A3–E5', (57, 76)),
+    ('أوكتاف لتحت C3–C4', (48, 60)),
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -89,14 +98,14 @@ class _BandScreenState extends State<BandScreen> {
   /// from his own recordings: D3 to A#3 comfortable, B2 to D#4 at the edges.
   static const _ranges = <String, (int, int)>{
     'فلوت': (60, 96), // C4-C7
-    'غنا': (57, 76), // written A3-E5
+    'غنا': (50, 58), // his own measured range, D3-A#3
     'جيتار': (40, 88), // E2-E6
     'بيانو': (21, 108), // A0-C8
   };
 
   /// The line moved into the instrument's range by whole octaves, and how far it had to move.
   ({List<int> notes, int shift}) _fit(List<int> notes, String instrument) {
-    final range = _ranges[instrument];
+    final range = instrument == 'غنا' ? _voiceOptions[_voiceRange].$2 : _ranges[instrument];
     if (range == null || notes.isEmpty) return (notes: notes, shift: 0);
     var shift = 0;
     List<int> moved(int by) => [for (final n in notes) n + by * 12];
@@ -116,7 +125,7 @@ class _BandScreenState extends State<BandScreen> {
       notes.take(16).map((n) => '${_noteNames[n % 12]}${n ~/ 12 - 1}').join(' ');
 
   String _rangeNote(String instrument, int shift, bool fits) {
-    final range = _ranges[instrument]!;
+    final range = instrument == 'غنا' ? _voiceOptions[_voiceRange].$2 : _ranges[instrument]!;
     final low = '${_noteNames[range.$1 % 12]}${range.$1 ~/ 12 - 1}';
     final high = '${_noteNames[range.$2 % 12]}${range.$2 ~/ 12 - 1}';
     if (!fits) return 'السطر أوسع من مدى $instrument ($low–$high)، فمحتاج تغيير المقام مش أوكتاف.';
@@ -201,8 +210,9 @@ class _BandScreenState extends State<BandScreen> {
     final voiceLine = _lineText(voiceFit.notes);
     final fluteFits = rawNotes.isEmpty ||
         (fluteFit.notes.every((n) => n >= _ranges['فلوت']!.$1 && n <= _ranges['فلوت']!.$2));
-    final voiceFits = rawNotes.isEmpty ||
-        (voiceFit.notes.every((n) => n >= _ranges['غنا']!.$1 && n <= _ranges['غنا']!.$2));
+    final voiceRange = _voiceOptions[_voiceRange].$2;
+    final voiceFits =
+        rawNotes.isEmpty || voiceFit.notes.every((n) => n >= voiceRange.$1 && n <= voiceRange.$2);
     final first = bars.isEmpty ? '—' : bars.first.parts.first.chord;
     final lowest = _lowestRoot(bars);
     return [
@@ -321,8 +331,16 @@ class _BandScreenState extends State<BandScreen> {
                                     color: kInk,
                                     height: 1.5)),
                             const SizedBox(height: 6),
-                            Text(part.note,
-                                style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
+                            GestureDetector(
+                              onTap: part.name == 'غنا'
+                                  ? () => setState(() => _voiceRange = (_voiceRange + 1) % _voiceOptions.length)
+                                  : null,
+                              child: Text(part.note,
+                                  style: TextStyle(
+                                      fontFamily: 'PlexArabic',
+                                      fontSize: 10.5,
+                                      color: part.name == 'غنا' ? kInk : kInkSoft)),
+                            ),
                           ],
                         ),
                       ),
