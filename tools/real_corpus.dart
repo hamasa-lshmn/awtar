@@ -30,6 +30,8 @@ void main(List<String> args) {
   if (ratio != null) Analyzer.halfTempoRatio = ratio;
   final base = double.tryParse(Platform.environment['ROOTBASE'] ?? '');
   if (base != null) Analyzer.rootPresenceBase = base;
+  if (Platform.environment['WIDE'] == '1') Analyzer.wideVocabulary = true;
+  if (Platform.environment['SLASH'] == '1') Analyzer.slashChords = true;
   final dir = Directory(args.isNotEmpty ? args.first : '/tmp/rendered');
   final files = dir.listSync().whereType<File>().where((f) => f.path.endsWith('.json')).toList()
     ..sort((a, b) => a.path.compareTo(b.path));

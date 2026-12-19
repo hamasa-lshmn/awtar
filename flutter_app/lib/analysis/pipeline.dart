@@ -78,6 +78,10 @@ class Analyzer {
     return _chroma(_spectra(pcm, fft), fft);
   }
 
+  /// The magnitude spectra of the frames. Public so the melody transcriber can read the same
+  /// frames the chord stage does instead of computing its own FFT.
+  List<Float64List> spectra(Float64List pcm) => _spectra(pcm, _Fft(win));
+
   List<Float64List> _spectra(Float64List pcm, _Fft fft) {
     final frames = <Float64List>[];
 
@@ -124,7 +128,7 @@ class Analyzer {
     final key = _key(chroma);
     final sections = _sections(chroma, frameRate, beats, frameRate);
 
-    final bars = _bars(chords, beats);
+    final bars = _bars(chords, beats, _bassPerBeat);
     // loudness per hop, normalised: the same signal the visuals follow
     final rms = <double>[];
     var peak = 1e-9;
@@ -298,7 +302,21 @@ class Analyzer {
   /// early. The defaults are the measured best, not a guess.
   static bool candidateFold = false;
   static int bassHighestMidi = 55; // G3: the register a chord's root lives in
+  /// Measured on the rendered corpus: rewarding the bass and penalising a foreign bass note made
+  /// things worse (51.1% root before, 48.5% after), because the chord built on the bass note is
+  /// usually the one the chroma supports and the bass alone does not overturn it. Left at zero,
+  /// with the code in place, so the next attempt starts from a measurement rather than a guess.
   static double bassBonus = 0.0;
+
+  /// How much a chord loses when the lowest sounding note is not one of its own notes.
+  static double bassPenalty = 0.0;
+
+  /// Whether an inversion is written as a slash chord. Off by default: the corpus labels are
+  /// root-position, and a slash costs an exact hit every time it is wrong about the bass.
+  static bool slashChords = false;
+
+  /// sus2, sus4, 6 and add9 as extra templates. Off until the measurement says they pay.
+  static bool wideVocabulary = false;
   static double seventhWeight = 1.0;
 
   /// How periodic the half-tempo pulse has to be, relative to the beat the tracker found, before the
@@ -443,19 +461,35 @@ class Analyzer {
   // ---------------------------------------------------------------- bars
 
   /// Bars from the per-beat chords: four beats each, the first weighed less than the rest.
-  List<AnalyzedBar> _barsAtPhase(List<_ChordFrame> chords, List<double> beats, int phase) {
+  List<AnalyzedBar> _barsAtPhase(
+      List<_ChordFrame> chords, List<double> beats, int phase, List<int> bassPerBeat) {
     final bars = <AnalyzedBar>[];
     for (var i = phase; i < beats.length - 1; i += 4) {
       final end = math.min(i + 4, beats.length - 1);
       if (end <= i) break;
       final counts = <String, double>{};
+      final bassVotes = <int, int>{};
       for (var b = i; b < end; b++) {
         if (b >= chords.length) continue;
         final weight = b == i ? firstBeatWeight : 1.0;
         counts[chords[b].chord] = (counts[chords[b].chord] ?? 0) + chords[b].score * weight;
+        if (b < bassPerBeat.length && bassPerBeat[b] >= 0) {
+          bassVotes[bassPerBeat[b]] = (bassVotes[bassPerBeat[b]] ?? 0) + 1;
+        }
       }
       if (counts.isEmpty) continue;
-      final best = counts.entries.reduce((a, b) => a.value >= b.value ? a : b);
+      var best = counts.entries.reduce((a, b) => a.value >= b.value ? a : b);
+      // the bar's bass, when most of its beats agree on one
+      if (bassVotes.isNotEmpty) {
+        final top = bassVotes.entries.reduce((a, b) => a.value >= b.value ? a : b);
+        if (top.value >= 2 && top.value * 2 >= (end - i)) {
+          final rootPc = _pitchClassOf(best.key);
+          final bassPc = top.key;
+          if (slashChords && bassPc != rootPc && _isChordToneOf(rootPc, best.key, bassPc)) {
+            best = MapEntry('${best.key}/${_nameOf(bassPc)}', best.value);
+          }
+        }
+      }
       final total = counts.values.fold(0.0, (a, b) => a + b);
       bars.add(AnalyzedBar(
         index: bars.length + 1,
@@ -482,13 +516,13 @@ class Analyzer {
     return conf / bars.length - 0.35 * (changes / bars.length);
   }
 
-  List<AnalyzedBar> _bars(List<_ChordFrame> chords, List<double> beats) {
-    if (beats.length < 5) return _barsAtPhase(chords, beats, 0);
-    var best = _barsAtPhase(chords, beats, 0);
+  List<AnalyzedBar> _bars(List<_ChordFrame> chords, List<double> beats, List<int> bassPerBeat) {
+    if (beats.length < 5) return _barsAtPhase(chords, beats, 0, bassPerBeat);
+    var best = _barsAtPhase(chords, beats, 0, bassPerBeat);
     var bestScore = _gridScore(best);
     if (chooseBarPhase) {
       for (var phase = 1; phase < 4; phase++) {
-        final candidate = _barsAtPhase(chords, beats, phase);
+        final candidate = _barsAtPhase(chords, beats, phase, bassPerBeat);
         final score = _gridScore(candidate);
         if (score > bestScore) {
           bestScore = score;
@@ -507,6 +541,8 @@ class Analyzer {
     }
     return best;
   }
+
+  List<int> _bassPerBeat = const [];
 
   // ---------------------------------------------------------------- chords
 
@@ -569,6 +605,25 @@ class Analyzer {
       names.add('${e.key}m7');
       templates.add(min7);
       roots.add(e.value[0]);
+
+      if (wideVocabulary) {
+        // sus2, sus4, 6 and add9: chords a strummed guitar actually plays that the triad and
+        // seventh templates cannot name
+        for (final extra in const {
+          'sus4': [0, 5, 7],
+          'sus2': [0, 2, 7],
+          '6': [0, 4, 7, 9],
+          'add9': [0, 4, 7, 2],
+        }.entries) {
+          final t = List<double>.filled(12, 0);
+          for (final pc in extra.value) {
+            t[(e.value[0] + pc) % 12] = 1;
+          }
+          names.add('${e.key}${extra.key}');
+          templates.add(t);
+          roots.add(e.value[0]);
+        }
+      }
     }
 
     final perBeat = <Float64List>[];
@@ -610,6 +665,7 @@ class Analyzer {
       }
       bassPerBeat.add(lowCount == 0 ? -1 : bestPc);
     }
+    _bassPerBeat = bassPerBeat;
 
     final n = perBeat.length;
     final scores = List<List<double>>.generate(n, (_) => List<double>.filled(names.length, 0));
@@ -648,10 +704,21 @@ class Analyzer {
         if (maxBin > 0) {
           score *= rootPresenceBase + (1 - rootPresenceBase) * (perBeat[i][roots[c]] / maxBin);
         }
-        // a chord whose root is the note actually sounding lowest in the bass is the chord the ear
-        // hears; without this, C over a loud E reads as Em and F over a loud A reads as Am
-        if (bassPerBeat[i] >= 0 && bassPerBeat[i] == roots[c]) {
-          score *= 1 + bassBonus;
+        // The bass decides. A chord whose root is the lowest sounding note is the chord the ear
+        // hears; a chord whose third or fifth is in the bass is the same chord inverted, and must
+        // not lose to the triad built on that bass note — that confusion was 45% of the misses on
+        // the rendered corpus. A bass note that is not in the chord at all argues against it.
+        final bassPc = bassPerBeat[i];
+        if (bassPc >= 0) {
+          if (bassPc == roots[c]) {
+            score *= 1 + bassBonus;
+          } else if (bassPc == (roots[c] + 3) % 12 ||
+              bassPc == (roots[c] + 4) % 12 ||
+              bassPc == (roots[c] + 7) % 12) {
+            // an inversion is the same chord, so it neither gains nor loses
+          } else {
+            score *= 1 - bassPenalty;
+          }
         }
         scores[i][c] = score;
       }
@@ -792,6 +859,36 @@ class Analyzer {
     return out;
   }
 }
+
+const _pcNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+int _pitchClassOf(String chord) {
+  final m = RegExp(r'^([A-G][#b]?)').firstMatch(chord);
+  if (m == null) return 0;
+  const flat = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+  final name = m.group(1)!;
+  var i = _pcNames.indexOf(name);
+  if (i >= 0) return i;
+  i = flat.indexOf(name);
+  return i >= 0 ? i : 0;
+}
+
+/// Whether [pc] is one of the notes of [chord] — the third, the fifth or the seventh.
+bool _isChordToneOf(int root, String chord, int pc) {
+  final quality = chord.replaceFirst(RegExp(r'^[A-G][#b]?'), '').split('/').first;
+  final intervals = switch (quality) {
+    'm' => [3, 7],
+    'dim' => [3, 6],
+    'aug' => [4, 8],
+    '7' => [4, 7, 10],
+    'maj7' => [4, 7, 11],
+    'm7' => [3, 7, 10],
+    _ => [4, 7],
+  };
+  return intervals.any((i) => (root + i) % 12 == pc);
+}
+
+String _nameOf(int pc) => _pcNames[pc % 12];
 
 class _ChordFrame {
   _ChordFrame(this.chord, this.score);
