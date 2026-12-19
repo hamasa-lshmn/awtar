@@ -15,12 +15,17 @@ class ImageExport {
   static final List<({String name, int bytes})> exported = <({String name, int bytes})>[];
 
   /// Returns where the file went, or null when this build has no way to save files.
-  static Future<String?> savePng(Uint8List bytes, String name) async {
+  static Future<String?> savePng(Uint8List bytes, String name) =>
+      saveFile(bytes, name, 'image/png');
+
+  /// A document the app built itself, on the same channel: the platform only chooses the folder.
+  static Future<String?> saveFile(Uint8List bytes, String name, String mime) async {
     exported.add((name: name, bytes: bytes.length));
     try {
-      final out = await _channel.invokeMethod<Map<dynamic, dynamic>>('savePng', {
+      final out = await _channel.invokeMethod<Map<dynamic, dynamic>>('saveFile', {
         'bytes': bytes,
         'name': name,
+        'mime': mime,
       });
       final folder = (out?['folder'] ?? '') as String;
       return folder.isEmpty ? name : '$name في $folder';

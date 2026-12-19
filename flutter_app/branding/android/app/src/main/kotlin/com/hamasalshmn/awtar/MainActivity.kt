@@ -120,19 +120,20 @@ class MainActivity : FlutterActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, exportChannelName)
             .setMethodCallHandler { call, result ->
-                if (call.method != "savePng") {
+                if (call.method != "saveFile") {
                     result.notImplemented()
                     return@setMethodCallHandler
                 }
                 val bytes = call.argument<ByteArray>("bytes")
                 val name = call.argument<String>("name") ?: "awtar.png"
+                val mime = call.argument<String>("mime") ?: "image/png"
                 if (bytes == null) {
                     result.error("no_bytes", "no image bytes given", null)
                     return@setMethodCallHandler
                 }
                 worker.execute {
                     try {
-                        val saved = savePng(bytes, name)
+                        val saved = saveFile(bytes, name, mime)
                         main.post { result.success(saved) }
                     } catch (e: Exception) {
                         main.post { result.error("export_failed", e.message ?: "could not save the picture", null) }
@@ -208,31 +209,39 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** Writes the PNG where the gallery app will list it, and says where it went. */
-    private fun savePng(bytes: ByteArray, name: String): Map<String, Any?> {
-        val folder = "Pictures/Awtar"
+    /** Writes the file where the player will find it, and says where it went. */
+    private fun saveFile(bytes: ByteArray, name: String, mime: String): Map<String, Any?> {
+        val document = mime == "application/pdf"
+        val folder = if (document) "Download/Awtar" else "Pictures/Awtar"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, name)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                put(MediaStore.Images.Media.RELATIVE_PATH, folder)
-                put(MediaStore.Images.Media.IS_PENDING, 1)
+            val collection = if (document) {
+                MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            } else {
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI
             }
-            val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                ?: throw IllegalStateException("could not create the picture")
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(collection, values)
+                ?: throw IllegalStateException("could not create the file")
             contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                ?: throw IllegalStateException("could not write the picture")
+                ?: throw IllegalStateException("could not write the file")
             values.clear()
-            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
             contentResolver.update(uri, values, null, null)
             return mapOf("uri" to uri.toString(), "name" to name, "folder" to folder)
         }
-        val base = getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: filesDir
+        val base = getExternalFilesDir(
+            if (document) Environment.DIRECTORY_DOWNLOADS else Environment.DIRECTORY_PICTURES
+        ) ?: filesDir
         val dir = File(base, "Awtar")
         if (!dir.exists()) dir.mkdirs()
         val out = File(dir, name)
         out.writeBytes(bytes)
-        return mapOf("uri" to out.absolutePath, "name" to name, "folder" to "Android/data/.../Pictures/Awtar")
+        return mapOf("uri" to out.absolutePath, "name" to name, "folder" to "Android/data/.../${dir.name}")
     }
 
     private fun displayName(uri: Uri): String? {

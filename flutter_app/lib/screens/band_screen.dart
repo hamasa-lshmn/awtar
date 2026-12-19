@@ -9,6 +9,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import '../audio/melody.dart';
 import '../models/envelope.dart';
 import '../models/song_analysis.dart';
+import '../export/pdf.dart';
 import '../storage/image_export.dart';
 import '../widgets/fretboard.dart' show voicingFor;
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
@@ -379,6 +380,8 @@ class _BandScreenState extends State<BandScreen> {
                         const SizedBox(width: 8),
                         _nav('بعد',
                             _from + 8 < song.bars.length ? () => setState(() => _from = (_from + 8).clamp(0, song.bars.length - 1)) : null),
+                        const SizedBox(width: 8),
+                        _nav('PDF', _savePdf),
                         const Spacer(),
                         Text('${song.bpm.round()} نبضة · ${song.key}',
                             style: const TextStyle(fontFamily: 'TabMono', fontSize: 10, color: kInkSoft)),
@@ -481,6 +484,43 @@ class _BandScreenState extends State<BandScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(where ?? 'الصورة اتعملت، بس الحفظ على التليفون',
+          style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12)),
+      backgroundColor: kInk,
+      duration: const Duration(seconds: 3),
+    ));
+  }
+
+  /// Every part of these bars as one PDF, a page each: the same cards, painted by the framework and
+  /// put together without a PDF library.
+  Future<void> _savePdf() async {
+    setState(() => _capturing = true);
+    await WidgetsBinding.instance.endOfFrame;
+    final pages = <PdfImagePage>[];
+    for (final part in _parts(_window)) {
+      final context = _cardKeys[part.name]?.currentContext;
+      if (context == null) continue;
+      // a card below the fold has no pixels yet: bring it on screen for the frame we paint it in
+      await Scrollable.ensureVisible(context, duration: Duration.zero);
+      await WidgetsBinding.instance.endOfFrame;
+      final object = context.findRenderObject();
+      if (object is! RenderRepaintBoundary) continue;
+      final image = await object.toImage(pixelRatio: 3);
+      final width = image.width;
+      final height = image.height;
+      final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      image.dispose();
+      if (data == null) continue;
+      final rgba = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      pages.add(PdfImagePage(rgb: rgbaToRgb(rgba, width, height), width: width, height: height));
+    }
+    if (mounted) setState(() => _capturing = false);
+    if (pages.isEmpty) return;
+    final bytes = buildPdf(pages);
+    final name = 'awtar-band-bars-${_from + 1}-${_from + _window.length}.pdf';
+    final where = await ImageExport.saveFile(bytes, name, 'application/pdf');
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(where ?? 'الـ PDF اتعمل، بس الحفظ على التليفون',
           style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12)),
       backgroundColor: kInk,
       duration: const Duration(seconds: 3),
