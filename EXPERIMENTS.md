@@ -129,3 +129,34 @@ stage changes chord in about 0.8 of all bars at either grid, so there is no harm
 measure. Harmonic change rate becomes usable only after the chord sequence itself is stable enough
 to hold a chord for a bar, which is the next thing to try (a duration-constrained Viterbi over the
 chord frames), not a further threshold on the tempo guard.
+
+### After stabilizing the chord sequence
+
+The chord decoder now carries a duration prior: the Viterbi state is (chord, run length), so leaving
+a one-beat chord costs 0.30 and leaving a chord that has held four beats costs 0.10, against a flat
+0.12 per change before. Both corpora, before -> after:
+
+| corpus | before | after |
+| --- | --- | --- |
+| Lieder (33 pieces, 1,672 bars) | root 56.1%, exact 32.1%, boundary 24.8%, tempo 18 right / 11 doubled | root 58.7%, exact 34.2%, boundary 27.9%, tempo 20 right / 9 doubled |
+| Guitar (34 clips, 288 bars) | root 97.8%, exact 96.3%, boundary 89.8%, tempo 23 right | root 97.4%, exact 96.0%, boundary 88.4%, tempo 23 right |
+
+A stronger prior (0.45 / 0.30 / 0.18) reached Lieder exact 34.8 but cost the guitar set 2.3 exact
+points; the gentler setting was kept because its guitar cost is 0.3 against a Lieder gain of 2.1.
+
+The signals were then re-measured on the stabilized sequence. The chord stage does hold chords now:
+changes per bar fell from about 2.0 to a median of 1.29, but the two grids remain indistinguishable:
+
+| signal | right grid (n=28) | doubled grid (n=12) |
+| --- | --- | --- |
+| chord changes per bar | 0.75-1.79, median 1.29 | 0.90-1.91, median 1.32 |
+| bar-level chord changes per bar | 0.37-0.97, median 0.82 | 0.56-0.88, median 0.78 |
+| share of changes on one bar parity | 0.50-0.59, median 0.52 | 0.50-0.68, median 0.52 |
+| bass-note changes per bar | 1.68-3.49, median 2.37 | 1.68-3.08, median 2.27 |
+| chroma distance one bar over two bars | 0.36-0.64, median 0.40 | 0.33-0.54, median 0.38 |
+| downbeat parity contrast | 1.00-669, median 1.50 | 1.01-4.09, median 1.08 |
+
+The medians move the right way but the ranges overlap almost completely, and the contrast measure
+spans 1.00 to 669 on the right grid alone, so no threshold on it would hold. The tempo octave is not
+decidable from the bar-scale statistics of this pipeline's own output; it needs evidence of another
+kind.
