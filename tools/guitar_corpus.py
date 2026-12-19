@@ -46,6 +46,28 @@ SHAPES = {
     'Bbdim': [None, 1, 2, 3, 2, None], 'Cdim': [None, 3, 4, 5, 4, None],
     'Fdim': [None, None, 3, 4, 2, None], 'Gdim': [None, None, 5, 6, 4, None],
     'Adim': [None, 0, 1, 2, 1, None], 'Ddim': [None, None, 0, 1, 3, 1],
+    # the chords the wide-vocabulary experiment needs: a corpus cannot reward a sus or an add9
+    # unless it contains one
+    'Asus2': [None, 0, 2, 2, 0, 0], 'Asus4': [None, 0, 2, 2, 3, 0],
+    'Dsus2': [None, None, 0, 2, 3, 0], 'Dsus4': [None, None, 0, 2, 3, 3],
+    'Esus4': [0, 2, 2, 2, 0, 0], 'Gsus4': [3, 3, 0, 0, 1, 3],
+    'Csus2': [None, 3, 0, 0, 1, 3], 'A6': [None, 0, 2, 2, 2, 2],
+    'C6': [None, 3, 2, 2, 1, 0], 'G6': [3, 2, 0, 0, 0, 0],
+    'E6': [0, 2, 2, 1, 2, 0], 'D6': [None, None, 0, 2, 0, 2],
+    'Cadd9': [None, 3, 2, 0, 3, 0], 'Dadd9': [None, None, 0, 2, 3, 0],
+    'Gadd9': [3, 2, 0, 2, 0, 3], 'Aadd9': [None, 0, 2, 4, 2, 0],
+    'Emadd9': [0, 2, 2, 0, 0, 2], 'Amadd9': [None, 0, 2, 2, 1, 0],
+}
+
+# progressions that use the chords a wide vocabulary is supposed to name
+EXTENDED = {
+    'sus_vamp': ['A', 'Asus4', 'A', 'Asus4', 'A', 'Asus2', 'A', 'Asus4'],
+    'sus_folk': ['D', 'Dsus4', 'D', 'Dsus2', 'G', 'Gsus4', 'D', 'Dsus4'],
+    'sus_pop': ['E', 'Esus4', 'A', 'Asus2', 'C', 'Csus2', 'G', 'Gsus4'],
+    'sixth_swing': ['A6', 'D6', 'A6', 'E6', 'A6', 'D6', 'A6', 'E6'],
+    'sixth_pop': ['C6', 'A6', 'G6', 'E6', 'C6', 'A6', 'D6', 'G6'],
+    'add9_pop': ['Cadd9', 'G', 'Aadd9', 'E', 'Dadd9', 'A', 'Cadd9', 'G'],
+    'add9_ballad': ['Gadd9', 'Dadd9', 'Emadd9', 'Cadd9', 'Gadd9', 'Dadd9', 'Cadd9', 'D'],
 }
 
 # progressions, as scale degrees of the key: (major, [degrees])
@@ -190,6 +212,36 @@ def main():
             manifest.append({'id': name, 'key': spec['key']['label'], 'bpm': spec['bpm'],
                              'bars': len(bars), 'progression': pname})
             i += 1
+    # the extended-vocabulary subset, written out as chord names rather than degrees
+    ext_dir = os.path.join(out, '..', 'guitar_ext')
+    os.makedirs(ext_dir, exist_ok=True)
+    ext_manifest = []
+    j = 0
+    for name, chords in EXTENDED.items():
+        if any(c not in SHAPES for c in chords):
+            continue
+        spec = {
+            'id': name,
+            'bpm': tempos[(j + 2) % len(tempos)],
+            'chords': chords,
+            'pattern': patterns[j % len(patterns)],
+            'key': {'root': 0, 'mode': 'major', 'label': 'as written'},
+        }
+        render(spec, os.path.join(ext_dir, name + '.wav'))
+        bars = [{'bar': b + 1, 'start': b * 4.0, 'end': (b + 1) * 4.0, 'chord': c, 'score': 1.0}
+                for b, c in enumerate(chords)]
+        meta = {
+            'id': name, 'source': 'written for this corpus (tools/guitar_corpus.py)',
+            'licence': 'same as the repository', 'tempo': spec['bpm'], 'barQuarters': 4.0,
+            'beats': 4, 'beatType': 4, 'key': spec['key'], 'timbre': 'strummed guitar',
+            'bars': bars, 'coverage': 1.0,
+        }
+        with open(os.path.join(ext_dir, name + '.json'), 'w') as f:
+            json.dump(meta, f, indent=1)
+        ext_manifest.append({'id': name, 'bpm': spec['bpm'], 'bars': len(bars)})
+        j += 1
+    print(f'{len(ext_manifest)} extended-vocabulary pieces in {ext_dir}')
+
     with open(os.path.join(out, 'manifest.json'), 'w') as f:
         json.dump(manifest, f, indent=1)
     print(f'{len(manifest)} guitar pieces in {out}')

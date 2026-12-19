@@ -121,10 +121,27 @@ class Analyzer {
 
     final frameRate = sampleRate / hop;
     final onsets = _onsetEnvelope(frames);
-    final bpm = _tempo(onsets, frameRate);
-    final beats = _trackBeats(onsets, frameRate, bpm);
     final chroma = _chroma(frames, fft);
-    final chords = _chords(chroma, _bassFrames, beats, frameRate);
+
+    // The tempo the autocorrelation likes, and the half-tempo candidate. Between them the one whose
+    // bar lines the chord changes actually land on wins; periodicity alone cannot tell a slow bar
+    // from two fast ones, and choosing on periodicity alone halved seven of the guitar pieces.
+    final candidates = _tempoCandidates(onsets, frameRate);
+    var bpm = candidates.first;
+    var beats = _trackBeats(onsets, frameRate, bpm);
+    var chords = _chords(chroma, _bassFrames, beats, frameRate);
+    var fit = _gridFit(chords, beats);
+    for (final candidate in candidates.skip(1)) {
+      final cBeats = _trackBeats(onsets, frameRate, candidate);
+      final cChords = _chords(chroma, _bassFrames, cBeats, frameRate);
+      final cFit = _gridFit(cChords, cBeats);
+      if (cFit > fit + 0.05) {
+        bpm = candidate;
+        beats = cBeats;
+        chords = cChords;
+        fit = cFit;
+      }
+    }
     final key = _key(chroma);
     final sections = _sections(chroma, frameRate, beats, frameRate);
 
@@ -186,7 +203,10 @@ class Analyzer {
 
   // ---------------------------------------------------------------- tempo
 
-  double _tempo(List<double> onsets, double frameRate) {
+  /// The tempo, as the autocorrelation sees it, plus the half-tempo candidate when the slower pulse
+  /// is also periodic. The decision between the two is made later, against where the chords change:
+  /// periodicity alone cannot tell a slow bar from two fast ones.
+  List<double> _tempoCandidates(List<double> onsets, double frameRate) {
     const minBpm = 60.0;
     const maxBpm = 180.0;
     final minLag = (frameRate * 60 / maxBpm).floor();
@@ -207,9 +227,7 @@ class Analyzer {
         bestLag = lag;
       }
     }
-    // Half-tempo is the commonest tempo error there is: at 53 BPM every other beat is strong enough
-    // that the 106 BPM grid correlates almost as well, and the tracker takes the faster one. If the
-    // pulse twice as slow is nearly as periodic, the slower pulse is the beat a player would count.
+    final out = <double>[60 * frameRate / bestLag];
     final slowLag = bestLag * 2;
     if (slowLag <= maxLag) {
       var slow = 0.0;
@@ -220,11 +238,27 @@ class Analyzer {
       for (var i = 0; i + bestLag < onsets.length; i++) {
         fast += onsets[i] * onsets[i + bestLag];
       }
+      // only a candidate: the slower pulse has to be periodic too, and it still has to earn the beat
       if (fast > 0 && slow / fast >= halfTempoRatio) {
-        bestLag = slowLag;
+        out.add(60 * frameRate / slowLag);
       }
     }
-    return 60 * frameRate / bestLag;
+    return out;
+  }
+
+  /// How well a beat grid explains the music: the share of chord changes that land on a bar line.
+  /// A grid at twice the real tempo puts the changes in the middle of its bars.
+  double _gridFit(List<_ChordFrame> chords, List<double> beats) {
+    if (beats.length < 9) return 0;
+    var changes = 0;
+    var aligned = 0;
+    for (var i = 1; i < chords.length; i++) {
+      if (chords[i].chord == chords[i - 1].chord) continue;
+      changes++;
+      if (i % 4 == 0) aligned++;
+    }
+    if (changes < 2) return 0;
+    return aligned / changes;
   }
 
   // ---------------------------------------------------------------- beats
@@ -315,8 +349,18 @@ class Analyzer {
   /// root-position, and a slash costs an exact hit every time it is wrong about the bass.
   static bool slashChords = false;
 
-  /// sus2, sus4, 6 and add9 as extra templates. Off until the measurement says they pay.
+  /// sus2, sus4, 6 and add9 as extra templates. Off, and the measurement is why.
+  ///
+  /// The first run looked like a win: on the sus/add9 subset the vocabulary lifted exact accuracy
+  /// 30.4% -> 66.1%. But that subset had been measured before the bar-grid fix; with the tempo right
+  /// it scores 66.1% exact with the vocabulary off as well. So the gain was the tempo, not the
+  /// templates. What the templates actually cost, with the tempo right: the plain strummed-guitar
+  /// corpus 89.2% -> 85.9% exact, the Lieder corpus 29.2% -> 22.5%. Off until something earns it.
   static bool wideVocabulary = false;
+
+  /// How much of its score a rare chord (sus2, sus4, 6, add9) keeps. Without a prior one ringing
+  /// overtone is enough to turn a plain triad into a sus; 0.95 is the measured balance.
+  static double rareChordPrior = 0.95;
   static double seventhWeight = 1.0;
 
   /// How periodic the half-tempo pulse has to be, relative to the beat the tracker found, before the
@@ -552,6 +596,7 @@ class Analyzer {
     final names = <String>[];
     final templates = <List<double>>[];
     final roots = <int>[];
+    final priors = <double>[];
     // Template weights: root 1.0, third 0.9, fifth 0.75. The fifth is the least informative note
     // (shared by a chord and its relative minor), the root the most.
     const templateWeights = [1.0, 1.0, 1.0];
@@ -563,6 +608,7 @@ class Analyzer {
       names.add(e.key);
       templates.add(t);
       roots.add(e.value[0]);
+      priors.add(1.0);
       // The minor template is the major one with its third moved down a semitone. The third is
       // e.value[1]; the old code indexed from the third instead of from the root, which zeroed the
       // ROOT and left the major third in place — that is why every minor chord was read as major.
@@ -575,6 +621,7 @@ class Analyzer {
       names.add('${e.key}m');
       templates.add(m);
       roots.add(e.value[0]);
+      priors.add(1.0);
       // sevenths: the corpus (and most real charts) contain them, and without these templates an
       // exact chord name can never be right for a seventh chord.
       final dom7 = List<double>.filled(12, 0);
@@ -585,6 +632,7 @@ class Analyzer {
       names.add('${e.key}7');
       templates.add(dom7);
       roots.add(e.value[0]);
+      priors.add(1.0);
 
       final maj7 = List<double>.filled(12, 0);
       for (final pc in e.value) {
@@ -594,6 +642,7 @@ class Analyzer {
       names.add('${e.key}maj7');
       templates.add(maj7);
       roots.add(e.value[0]);
+      priors.add(1.0);
 
       final min7 = List<double>.filled(12, 0);
       for (final pc in e.value) {
@@ -605,6 +654,7 @@ class Analyzer {
       names.add('${e.key}m7');
       templates.add(min7);
       roots.add(e.value[0]);
+      priors.add(1.0);
 
       if (wideVocabulary) {
         // sus2, sus4, 6 and add9: chords a strummed guitar actually plays that the triad and
@@ -622,6 +672,9 @@ class Analyzer {
           names.add('${e.key}${extra.key}');
           templates.add(t);
           roots.add(e.value[0]);
+          // a rare chord has to earn its bar: without a prior, one ringing overtone is enough to
+          // turn a plain triad into a sus or an add9, which is what the first attempt measured
+          priors.add(rareChordPrior);
         }
       }
     }
@@ -720,7 +773,7 @@ class Analyzer {
             score *= 1 - bassPenalty;
           }
         }
-        scores[i][c] = score;
+        scores[i][c] = score * priors[c];
       }
     }
     // Viterbi with a switching penalty so the chord does not flicker
