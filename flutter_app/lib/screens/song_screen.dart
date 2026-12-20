@@ -379,21 +379,10 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     }
   }
 
-  /// The same song, renamed through the chosen mode: every bar gets its new chord name and the
-  /// degree of the mode it sits on. The tab follows because it is drawn from these names.
+  /// The same song, renamed through the chosen mode (see [applyKeyToSong]).
   SongAnalysis _applyKeyTo(SongAnalysis song, Mode mode, int root,
-      {bool correct = false}) {
-    final keyed = applyKey([for (final b in song.bars) b.chord], mode, root,
-        correct: correct);
-    return song.copyWith(
-      key: keyed.label,
-      bars: [
-        for (var i = 0; i < song.bars.length; i++)
-          song.bars[i].copyWith(
-              chord: keyed.bars[i].chord, degree: keyed.bars[i].degree),
-      ],
-    );
-  }
+          {bool correct = false}) =>
+      applyKeyToSong(song, mode, root, correct: correct);
 
   Future<void> _chooseKey() async {
     final song = _song;

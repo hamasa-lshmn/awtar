@@ -14,6 +14,7 @@
 /// Pure Dart (no Flutter imports) so it can be tested on its own.
 library;
 
+import '../models/song_analysis.dart';
 import 'scales.dart';
 
 const _sharpNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -173,6 +174,36 @@ class DetectedKey {
 /// scale is usually a deliberate borrowed chord or a secondary dominant, not an analysis mistake —
 /// E7 in C major is the dominant of the relative minor, and rewriting it to Em7 would be wrong. So
 /// the player turns the correction on after seeing exactly which chords it would rename.
+/// The same song, renamed through a chosen mode: every bar gets its new chord name and the degree
+/// of the mode it sits on. A bar that changes chord inside itself is renamed segment by segment,
+/// because the sheet prints the segments; renaming only the bar's first chord left the printed
+/// chords reading the analysis' original key while the degrees beside them moved.
+SongAnalysis applyKeyToSong(SongAnalysis song, Mode mode, int root,
+    {bool correct = false}) {
+  final keyed = applyKey([for (final b in song.bars) b.chord], mode, root, correct: correct);
+  return song.copyWith(
+    key: keyed.label,
+    bars: [
+      for (var i = 0; i < song.bars.length; i++)
+        _rekeyBar(song.bars[i], keyed.bars[i].chord, keyed.bars[i].degree, mode, root,
+            correct: correct),
+    ],
+  );
+}
+
+Bar _rekeyBar(Bar bar, String chord, int? degree, Mode mode, int root,
+    {required bool correct}) {
+  final parts = bar.chords;
+  if (parts == null) return bar.copyWith(chord: chord, degree: degree);
+  final keyedParts = <BarChord>[];
+  for (final part in parts) {
+    final one = applyKey([part.chord], mode, root, correct: correct).bars.first;
+    keyedParts.add(BarChord(
+        start: part.start, end: part.end, chord: one.chord, confidence: part.confidence));
+  }
+  return bar.copyWith(chord: chord, degree: degree, chords: keyedParts);
+}
+
 class KeyOverride {
   const KeyOverride({required this.root, required this.modeId, this.correct = false});
 

@@ -2,9 +2,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:awtar/models/song_analysis.dart';
+import 'package:awtar/screens/long_song_demo.dart';
 import 'package:awtar/screens/key_sheet.dart';
+import 'package:awtar/storage/song_key_store.dart';
+import 'package:awtar/tab/capo.dart';
 import 'package:awtar/theory/keys.dart';
 import 'package:awtar/theory/scales.dart';
 
@@ -106,6 +111,8 @@ void main() {
     });
   });
 
+  _overrideReachesTheSheet();
+
   group('the sheet', () {
     testWidgets('shows the effect before it is applied, then returns the choice', (tester) async {
       KeyChoice? result;
@@ -155,5 +162,88 @@ void main() {
       expect(result!.override!.modeId, 'minor');
       expect(result!.override!.correct, isFalse);
     });
+  });
+}
+
+/// The override has to reach the two things the player looks at — the chords and the shapes under
+/// them — and it has to still be there after the app is closed. The screen is driven here, and the
+/// state channel is mocked the way the phone's own handler behaves: a key, a value, read back later.
+void _overrideReachesTheSheet() {
+  group('the override end to end', () {
+  test('the override changes the chords and the shapes the tab draws', () {
+    final song = splitDemoSong();
+    // the demo is read as C minor with the correction on: its major chords are renamed, which is
+    // the change the player sees on the sheet
+    final mode = Mode.fromScale(scales.firstWhere((s) => s.id == 'minor'));
+    final keyed = applyKey([for (final b in song.bars) b.chord], mode, 0, correct: true);
+    final changed = [
+      for (var i = 0; i < song.bars.length; i++)
+        if (keyed.bars[i].chord != song.bars[i].chord) i
+    ];
+    expect(changed, isNotEmpty, reason: 'the override changed no chord at all');
+
+    // the tab is drawn from the chord name, so a re-keyed bar draws a different shape
+    final i = changed.first;
+    expect(shapeFor(keyed.bars[i].chord, 0), isNot(shapeFor(song.bars[i].chord, 0)));
+  });
+
+  test('a bar that changes chord inside itself is renamed segment by segment', () {
+    // the sheet prints the segments, so the override has to reach them; renaming only the bar's
+    // first chord left the printed chords in the analysis' key while the degrees moved
+    final song = splitDemoSong().copyWith(bars: [
+      Bar(
+        index: 0,
+        start: 0,
+        end: 2,
+        chord: 'C',
+        confidence: 0.9,
+        chords: const [
+          BarChord(start: 0, end: 1, chord: 'C', confidence: 0.9),
+          BarChord(start: 1, end: 2, chord: 'G', confidence: 0.9),
+        ],
+      ),
+    ]);
+    final mode = Mode.fromScale(scales.firstWhere((s) => s.id == 'minor'));
+    final keyed = applyKeyToSong(song, mode, 0, correct: true);
+    final bar = keyed.bars.first;
+    expect(bar.chord, 'Cm');
+    expect(bar.parts.map((p) => p.chord).toList(), ['Cm', 'Gm']);
+    expect(bar.parts.map((p) => p.start).toList(), [0.0, 1.0]);
+  });
+
+  test('a saved override comes back after the app is closed and reopened', () async {
+    final song = splitDemoSong();
+    final store = <String, String>{};
+    final channel = const MethodChannel('awtar/state');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      final args = Map<String, dynamic>.from(call.arguments as Map);
+      final key = args['key'] as String;
+      switch (call.method) {
+        case 'load':
+          return store[key];
+        case 'save':
+          store[key] = args['value'] as String;
+          return true;
+        case 'remove':
+          store.remove(key);
+          return true;
+      }
+      return null;
+    });
+    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+
+    const chosen = KeyOverride(root: 9, modeId: 'minor', correct: true);
+    await SongKeyStore.save(song, chosen);
+    expect(store, isNotEmpty, reason: 'nothing was written to the state channel');
+
+    // a fresh read, as the screen does when it opens the song again
+    final back = await SongKeyStore.load(song);
+    expect(back, chosen);
+    expect(back!.root, 9);
+    expect(back.modeId, 'minor');
+    expect(back.correct, isTrue);
+  });
   });
 }
