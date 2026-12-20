@@ -160,12 +160,16 @@ class _ReferenceScreenState extends State<ReferenceScreen> with SingleTickerProv
         // root picker
         const Text('النغمة الأساسية', style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
         const SizedBox(height: 6),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
+        // Twelve roots on one line: at 390 wide they used to wrap to a second row, which read as
+        // if a note had been printed twice. One scrolling line, in order, no wrap.
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
           children: [
             for (var pc = 0; pc < 12; pc++)
-              GestureDetector(
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 6),
+                child: GestureDetector(
                 onTap: () => setState(() => _root = pc),
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
@@ -178,7 +182,9 @@ class _ReferenceScreenState extends State<ReferenceScreen> with SingleTickerProv
                           fontFamily: 'PlexArabic', fontSize: 11, color: _root == pc ? kAccent : kInk)),
                 ),
               ),
+              ),
           ],
+          ),
         ),
         const SizedBox(height: 14),
         // the scale list
