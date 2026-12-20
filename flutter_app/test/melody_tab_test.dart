@@ -34,7 +34,7 @@ void main() {
         tabCaveat(tab([
           for (var i = 0; i < 3; i++) note(certain: false),
         ])),
-        contains('٣ نغمات مش متأكدين'));
+        contains('3 نغمات مش متأكدين'));
     // the tempo caveat is still said, and the count is added to it
     expect(tabCaveat(tab([note(certain: false)], tempoUncertain: true)),
         allOf(contains('الوزن مش مؤكد'), contains('مش متأكدين')));

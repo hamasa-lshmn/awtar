@@ -182,6 +182,11 @@ class _ReferenceScreenState extends State<ReferenceScreen> with SingleTickerProv
         ),
         const SizedBox(height: 14),
         // the scale list
+        const Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: Text('كل سطر: خطوات السلم · ك كاملة، ن نص',
+              style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
+        ),
         for (final s in scales)
           GestureDetector(
             onTap: () => setState(() => _scaleId = s.id),
@@ -203,7 +208,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> with SingleTickerProv
                   const SizedBox(width: 8),
                   Text(s.nameEn, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
                   const Spacer(),
-                  Text(s.patternAr, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft)),
+                  Text(s.patternAr, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
                 ],
               ),
             ),
@@ -259,7 +264,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> with SingleTickerProv
         ),
         const SizedBox(height: 2),
         Text(scale.patternAr,
-            style: const TextStyle(fontFamily: 'TabMono', fontSize: 10, color: kInkSoft)),
+            style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11.5, color: kInkSoft)),
         const SizedBox(height: 12),
         // the fretboard, same drawing for scales and maqamat
         SizedBox(

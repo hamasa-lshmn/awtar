@@ -39,7 +39,8 @@ class Scale {
   }
 
   /// The pattern in tones and semitones, in Arabic and in the W/H notation.
-  String get patternAr => steps.map((s) => s == 2 ? 'ت' : (s == 1 ? 'ن' : '$s')).join(' · ');
+  /// The Arabic key: ك = خطوة كاملة، ن = نص خطوة. Latin letters (W/H) are only for source and tests.
+  String get patternAr => steps.map((s) => s == 2 ? 'ك' : (s == 1 ? 'ن' : '$s')).join(' · ');
   String get patternWh => steps.map((s) => s == 2 ? 'W' : (s == 1 ? 'H' : 'A')).join(' ');
 }
 
@@ -55,7 +56,7 @@ final scales = <Scale>[
   Scale(id: 'ionian', nameAr: 'أيونيان', nameEn: 'Ionian', steps: _rotate(_major, 0), note: 'نفس الماچور'),
   Scale(id: 'dorian', nameAr: 'دوريان', nameEn: 'Dorian', steps: _rotate(_major, 1), note: 'ماينور بسينسة كبيرة'),
   Scale(id: 'phrygian', nameAr: 'فريجيان', nameEn: 'Phrygian', steps: _rotate(_major, 2), note: 'الدرجة التانية نص-درجة — طابع شرقي'),
-  Scale(id: 'lydian', nameAr: 'ليدian', nameEn: 'Lydian', steps: _rotate(_major, 3), note: 'الرابعة كبيرة'),
+  Scale(id: 'lydian', nameAr: 'ليديان', nameEn: 'Lydian', steps: _rotate(_major, 3), note: 'الرابعة كبيرة'),
   Scale(id: 'mixolydian', nameAr: 'ميكسوليديان', nameEn: 'Mixolydian', steps: _rotate(_major, 4), note: 'ماچور بسينسة صغيرة'),
   Scale(id: 'aeolian', nameAr: 'إيوليان', nameEn: 'Aeolian (natural minor)', steps: _rotate(_major, 5), note: 'الماينور الطبيعي'),
   Scale(id: 'locrian', nameAr: 'لوكريان', nameEn: 'Locrian', steps: _rotate(_major, 6), note: 'الخامسة ناقصة'),
