@@ -122,6 +122,10 @@ void main(List<String> args) {
   if (bb != null) Analyzer.bassBonus = bb;
   if (bp != null) Analyzer.bassPenalty = bp;
   if (Platform.environment['SNAPFWD'] == '1') Analyzer.boundarySnapForward = true;
+  final winEnv = int.tryParse(Platform.environment['WIN'] ?? '');
+  final gate = double.tryParse(Platform.environment['GATE'] ?? '');
+  if (gate != null) Analyzer.chromaEnergyGate = gate;
+  if (Platform.environment['FOLD'] == '1') Analyzer.candidateFold = true;
   final sn = double.tryParse(Platform.environment['SNAP'] ?? '');
   if (sn != null) Analyzer.boundarySnapWindow = sn;
   final sd = double.tryParse(Platform.environment['SEVENTHDROP'] ?? '');
@@ -139,6 +143,8 @@ void main(List<String> args) {
       .where((f) => f.path.endsWith('_comp_mic.wav'))
       .toList()
     ..sort((a, b) => a.path.compareTo(b.path));
+  final skip = int.tryParse(Platform.environment['SKIP'] ?? '') ?? 0;
+  if (skip > 0) files.removeRange(0, math.min(skip, files.length));
   if (limit > 0) files.length = math.min(limit, files.length);
 
   var n = 0;
@@ -183,7 +189,7 @@ void main(List<String> args) {
     final pcm = decodeWav(f.readAsBytesSync());
     if (pcm == null) continue;
     final sw = Stopwatch()..start();
-    final analyzer = Analyzer();
+    final analyzer = Analyzer(win: winEnv ?? 2048);
     var r = analyzer.analyse(pcm);
     if (kc) {
       // the key the app itself read, then the chord stage held to that key's chords
@@ -356,6 +362,20 @@ void main(List<String> args) {
     }
 
     // the attack list the snapper would use: same rule as the pipeline's own onset peaks
+    if (Platform.environment['FAST'] == '1') {
+      final isHf = base.startsWith(holdout);
+      if (isHf) {
+        hN++;
+      }
+      if (right) {
+        segsTempoRight += fileSegs;
+        rootTempoRight += fileRoot;
+      } else {
+        segsTempoWrong += fileSegs;
+        rootTempoWrong += fileRoot;
+      }
+      continue;
+    }
     final spectraA = analyzer.spectra(pcm);
     final env = Float64List(spectraA.length);
     for (var i = 1; i < spectraA.length; i++) {

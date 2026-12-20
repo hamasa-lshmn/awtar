@@ -698,6 +698,11 @@ class Analyzer {
   /// trade for real music, and neither fold fixes the demo, whose bar grid starts about 0.6 s
   /// early. The defaults are the measured best, not a guess.
   static bool candidateFold = false;
+
+  /// Frames whose spectral energy is below this share of the file's median frame energy carry no
+  /// harmony worth naming - a decay tail, a gap between strums - and are zeroed rather than
+  /// labelled. Zero keeps every frame.
+  static double chromaEnergyGate = 0.0;
   static int bassHighestMidi = 55; // G3: the register a chord's root lives in
   /// Measured on the rendered corpus: rewarding the bass and penalising a foreign bass note made
   /// things worse (51.1% root before, 48.5% after), because the chord built on the bass note is
@@ -825,7 +830,32 @@ class Analyzer {
     final out = <Float64List>[];
     final bass = <Float64List>[];
     const harmonicWeights = [1.0, 0.5, 0.33, 0.25];
+    // the gate: a frame with almost no energy in it has no harmony to name
+    var energyFloor = 0.0;
+    if (chromaEnergyGate > 0 && frames.isNotEmpty) {
+      final energies = <double>[];
+      for (final mag in frames) {
+        var e = 0.0;
+        for (var k = 1; k < mag.length; k++) {
+          e += mag[k];
+        }
+        energies.add(e);
+      }
+      final sorted = [...energies]..sort();
+      energyFloor = chromaEnergyGate * sorted[sorted.length ~/ 2];
+    }
     for (final mag in frames) {
+      if (energyFloor > 0) {
+        var e = 0.0;
+        for (var k = 1; k < mag.length; k++) {
+          e += mag[k];
+        }
+        if (e < energyFloor) {
+          out.add(Float64List(12));
+          bass.add(Float64List(12));
+          continue;
+        }
+      }
       final chroma = Float64List(12);
       for (var k = 1; k < mag.length; k++) {
         final hz = k * binHz;

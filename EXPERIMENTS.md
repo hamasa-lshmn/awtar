@@ -580,3 +580,33 @@ is exactly the relative major's root. So both directions of relative confusion c
 above the root being stronger than the root itself, not from a missing note and not from a weak
 third - and the "wrong some other way" rows are flat (0.98 at the semitone, 0.91 at the major third),
 which is what a frame with no clear harmony in it looks like.
+
+### 10h. The analysis window is the biggest lever found so far (Dec 20, partial)
+
+`Analyzer.win` is 2048 samples at 22050 Hz - a **93 ms** window. A frame that straddles two chords,
+or sits in a decay, averages into the flat mush that 10g showed on 1,175 of the wrong-root frames.
+Sweeping the window, frame-level scoring on the same corpus (the first 90 accompaniment takes, since
+a longer window costs more to analyse and the full 180 does not fit one process at the bigger sizes):
+
+| window | frame-level root | frame-level root+quality |
+| --- | --- | --- |
+| 2048 (93 ms, as shipped) | 51.1% | 31.3% |
+| 4096 (186 ms) | 71.9% | 50.6% |
+| 8192 (372 ms) | **75.5%** | **55.9%** |
+
+Full 180 at 8192, run as two halves of 90 and combined (counts, not averaged percentages):
+
+| | 2048 (as shipped) | 8192 |
+| --- | --- | --- |
+| frame-level root | 46.7% | **68.2%** (35,073/51,427) |
+| frame-level root+quality | 28.9% | **48.8%** (25,120/51,427) |
+| key root | 33.3% | **61.1%** (110/180) |
+| key root and mode | 23.9% | **37.2%** (67/180) |
+| tempo within 4% | 51.1% | 50.0% (90/180) |
+
+Tempo is flat, as it should be - it comes from the onset envelope, not from the chroma window.
+
+Not yet done, and deliberately not claimed: the energy gate (`Analyzer.chromaEnergyGate`, built and
+off), the alternative harmonic fold (`candidateFold`, built and off), and a single-process clean run
+of all 180 at the chosen window. The shipped default is still 2048 until that run exists and the
+cost is measured on device: 8192 quadruples the FFT work per frame.
