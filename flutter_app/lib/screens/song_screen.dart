@@ -961,6 +961,14 @@ class _Notebook extends StatelessWidget {
                     ],
                   ),
                 ),
+              // what the marks beside the chords mean, said once, only when a key was chosen
+              if (overrideActive)
+                const Padding(
+                  padding: EdgeInsets.only(top: 1),
+                  child: Text('الرقم جنب الكورد درجته في المقام · ✳ كورد برّه المقام',
+                      style: TextStyle(
+                          fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft)),
+                ),
               const SizedBox(height: 12),
               // the rule draws itself, like a line pulled with a ruler
               Align(
@@ -1579,6 +1587,7 @@ class SheetPainter extends CustomPainter {
     final slotW = m.slotW;
     final sheetChordSize = m.chordSize;
     final ruleY = m.rowH - 18;
+    final overrideOn = bars.any((b) => b.degree != null);
     final tabH = tab == null ? 0.0 : _SheetMetrics.tabH;
     final bandTop = top + barNoH;
     final bandH = math.max(24.0, ruleY - bandTop - 10 - tabH);
@@ -1599,21 +1608,8 @@ class SheetPainter extends CustomPainter {
       )..layout();
       no.paint(canvas, Offset(x0 + 2, top));
 
-      // the bar's degree in the key the player chose, on the same line as the bar number
-      if (bar.degree != null) {
-        final deg = TextPainter(
-          text: TextSpan(
-            text: '${bar.degree}',
-            style: TextStyle(
-              fontFamily: 'TabMono',
-              fontSize: 9,
-              color: kAccent.withValues(alpha: 0.35 + 0.65 * barReveal),
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        deg.paint(canvas, Offset(x0 + slotW - 6 - deg.width, top));
-      }
+      // The row above the bars is bar numbers and nothing else: two bare numbers on one line read
+      // as two bar numbers. The degree is printed beside the chord it belongs to, below.
 
       // the chords of this bar, all at the sheet's one type size. On a single line the tab is
       // the chart: a chord name guessed from one note at a time would be noise, so it is not drawn.
@@ -1710,6 +1706,32 @@ class SheetPainter extends CustomPainter {
         final cx = px0 + (pw - chord.width) / 2;
         final cy = bandTop + (bandH - chord.height) / 2;
         chord.paint(canvas, Offset(cx, cy));
+
+        // The chosen key, said where it applies: a degree numeral beside the chord it describes,
+        // or a mark for a chord that is not in the mode at all. Without the mark the header would
+        // claim C minor over chords that do not belong to it.
+        if (pi == 0 && overrideOn) {
+          final mark = bar.degree != null ? '${bar.degree}' : '✳';
+          final deg = TextPainter(
+            text: TextSpan(
+              text: mark,
+              style: TextStyle(
+                fontFamily: bar.degree != null ? 'TabMono' : 'PlexArabic',
+                fontSize: 9,
+                color: kAccent.withValues(alpha: 0.35 + 0.65 * barReveal),
+              ),
+            ),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          // beside the chord when the cell has room, otherwise just above its top corner: a
+          // squeezed bar must still say whether its chord is in the mode
+          final beside = pw > chord.width + 12;
+          deg.paint(
+              canvas,
+              beside
+                  ? Offset(cx + chord.width + 3, cy + 3)
+                  : Offset(math.min(cx + chord.width - 4, px0 + pw - deg.width - 1), cy - 7));
+        }
 
         if (capo > 0) {
           final sounding = TextPainter(
