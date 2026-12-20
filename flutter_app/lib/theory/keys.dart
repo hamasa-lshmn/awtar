@@ -199,7 +199,11 @@ Bar _rekeyBar(Bar bar, String chord, int? degree, Mode mode, int root,
   for (final part in parts) {
     final one = applyKey([part.chord], mode, root, correct: correct).bars.first;
     keyedParts.add(BarChord(
-        start: part.start, end: part.end, chord: one.chord, confidence: part.confidence));
+        start: part.start,
+        end: part.end,
+        chord: one.chord,
+        confidence: part.confidence,
+        degree: one.degree));
   }
   return bar.copyWith(chord: chord, degree: degree, chords: keyedParts);
 }

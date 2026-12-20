@@ -4,11 +4,21 @@ import 'package:flutter/services.dart' show rootBundle;
 
 /// A stretch of a bar with one chord: the whole bar, a half, or a quarter.
 class BarChord {
-  const BarChord({required this.start, required this.end, required this.chord, required this.confidence});
+  const BarChord(
+      {required this.start,
+      required this.end,
+      required this.chord,
+      required this.confidence,
+      this.degree});
   final double start;
   final double end;
   final String chord;
   final double confidence;
+
+  /// Which degree of the chosen key or maqam this segment's chord sits on. A bar can change chord
+  /// inside itself, and the two segments need not belong to the mode together: the degree belongs
+  /// to the segment, so the sheet can mark each one truthfully.
+  final int? degree;
 
   double get length => end - start;
 
@@ -17,6 +27,7 @@ class BarChord {
         end: (json['end'] as num).toDouble(),
         chord: json['chord'] as String,
         confidence: (json['confidence'] as num).toDouble(),
+        degree: (json['degree'] as num?)?.toInt(),
       );
 }
 

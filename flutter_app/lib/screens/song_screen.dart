@@ -1013,7 +1013,19 @@ class _Notebook extends StatelessWidget {
               onPageChanged: onPage,
               itemCount: SheetPainter.pageCount(song, pageSize, withTab: tab != null),
               itemBuilder: (context, i) {
-                return GestureDetector(
+                // the page is as wide as its busiest bar needs; a row that is wider than the
+                // screen scrolls instead of squeezing its last bar off the edge
+                final cw = SheetPainter.contentWidth(box.maxWidth, song, capo,
+                    withTab: tab != null);
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  physics: cw > box.maxWidth
+                      ? const ClampingScrollPhysics()
+                      : const NeverScrollableScrollPhysics(),
+                  child: SizedBox(
+                    width: cw,
+                    height: box.maxHeight,
+                    child: GestureDetector(
                   // a tap always plays the bar it lands on, in practice too: the player's finger
                   // does the same thing whatever mode the screen is in
                   onTapDown: (details) {
@@ -1052,6 +1064,8 @@ class _Notebook extends StatelessWidget {
                       corrected: corrected,
                     ),
                     child: const SizedBox.expand(),
+                  ),
+                  ),
                   ),
                 );
               },
@@ -1469,6 +1483,46 @@ class SheetPainter extends CustomPainter {
   /// Bars on a page. Four when the music is one chord to a bar, three when a bar has to hold four
   /// chords: the type stays the same size and the page holds fewer bars, rather than the other way
   /// round.
+  /// How wide the sheet has to be for every bar to keep a readable minimum width.
+  ///
+  /// A bar's parts are laid out inside its own cell, each at least as wide as its chord name. When
+  /// a bar holds three chords that minimum is wider than an equal share of the screen, so the cell
+  /// used to spill past the right edge — the last bar of a row lost its chord and its mark. The
+  /// sheet is laid out at this width instead, and the row scrolls when it is wider than the screen.
+  static double contentWidth(double available, SongAnalysis song, int capo,
+      {bool withTab = false}) {
+    final perRow = barsPerPageFor(song);
+    var mostParts = 1;
+    for (final b in song.bars) {
+      if (b.parts.length > mostParts) mostParts = b.parts.length;
+    }
+    const left = _SheetMetrics.left;
+    final screenSlot = (available - left * 2) / perRow;
+    final size = fitChordSize('maj7', screenSlot / mostParts - 10);
+    var widest = 0.0;
+    for (final b in song.bars) {
+      var need = 0.0;
+      for (final part in b.parts) {
+        final tp = TextPainter(
+          text: TextSpan(
+            text: shapeFor(part.chord, capo),
+            style: TextStyle(
+                fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: size),
+          ),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout();
+        need += tp.width + 6;
+      }
+      if (need > widest) widest = need;
+    }
+    final slot = math.max(screenSlot, widest);
+    final exact = left * 2 + slot * perRow;
+    // a song that fits stays exactly the screen width (no needless sideways scroll); one that does
+    // not fit gets six pixels of slack, so the degree mark beside a row's last chord has room
+    return exact <= available ? available : exact + 6;
+  }
+
   static int barsPerPageFor(SongAnalysis song) {
     var most = 1;
     for (final b in song.bars) {
@@ -1710,13 +1764,14 @@ class SheetPainter extends CustomPainter {
         // The chosen key, said where it applies: a degree numeral beside the chord it describes,
         // or a mark for a chord that is not in the mode at all. Without the mark the header would
         // claim C minor over chords that do not belong to it.
-        if (pi == 0 && overrideOn) {
-          final mark = bar.degree != null ? '${bar.degree}' : '✳';
+        if (overrideOn) {
+          final deg0 = part.degree ?? bar.degree;
+          final mark = deg0 != null ? '$deg0' : '✳';
           final deg = TextPainter(
             text: TextSpan(
               text: mark,
               style: TextStyle(
-                fontFamily: bar.degree != null ? 'TabMono' : 'PlexArabic',
+                fontFamily: deg0 != null ? 'TabMono' : 'PlexArabic',
                 fontSize: 9,
                 color: kAccent.withValues(alpha: 0.35 + 0.65 * barReveal),
               ),
@@ -1726,11 +1781,11 @@ class SheetPainter extends CustomPainter {
           // beside the chord when the cell has room, otherwise just above its top corner: a
           // squeezed bar must still say whether its chord is in the mode
           final beside = pw > chord.width + 12;
-          deg.paint(
-              canvas,
-              beside
-                  ? Offset(cx + chord.width + 3, cy + 3)
-                  : Offset(math.min(cx + chord.width - 4, px0 + pw - deg.width - 1), cy - 7));
+          // never on the bar line: the mark sits inside the cell it belongs to
+          final fallbackX =
+              math.max(px0 + 1, math.min(cx + chord.width - deg.width - 2, px0 + pw - deg.width - 3));
+          deg.paint(canvas,
+              beside ? Offset(cx + chord.width + 3, cy + 3) : Offset(fallbackX, cy - 7));
         }
 
         if (capo > 0) {
