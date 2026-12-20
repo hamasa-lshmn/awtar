@@ -279,3 +279,68 @@ minimised by moving the grid in one direction. Deciding the octave from the audi
 measure that is symmetric about the right grid - the chord sequence's own periodicity at the bar
 level, not its density. Until that exists, the honest answer is that the octave is a setting, not a
 detection.
+
+## 10. GuitarSet: real acoustic guitar, real lead sheets (Dec 20)
+
+The first corpus that can carry a chord number, and the one that shows what the tempo stage really
+does.
+
+**Corpus, stated so every figure below can carry it:** GuitarSet (Zenodo record 3371780, CC BY 4.0),
+the **mic** recordings of the **accompaniment** takes (`audio_mono-mic/*_comp_mic.wav`), scored
+against the **instructed** chord annotations - the chord sheet the player was handed - with the
+annotated tempo, beats and key from the same JAMS file. **180 files.** The performed chord labels
+are inferred from the notes and are never scored against; they are only compared with the instructed
+sheet, and that comparison is its own number. 30 files (player 05) are **held out**: reported
+separately and never used for tuning. Nothing was tuned on any of this before it was measured.
+
+This measures **guitar accompaniment only**: one acoustic guitar played from a chord sheet, no
+vocal, no mix.
+
+Harness: `tools/guitarset.dart`, one process, 153 ms per file. Per-file rows:
+`/tmp/guitarset_rows.csv`.
+
+### Tempo (the number that matters)
+
+| result | files | share |
+| --- | --- | --- |
+| right (within 4%) | 84 | 46.7% |
+| halved (x0.5) | 26 | 14.4% |
+| doubled (x2) | 1 | 0.6% |
+| two thirds (x0.67) | 33 | 18.3% |
+| four thirds (x1.33) | 15 | 8.3% |
+| other | 21 | 11.7% |
+
+Per player, tempo right: 00 50.0%, 01 26.7%, 02 50.0%, 03 50.0%, 04 30.0%, 05 (held out) 73.3%.
+
+The octave is only part of the failure. On this corpus the larger error is **metrical**: two thirds
+and four thirds of the labelled tempo, 48 files between them, which is the detector locking onto a
+subdivision of the bar rather than onto the beat. A manual tempo control is therefore not a
+correction for an occasional octave slip; it is the way to make half the corpus usable.
+
+### Beats
+
+70 ms window, over the 180 files: precision 46.2%, recall 43.6%, F 44.9%.
+
+### Chords against the instructed sheet
+
+2,101 scored segments: **root 50.5%** (1,062/2,101), **exact 23.7%**. 120 segments (5.7%) name a
+chord the app has no template for (sus, 6, 9 and the like), so exact can never reach them.
+
+### Key
+
+Root matches the annotated key on 17.2% of files; root and mode on 5.6%.
+
+### The labels against the recording (its own number)
+
+Instructed against performed at the same 2,101 instants: the **root disagrees 0.0%** of the time,
+the **quality disagrees 56.4%**. The players kept the root they were handed and re-voiced everything
+else. This is why the instructed sheet is the only fair thing to score the app's root against, and
+why an exact-match number against performed labels would be measuring the player's embellishment.
+
+### Held out (30 files, player 05)
+
+Tempo right 73.3%, halved 6.7%, doubled 0.0%; beat precision 46.6%, recall 46.4%; chord root 46.6%
+(162/348), exact 19.5%.
+
+The held-out set is the one where the tempo stage does best, which is the opposite of what a tuned
+set would look like - further evidence that nothing here was tuned on.
