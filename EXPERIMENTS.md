@@ -522,3 +522,35 @@ which is a different question from proximity.
 
 `boundarySnapWindow` therefore ships at 0.0 - the code is there with the measurement beside it, and
 the default behaviour is unchanged.
+
+### 10f. The key ceiling, and the direction of the major-third errors (Dec 20)
+
+**The ceiling test.** A chroma built from the instructed chord sheet instead of from the audio - the
+notes each chord actually contains, weighted by how long it sounds - run through the same key stage
+(the same Krumhansl-Kessler profiles, the same correlation over 24 keys), against the same 180 files:
+
+| key from | root | root and mode |
+| --- | --- | --- |
+| the sheet's own notes (ideal chroma) | **100.0%** (180/180) | **100.0%** |
+| the audio chroma | 28.9% | 21.1% |
+
+Held out 30 files, sheet chroma: 100.0% / 100.0%. So the key stage is not broken - given a chroma
+that means what it says, it names the key every time. What fails is the audio chroma underneath it,
+and that is where the work has to go. No amount of profile or key-stage tuning can recover a chroma
+that has the wrong notes in it.
+
+**The major-third root errors, and which way they go.** Of the 192 wrong roots a major third away
+(10d), splitting them by direction and by the chart chord's own quality:
+
+| case | count |
+| --- | --- |
+| the chart's minor chord read as its relative major (Am -> C) | 9 |
+| the chart's major chord read as its relative minor (C -> Am) | 148 |
+
+Overwhelmingly one direction: a **major chord read as the relative minor**, 148 against 9. And at
+those instants the chart chord's third is in the chroma 510 times against 50 where it is missing
+(91%). So this is not a missing note - the third is sounding - it is a mode decision: the minor
+template wins over the major one on the same evidence, which also fits the key stage's habit of
+answering minor on this corpus.
+
+Harness: `tools/key_ceiling.dart`; per-file rows in `/tmp/key_ceiling_rows.csv`.
