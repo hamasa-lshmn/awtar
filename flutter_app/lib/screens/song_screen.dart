@@ -18,6 +18,7 @@ import '../models/song_analysis.dart';
 import '../storage/chord_correction_store.dart';
 import '../storage/song_key_store.dart';
 import '../theory/keys.dart';
+import '../theory/regrid.dart';
 import '../theory/scales.dart' show scales;
 import 'key_sheet.dart';
 import '../widgets/fretboard.dart';
@@ -41,9 +42,16 @@ class SongScreen extends StatefulWidget {
     this.openChordPickerOnStart = false,
     this.initialKey,
     this.initialTab,
+    this.initialBeatsPerBar = 4,
+    this.initialDownbeat = 0,
   });
 
   final bool revealOnStart;
+
+  /// The grid to open with. Only the deterministic screenshot start (AWTAR_START=grid) sets it;
+  /// a player changes the grid from the sheet's own header.
+  final int initialBeatsPerBar;
+  final int initialDownbeat;
 
   /// An analysed file, when the screen is opened from the analyser. Null means the demo asset.
   final SongAnalysis? initialSong;
@@ -83,6 +91,12 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   late final AnimationController _landing;
 
   SongAnalysis? _song;
+
+  /// The player's own grid. 4 beats to the bar is the analysis as found; 8 and 2 are the halved
+  /// and doubled readings a musician reaches for when the detector picks the wrong octave, and
+  /// firstDownbeat is how many beats to skip before the first bar line (a pickup).
+  int _beatsPerBar = 4;
+  int _firstDownbeat = 0;
   MelodyTab? _tab;
   Envelope? _env;
   Object? _error;
@@ -129,6 +143,8 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
 
   @override
   void initState() {
+    _beatsPerBar = widget.initialBeatsPerBar;
+    _firstDownbeat = widget.initialDownbeat;
     super.initState();
     _reveal = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 2200));
@@ -587,7 +603,12 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final song = _display ?? _song;
+    final base = _display ?? _song;
+    final song = base == null
+        ? null
+        : (_beatsPerBar == 4 && _firstDownbeat == 0
+            ? base
+            : regrid(base, beatsPerBar: _beatsPerBar, firstDownbeat: _firstDownbeat));
     final env = _env;
 
     return Scaffold(
@@ -642,6 +663,20 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
                           overrideActive: _keyOverride != null,
                           onKey: _chooseKey,
                           onKeyReset: _keyOverride == null ? null : _chooseKey,
+                          gridLabel: 'بار $_beatsPerBar',
+                          onTempo: () => setState(() {
+                            // tap to change the reading: four to the bar, then twice as long, then
+                            // half as long, then back. Tapping, because a guitarist counts by ear.
+                            _beatsPerBar = _beatsPerBar == 4
+                                ? 8
+                                : _beatsPerBar == 8
+                                    ? 2
+                                    : 4;
+                          }),
+                          onDownbeat: (d) => setState(() {
+                            final next = _firstDownbeat + d;
+                            _firstDownbeat = next < 0 ? 0 : (next > 3 ? 3 : next);
+                          }),
                           pageCtrl: _pageCtrl,
                           page: _page,
                           onPage: (p) => setState(() => _page = p),
@@ -738,6 +773,9 @@ class _Notebook extends StatelessWidget {
     required this.overrideActive,
     required this.onKey,
     required this.onKeyReset,
+    required this.gridLabel,
+    required this.onTempo,
+    required this.onDownbeat,
     required this.pageCtrl,
     required this.page,
     required this.onPage,
@@ -781,6 +819,12 @@ class _Notebook extends StatelessWidget {
   final bool overrideActive;
   final VoidCallback onKey;
   final VoidCallback? onKeyReset;
+
+  /// The grid control: the reading the sheet is counting in, a tap to change it, and a step for the
+  /// first downbeat. On the sheet's own header, because the sheet is where the player sees it wrong.
+  final String gridLabel;
+  final VoidCallback onTempo;
+  final ValueChanged<int> onDownbeat;
   final PageController pageCtrl;
   final int page;
   final void Function(int page) onPage;
@@ -889,11 +933,42 @@ class _Notebook extends StatelessWidget {
               Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text('${song.bpm.toStringAsFixed(0)} نبضة',
-                      style: const TextStyle(
-                          fontFamily: 'PlexArabic',
-                          fontSize: 11,
-                          color: kInkSoft)),
+                  // the grid: tap the reading to change it, step the first downbeat either way
+                  GestureDetector(
+                    onTap: onTempo,
+                    behavior: HitTestBehavior.opaque,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Text(
+                          '${song.bpm.toStringAsFixed(0)} نبضة · $gridLabel',
+                          style: const TextStyle(
+                            fontFamily: 'PlexArabic',
+                            fontSize: 11,
+                            color: kInk,
+                            decoration: TextDecoration.underline,
+                            decorationStyle: TextDecorationStyle.dotted,
+                            decorationColor: kInkSoft,
+                          )),
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: () => onDownbeat(-1),
+                    behavior: HitTestBehavior.opaque,
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+                      child: Text('◀',
+                          style: TextStyle(fontSize: 9, color: kInkSoft, height: 1.2)),
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: () => onDownbeat(1),
+                    behavior: HitTestBehavior.opaque,
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+                      child: Text('▶',
+                          style: TextStyle(fontSize: 9, color: kInkSoft, height: 1.2)),
+                    ),
+                  ),
                   const Text(' · ',
                       style: TextStyle(
                           fontFamily: 'PlexArabic',

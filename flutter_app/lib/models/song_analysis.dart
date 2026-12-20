@@ -195,6 +195,24 @@ class SongAnalysis {
         note: note,
       );
 
+  /// The same song with the tempo the sheet shows changed: the bars have already been re-cut on the
+  /// player's grid, so the beat the sheet counts is a different one from the analysed beat.
+  SongAnalysis withTempo(double bpm, double beatSeconds) => SongAnalysis(
+        id: id,
+        title: title,
+        duration: duration,
+        bpm: bpm,
+        tempoStable: tempoStable,
+        tempoConfidence: tempoConfidence,
+        beats: [for (var t = 0.0; t < duration; t += beatSeconds) t],
+        bars: bars,
+        key: key,
+        keyConfidence: keyConfidence,
+        sections: sections,
+        maqam: maqam,
+        note: note,
+      );
+
   /// The bar that contains [position], or the last bar before it.
   Bar? barAt(double position) {
     for (final b in bars) {

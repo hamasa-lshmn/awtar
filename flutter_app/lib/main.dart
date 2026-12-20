@@ -102,6 +102,10 @@ class _RootState extends State<_Root> {
       final n = int.tryParse(_start.substring(3));
       if (n != null && n >= 1 && n <= 5) return EarScreen(startLevel: n);
     }
+    if (_start == 'grid') {
+      // the demo on a grid the player set: bars twice as long, first downbeat two beats in
+      return const SongScreen(initialBeatsPerBar: 8, initialDownbeat: 2);
+    }
     if (_start == 'keyapplied') {
       // the demo read as C minor with the correction on: the chords and the shapes both change
       return const SongScreen(initialKey: KeyOverride(root: 0, modeId: 'minor', correct: true));
