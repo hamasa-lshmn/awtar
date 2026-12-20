@@ -662,6 +662,10 @@ class Analyzer {
   static double rareChordPrior = 0.95;
   static double seventhWeight = 1.0;
 
+  /// Drop a seventh to its plain triad when the seventh's own chroma bin is below this share of the
+  /// root's. Zero leaves the decoder's answer alone.
+  static double seventhDropRatio = 0.7;
+
   /// How periodic the half-tempo pulse has to be, relative to the beat the tracker found, before the
   /// slower pulse is taken as the beat.
   static double halfTempoRatio = 0.8;
@@ -1214,6 +1218,32 @@ class Analyzer {
       }
     }
     final path = _decode(scores);
+    // A seventh is only a seventh if its own note is actually sounding. The templates can win on a
+    // chord's triad notes alone while the seventh is a passing tone or noise, which is how a plain
+    // major triad kept being printed as a maj7; with the seventh's bin weak against the root, the
+    // plain triad is the honest reading.
+    if (seventhDropRatio > 0) {
+      for (var i = 0; i < n; i++) {
+        final name = names[path[i]];
+        final drop = {'7': '', 'maj7': '', 'm7': 'm'}[name.replaceFirst(RegExp(r'^[A-G][#b]?'), '')];
+        if (drop == null) continue;
+        final root = roots[path[i]];
+        final seventhPc = name.endsWith('7') && !name.endsWith('maj7')
+            ? (root + 10) % 12
+            : name.endsWith('maj7')
+                ? (root + 11) % 12
+                : (root + 10) % 12;
+        final rootBin = perBeat[i][root];
+        final seventhBin = perBeat[i][seventhPc];
+        if (rootBin > 0 && seventhBin < seventhDropRatio * rootBin) {
+          // build the triad name from the root spelling already in the name
+          final rootName = RegExp(r'^[A-G][#b]?').firstMatch(name)!.group(0)!;
+          final triad = '$rootName$drop';
+          final idx = names.indexOf(triad);
+          if (idx >= 0) path[i] = idx;
+        }
+      }
+    }
     return [
       for (var i = 0; i < n; i++) _ChordFrame(names[path[i]], scores[i][path[i]]),
     ];

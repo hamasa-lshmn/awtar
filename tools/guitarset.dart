@@ -116,6 +116,18 @@ void main(List<String> args) {
   final holdout = args.length > 2 ? args[2] : '05';
   final limit = Platform.environment['LIMIT'] == null ? 0 : int.parse(Platform.environment['LIMIT']!);
   if (Platform.environment['TEMPOSLOW'] == '0') Analyzer.tempoSlowCandidate = false;
+  final bb = double.tryParse(Platform.environment['BASSBONUS'] ?? '');
+  final bp = double.tryParse(Platform.environment['BASSPENALTY'] ?? '');
+  if (bb != null) Analyzer.bassBonus = bb;
+  if (bp != null) Analyzer.bassPenalty = bp;
+  final sd = double.tryParse(Platform.environment['SEVENTHDROP'] ?? '');
+  if (sd != null) Analyzer.seventhDropRatio = sd;
+  final qp = double.tryParse(Platform.environment['QUALITYPRIOR'] ?? '');
+  if (qp != null) Analyzer.seventhWeight = qp;
+  final kc = Platform.environment['KEYCONSTRAINT'] == '1';
+  if (bb != null || bp != null || qp != null || kc) {
+    stdout.writeln('tuning: bassBonus $bb bassPenalty $bp seventhWeight $qp keyConstraint $kc');
+  }
 
   final files = audioDir
       .listSync()
@@ -127,6 +139,8 @@ void main(List<String> args) {
 
   var n = 0;
   var chordSegs = 0, rootHits = 0, exactHits = 0, outOfVocab = 0, noChord = 0;
+  var wrongRoot = 0, rootOnly = 0;
+  final confusion = <String, int>{};
   var tempoRight = 0, tempoDouble = 0, tempoHalf = 0, tempoOther = 0;
   var beatPrecisionHits = 0, beatPrecisionTotal = 0, beatRecallHits = 0, beatRecallTotal = 0;
   var keyRootHits = 0, keyModeHits = 0;
@@ -148,7 +162,14 @@ void main(List<String> args) {
     final pcm = decodeWav(f.readAsBytesSync());
     if (pcm == null) continue;
     final sw = Stopwatch()..start();
-    final r = Analyzer().analyse(pcm);
+    var r = Analyzer().analyse(pcm);
+    if (kc) {
+      // the key the app itself read, then the chord stage held to that key's chords
+      final parts = r.keyName.split(' ');
+      Analyzer.keyConstraintRoot = pcOf(parts.first);
+      Analyzer.keyConstraintMode = parts.length > 1 ? parts[1] : 'major';
+      r = Analyzer().analyse(pcm);
+    }
     sw.stop();
     ms += sw.elapsedMilliseconds;
     n++;
@@ -223,8 +244,19 @@ void main(List<String> args) {
         outOfVocab++;
       }
       fileSegs++;
-      if (pcOf(rootOf(got)) == pcOf(rootOf(want))) fileRoot++;
-      if (got == want) fileExact++;
+      final rootOk = pcOf(rootOf(got)) == pcOf(rootOf(want));
+      if (rootOk) fileRoot++;
+      if (got == want) {
+        fileExact++;
+      } else if (rootOk) {
+        rootOnly++;
+        final wq = want.replaceFirst(RegExp(r'^[A-G][#b]?'), '');
+        final gq = got.replaceFirst(RegExp(r'^[A-G][#b]?'), '');
+        final k = 'want "$wq" got "$gq"';
+        confusion[k] = (confusion[k] ?? 0) + 1;
+      } else {
+        wrongRoot++;
+      }
 
       // the two annotations against each other, on the same instant
       _Ann? perf;
@@ -293,6 +325,11 @@ void main(List<String> args) {
   stdout.writeln('chord   root ${pct(rootHits, chordSegs)} ($rootHits/$chordSegs segments), exact '
       '${pct(exactHits, chordSegs)}; $outOfVocab segments name a chord the app has no template for; '
       '$noChord no-chord segments skipped');
+  stdout.writeln('buckets wrong root ${pct(wrongRoot, chordSegs)} ($wrongRoot), right root wrong '
+      'quality ${pct(rootOnly, chordSegs)} ($rootOnly), right root right quality '
+      '${pct(exactHits, chordSegs)} ($exactHits)');
+  final top = confusion.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+  stdout.writeln('quality misses: ${top.take(8).map((e) => '${e.key} x${e.value}').join('; ')}');
   stdout.writeln('key     root ${pct(keyRootHits, n)}, root and mode ${pct(keyModeHits, n)}');
   stdout.writeln('labels  instructed against performed, on ${disTotal} instants: root disagrees '
       '${pct(disRoot, disTotal)}, quality disagrees ${pct(disQuality, disTotal)}');

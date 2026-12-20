@@ -401,3 +401,54 @@ TEMPOSLOW=1.
 What is left is the metrical bucket: the wrong files sit at 2/3 (31 files) and 4/3 (10) of the
 label, not at an octave. That is a peak-choice problem too, and it needs a measure that is symmetric
 about the right lag - which is the thing the two reverted attempts in section 9 did not have.
+
+### 10c. Chords: the error split, and three levers measured (Dec 20)
+
+**The buckets**, on the same 2,104 instructed segments, 180 GuitarSet accompaniment takes:
+
+| bucket | segments | share |
+| --- | --- | --- |
+| wrong root | 1,033 | 49.1% |
+| right root, wrong quality | 567 | 26.9% |
+| right root, right quality | 504 | 24.0% |
+
+The root is the bigger failure, by a factor of nearly two. What the quality misses look like, most
+frequent first: a plain major triad printed as **maj7** (226), a major triad printed as **minor**
+(58), a minor triad printed as **maj7** (45), a minor triad printed as **m7** (37), a major triad as
+**m7** (36), a minor triad as **major** (27), a major triad as **7** (23), a half-diminished as
+**maj7** (21). So: the dominant quality error is inventing a seventh on a plain triad, and the
+second is the third's mode.
+
+**Lever 1, the bass.** The pipeline already finds a bass pitch class per beat but multiplies by a
+bonus of 0.0, so the bass was computed and then ignored. Switching it on:
+
+| bassBonus / bassPenalty | root | exact |
+| --- | --- | --- |
+| 0.0 / 0.0 (as it shipped) | 50.9% | 24.0% |
+| 0.2 / 0.2 | 51.2% | 23.6% |
+| 0.5 / 0.3 | 48.3% | 22.4% |
+
+A wash at the mild setting and worse at the strong one: on this material the bass is not the root
+more reliably than the whole chroma is. Left off.
+
+**Lever 2, quality given the root.** The existing `seventhWeight` knob (which scales the seventh's
+weight inside the template) made exact *worse* at 0.9 (23.0%). What works is a rule after the
+decoder: a seventh is only a seventh if its own note is sounding, so if the seventh's chroma bin is
+under a share of the root's bin, the chord drops to its plain triad.
+
+| seventhDropRatio | root | exact | right root + right quality |
+| --- | --- | --- | --- |
+| off | 50.9% | 24.0% | 504 |
+| 0.35 | 50.9% | 24.8% | 523 |
+| 0.55 | 50.7% | 27.2% | 573 |
+| **0.7 (shipped)** | **50.7%** | **31.3%** | **658** |
+| 0.85 | 51.0% | 32.5% | 682 |
+
+0.85 scores higher but starts throwing away sevenths the chart actually has (`7` -> `` 42 times), so
+the shipped value is 0.7. Held out (30 files): chord root 46.2% (162/351), exact **19.5% -> 29.1%**.
+
+**Lever 3, the key constraint.** Holding the chord stage to the key the app itself reads, with
+everything else at the new settings: root 50.7% -> **43.9%**, exact 31.3% -> **27.5%**, held out root
+46.2% -> 40.3%. It hurts, and the reason is in section 10a: the key is right about a third of the
+time, so two thirds of the files get their chords filtered by the wrong key. Not shipped; the
+constraint stays off by default until the key is worth trusting.
