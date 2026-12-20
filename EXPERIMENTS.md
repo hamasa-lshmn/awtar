@@ -230,3 +230,52 @@ One real effect worth keeping: on lc4946077 the constraint changed the tempo cho
 161.5 bpm (x2.02 of the score) to 80.7 bpm (x1.01), because the doubled hypothesis scores worse
 when the chord vocabulary is held to the key. One piece of the four octave errors, so this is a
 lead, not a fix.
+
+### Deciding the tempo octave by chord evidence: two attempts, both reverted (Dec 20)
+
+The octave is the failure that breaks 4 of 10 files, so it was worth trying to decide it from the
+music instead of from a prior. Both attempts are recorded here because both failed, and the reason
+matters more than the numbers.
+
+**Attempt A: mean chord evidence per frame, key held fixed.** Analyse each file under the tracked
+tempo and under its half/double, score each grid by the mean best-template score over its frames,
+keep the better. Key held fixed from the chroma so the two grids are scored on the same chords.
+
+| piece | score bpm | before | after | octave |
+| --- | --- | --- | --- | --- |
+| lc30065840 | 187 | 92.3 (0.49) | 92.3 (0.49) | wrong, unchanged |
+| lc32165894 | 94 | 95.7 (1.02) | 95.7 | right |
+| lc32165951 | 56 | 112.3 (2.01) | 112.3 (2.01) | wrong, unchanged |
+| lc4946077 | 80 | 161.5 (2.02) | 80.7 (1.01) | **fixed** |
+| lc4946378 | 100 | 99.4 | 99.4 | right |
+| lc4988600 | 100 | 99.4 | 99.4 | right |
+| lc5016637 | 110 | 112.3 | 112.3 | right |
+| lc5024866 | 75 | 76.0 (1.01) | 152.0 (2.03) | **broken** |
+| lc5084888 | 80 | 80.7 (1.01) | 40.4 (0.50) | **broken** |
+| lc5093434 | 62 | 123.0 (1.98) | 123.0 (1.98) | wrong, unchanged |
+
+Six of ten right before, five after: one fixed, two broken. The mechanism is plain once seen - on a
+doubled grid each frame sits inside a single chord, so every frame fits *better*, and the statistic
+systematically prefers the finer grid. Mean per-frame evidence cannot be the arbiter.
+
+**Attempt B: fewest chord changes per bar.** The grid that needs fewer chord changes to describe the
+same music is the one whose bar is a bar; halving the bar doubles the changes.
+
+| piece | before | after | octave |
+| --- | --- | --- | --- |
+| lc30065840 | 92.3 (0.49) | 46.1 (0.25) | two octaves down |
+| lc32165951 | 112.3 (2.01) | 112.3 (2.01) | unchanged |
+| lc4946077 | 80.7 (1.01) | 161.5 (2.02) | lost the fix A had found |
+| lc5024866 | 152.0 (2.03) | 76.0 (1.01) | recovered |
+| lc5084888 | 40.4 (0.50) | 40.4 (0.50) | unchanged |
+| lc5093434 | 123.0 (1.98) | 123.0 (1.98) | unchanged |
+
+This one chases the slowest grid: it took lc30065840 down to a quarter of the score's tempo, because
+fewer changes is always achieved by making the bar longer. Also wrong, in the opposite direction.
+
+Both attempts reverted; the tree is back at 39d012a. What the two failures have in common is that
+they are one-sided statistics: any measure that only counts frames or only counts changes can be
+minimised by moving the grid in one direction. Deciding the octave from the audio would need a
+measure that is symmetric about the right grid - the chord sequence's own periodicity at the bar
+level, not its density. Until that exists, the honest answer is that the octave is a setting, not a
+detection.
