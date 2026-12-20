@@ -6,229 +6,237 @@
   "tempoStable": true,
   "tempoConfidence": 0.7,
   "beats": [
-    0.023,
-    0.627,
-    1.277,
-    1.95,
-    2.624,
-    3.297,
-    3.947,
-    4.621,
-    5.294,
-    5.944,
-    6.618,
-    7.291,
-    7.964,
-    8.615,
-    9.288,
-    9.961,
-    10.612,
-    11.285,
-    11.958,
-    12.608,
-    13.282,
-    13.955,
-    14.629,
-    15.279,
-    15.952,
-    16.625,
-    17.276,
-    17.949,
-    18.622,
-    19.296,
-    19.946,
-    20.619,
-    21.107,
-    21.734
+    0.046,
+    0.557,
+    1.231,
+    1.881,
+    2.554,
+    3.228,
+    3.878,
+    4.551,
+    5.224,
+    5.898,
+    6.548,
+    7.221,
+    7.895,
+    8.545,
+    9.218,
+    9.892,
+    10.565,
+    11.215,
+    11.889,
+    12.562,
+    13.212,
+    13.886,
+    14.559,
+    15.232,
+    15.882,
+    16.556,
+    17.229,
+    17.879,
+    18.553,
+    19.226,
+    19.9,
+    20.55,
+    21.037,
+    21.664
   ],
   "downbeatPhase": 0,
   "bars": [
     {
       "index": 1,
-      "start": 0.023,
-      "end": 2.624,
-      "chord": "Cmaj7",
-      "confidence": 1.0,
-      "chords": [
-        {
-          "start": 0.023,
-          "end": 2.624,
-          "chord": "Cmaj7",
-          "confidence": 1.0
-        }
-      ]
-    },
-    {
-      "index": 2,
-      "start": 2.624,
-      "end": 5.294,
+      "start": 1.881,
+      "end": 4.551,
       "chord": "G",
-      "confidence": 1.0,
+      "confidence": 0.83,
       "chords": [
         {
-          "start": 2.624,
-          "end": 5.294,
+          "start": 1.881,
+          "end": 2.554,
+          "chord": "C",
+          "confidence": 1.0
+        },
+        {
+          "start": 2.554,
+          "end": 4.551,
           "chord": "G",
           "confidence": 1.0
         }
       ]
     },
     {
-      "index": 3,
-      "start": 5.294,
-      "end": 7.964,
-      "chord": "Am7",
-      "confidence": 1.0,
+      "index": 2,
+      "start": 4.551,
+      "end": 7.221,
+      "chord": "Am",
+      "confidence": 0.61,
       "chords": [
         {
-          "start": 5.294,
-          "end": 7.964,
+          "start": 4.551,
+          "end": 5.224,
+          "chord": "G",
+          "confidence": 1.0
+        },
+        {
+          "start": 5.224,
+          "end": 5.898,
           "chord": "Am7",
           "confidence": 1.0
+        },
+        {
+          "start": 5.898,
+          "end": 7.221,
+          "chord": "Am",
+          "confidence": 1.0
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "start": 7.221,
+      "end": 9.892,
+      "chord": "Am7",
+      "confidence": 0.75,
+      "chords": [
+        {
+          "start": 7.221,
+          "end": 9.892,
+          "chord": "Am7",
+          "confidence": 0.78
         }
       ]
     },
     {
       "index": 4,
-      "start": 7.964,
-      "end": 10.612,
+      "start": 9.892,
+      "end": 12.562,
       "chord": "Am7",
-      "confidence": 1.0,
+      "confidence": 0.44,
       "chords": [
         {
-          "start": 7.964,
-          "end": 10.612,
-          "chord": "Am7",
-          "confidence": 1.0
-        }
-      ]
-    },
-    {
-      "index": 5,
-      "start": 10.612,
-      "end": 13.282,
-      "chord": "Em7",
-      "confidence": 0.86,
-      "chords": [
-        {
-          "start": 10.612,
-          "end": 11.285,
+          "start": 9.892,
+          "end": 11.215,
           "chord": "Am7",
           "confidence": 1.0
         },
         {
-          "start": 11.285,
-          "end": 13.282,
+          "start": 11.215,
+          "end": 11.889,
+          "chord": "Em",
+          "confidence": 1.0
+        },
+        {
+          "start": 11.889,
+          "end": 12.562,
           "chord": "Em7",
           "confidence": 1.0
         }
       ]
     },
     {
-      "index": 6,
-      "start": 13.282,
-      "end": 15.952,
-      "chord": "Gmaj7",
-      "confidence": 1.0,
+      "index": 5,
+      "start": 12.562,
+      "end": 15.232,
+      "chord": "G",
+      "confidence": 0.86,
       "chords": [
         {
-          "start": 13.282,
-          "end": 15.952,
-          "chord": "Gmaj7",
-          "confidence": 1.0
+          "start": 12.562,
+          "end": 15.232,
+          "chord": "G",
+          "confidence": 0.75
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "start": 15.232,
+      "end": 17.879,
+      "chord": "Am7",
+      "confidence": 0.87,
+      "chords": [
+        {
+          "start": 15.232,
+          "end": 17.879,
+          "chord": "Am7",
+          "confidence": 0.78
         }
       ]
     },
     {
       "index": 7,
-      "start": 15.952,
-      "end": 18.622,
-      "chord": "Am7",
+      "start": 17.879,
+      "end": 21.664,
+      "chord": "Am",
       "confidence": 1.0,
       "chords": [
         {
-          "start": 15.952,
-          "end": 18.622,
-          "chord": "Am7",
+          "start": 17.879,
+          "end": 20.55,
+          "chord": "Am",
           "confidence": 1.0
-        }
-      ]
-    },
-    {
-      "index": 8,
-      "start": 18.622,
-      "end": 21.734,
-      "chord": "Am7",
-      "confidence": 0.71,
-      "chords": [
-        {
-          "start": 18.622,
-          "end": 21.107,
-          "chord": "Am7",
-          "confidence": 0.75
         },
         {
-          "start": 21.107,
-          "end": 21.734,
+          "start": 20.55,
+          "end": 21.664,
           "chord": "F",
-          "confidence": 0.8
+          "confidence": 1.0
         }
       ]
     }
   ],
   "chords": [
-    "Cmaj7",
+    "G",
+    "Am",
+    "Am7",
+    "Am7",
     "G",
     "Am7",
-    "Am7",
-    "Em7",
-    "Gmaj7",
-    "Am7",
-    "Am7"
+    "Am"
   ],
   "key": {
-    "name": "A minor",
+    "name": "C major",
     "confidence": "medium",
     "scaleNotes": [
-      "A",
-      "B",
       "C",
       "D",
       "E",
       "F",
-      "G"
+      "G",
+      "A",
+      "B"
     ]
   },
   "sections": [
     {
       "label": "A",
       "start": 0.0,
-      "end": 2.624
+      "end": 2.554
     },
     {
       "label": "B",
-      "start": 2.624,
-      "end": 5.294
+      "start": 2.554,
+      "end": 5.224
     },
     {
       "label": "C",
-      "start": 5.294,
-      "end": 10.612
+      "start": 5.224,
+      "end": 10.565
     },
     {
       "label": "D",
-      "start": 10.612,
-      "end": 13.282
+      "start": 10.565,
+      "end": 13.212
     },
     {
       "label": "A",
-      "start": 13.282,
-      "end": 15.952
+      "start": 13.212,
+      "end": 15.882
     },
     {
       "label": "B",
-      "start": 15.952,
-      "end": 23.266
+      "start": 15.882,
+      "end": 23.174
     }
   ],
   "maqam": [],
