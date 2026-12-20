@@ -16,9 +16,13 @@ import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 /// so the record is per level and it persists. Nothing is timed, every question replays for free,
 /// and a wrong answer is kept so it can be heard again rather than just counted.
 class EarScreen extends StatefulWidget {
-  const EarScreen({super.key, this.startLevel = 1});
+  const EarScreen({super.key, this.startLevel = 1, this.debugMisses});
 
   final int startLevel;
+
+  /// A still cannot tap a wrong answer, so a capture can start with a record of misses already in
+  /// hand: --dart-define=AWTAR_START=earmiss. The phone build never passes this.
+  final Map<String, int>? debugMisses;
 
   @override
   State<EarScreen> createState() => _EarScreenState();
@@ -69,6 +73,9 @@ class _EarScreenState extends State<EarScreen> {
   late int _level = widget.startLevel.clamp(1, 5);
   final Map<int, List<int>> _score = {for (var i = 0; i < 5; i++) i: [0, 0]}; // [right, asked]
   final List<({_Question q, String picked, int level})> _missed = [];
+  // What he actually got wrong, per level, by the answer he should have given. A score per level
+  // says how he is doing; this says what to practise, and it is what the next question leans on.
+  final Map<int, Map<String, int>> _missByLevel = {for (var i = 0; i < 5; i++) i: <String, int>{}};
   _Question? _q;
   String? _picked;
   bool _playing = false;
@@ -78,6 +85,8 @@ class _EarScreenState extends State<EarScreen> {
   @override
   void initState() {
     super.initState();
+    final seed = widget.debugMisses;
+    if (seed != null) _missByLevel[_level - 1]!.addAll(seed);
     _restore();
     _next();
   }
@@ -110,6 +119,13 @@ class _EarScreenState extends State<EarScreen> {
         final row = (levels[i] as List).cast<num>();
         _score[i] = [row[0].toInt(), row[1].toInt()];
       }
+      final misses = (data['misses'] as List?) ?? const [];
+      for (var i = 0; i < misses.length && i < 5; i++) {
+        final m = (misses[i] as Map?) ?? const {};
+        _missByLevel[i] = {
+          for (final e in m.entries) e.key.toString(): (e.value as num).toInt(),
+        };
+      }
       if (mounted) setState(() {});
     } catch (_) {
       // a corrupt record starts over rather than blocking the screen
@@ -119,6 +135,7 @@ class _EarScreenState extends State<EarScreen> {
   Future<void> _persist() async {
     final payload = jsonEncode({
       'levels': [for (var i = 0; i < 5; i++) _score[i]],
+      'misses': [for (var i = 0; i < 5; i++) _missByLevel[i]],
     });
     try {
       await _channel.invokeMethod('save', {'key': _storeKey, 'value': payload});
@@ -203,9 +220,32 @@ class _EarScreenState extends State<EarScreen> {
     }
   }
 
+  /// Two questions in five come back to something he has got wrong at this level; the rest are
+  /// fresh, so the drill keeps covering the level instead of grinding one interval forever.
+  _Question _makeWeighted(_Kind kind) {
+    final tally = _missByLevel[_level - 1]!;
+    if (tally.isEmpty || math.Random().nextDouble() >= 0.4) return _make(kind);
+    final weak = tally.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final wanted = weak.first.key;
+    for (var i = 0; i < 40; i++) {
+      final q = _make(kind);
+      if (q.answer == wanted) return q;
+    }
+    return _make(kind);
+  }
+
+  /// "مسافة 5 (3 مرات)" — the answer he keeps missing, said plainly.
+  String? _weakest() {
+    final tally = _missByLevel[_level - 1]!;
+    if (tally.isEmpty) return null;
+    final e = (tally.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).first;
+    final n = e.value == 1 ? 'مرة واحدة' : (e.value == 2 ? 'مرتين' : '${e.value} مرات');
+    return 'أكتر حاجة بتغلط فيها: ${e.key} ($n)';
+  }
+
   void _next() {
     setState(() {
-      _q = _make(_levels[_level - 1]);
+      _q = _makeWeighted(_levels[_level - 1]);
       _picked = null;
       _showReview = false;
     });
@@ -309,6 +349,8 @@ class _EarScreenState extends State<EarScreen> {
       } else {
         _streak = 0;
         _missed.add((q: q, picked: value, level: _level));
+        final tally = _missByLevel[_level - 1]!;
+        tally[q.answer] = (tally[q.answer] ?? 0) + 1;
       }
     });
     _persist();
@@ -395,6 +437,12 @@ class _EarScreenState extends State<EarScreen> {
           const SizedBox(height: 4),
           Text('$_right من ${math.max(10, _asked)} في المستوى ده',
               style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
+          if (_weakest() != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(_weakest()!,
+                  style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kAccent)),
+            ),
           const SizedBox(height: 10),
           Row(
             children: [

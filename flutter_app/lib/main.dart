@@ -82,6 +82,9 @@ class _RootState extends State<_Root> {
     }
     if (_start == 'tabaudio') return const MonoTabDemo();
     if (_start == 'ear') return const EarScreen();
+    if (_start == 'earmiss') {
+      return const EarScreen(startLevel: 2, debugMisses: {'مسافة 5': 4, 'الثالثة الكبيرة': 2});
+    }
     if (_start == 'band') return const BandScreen();
     if (_start == 'pdfpreview') return const BandScreen(openPdfOnStart: true);
     if (_start == 'pdf2') return const BandScreen(openPdfOnStart: true, debugPdfPage: 1);
