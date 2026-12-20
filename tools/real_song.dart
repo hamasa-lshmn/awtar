@@ -4,6 +4,7 @@
 //
 // The chart file is two lines:
 //   key: C major
+//   tempo: 187        (the score's tempo, for reading the grid beside the app's; never used)
 //   bars: C | Am | F | G7 | ...
 // A bar written as `-` is a bar the chart leaves without a chord; it is skipped, not counted.
 // one chord per bar, in playing order, exactly as the printed chart gives them.
@@ -52,12 +53,15 @@ void main(List<String> args) {
   final wav = File(args[0]);
   final chartFile = File(args[1]);
   String keyLabel = '';
+  double? scoreBpm;
   final chart = <String>[];
   for (final line in chartFile.readAsLinesSync()) {
     final l = line.trim();
     if (l.isEmpty || l.startsWith('#')) continue;
     if (l.toLowerCase().startsWith('key:')) {
       keyLabel = l.substring(4).trim();
+    } else if (l.toLowerCase().startsWith('tempo:')) {
+      scoreBpm = double.tryParse(l.substring(6).trim());
     } else if (l.toLowerCase().startsWith('bars:')) {
       chart.addAll(_split(l.substring(5)));
     } else {
@@ -82,15 +86,28 @@ void main(List<String> args) {
   final (chartRoot, chartMode) = parseKey(keyLabel);
   final (detRoot, detMode) = parseKey(result.keyName);
   final keyOk = chartRoot == detRoot && chartMode == detMode;
+  // the same key signature read as its relative: every chord in the chart's key is in this set too,
+  // so the chords are comparable even though the app named the mode differently
+  final relativeOk = !keyOk && ((chartRoot + 3) % 12 == detRoot || (detRoot + 3) % 12 == chartRoot)
+      && (chartMode == 'major' || chartMode == 'minor')
+      && (detMode == 'major' || detMode == 'minor');
 
   stdout.writeln('file      ${wav.uri.pathSegments.last}');
   stdout.writeln('chart     ${chartFile.uri.pathSegments.last}, ${chart.length} bars, key $keyLabel');
   stdout.writeln('app       ${result.bpm.toStringAsFixed(1)} bpm, ${appBars.length} bars, '
       'key ${result.keyName}, analysed in ${sw.elapsedMilliseconds} ms');
+  if (scoreBpm != null) {
+    stdout.writeln('grid      app ${result.bpm.toStringAsFixed(1)} bpm against score '
+        '${scoreBpm.toStringAsFixed(1)} (x${(result.bpm / scoreBpm).toStringAsFixed(2)}), '
+        'app ${appBars.length} bars against chart ${chart.length}');
+  }
   if (!keyOk) {
     stdout.writeln('REJECTED  chart key ${keyLabel.isEmpty ? "(none given)" : keyLabel} '
-        'is not the app key ${result.keyName}: not scored');
-    return;
+        'is not the app key ${result.keyName}: not scored'
+        '${relativeOk ? " (same key signature read as the relative)" : ""}');
+    if (!relativeOk) return;
+    stdout.writeln('          scored anyway, because the relative reading names the same seven '
+        'notes: the number below is about the chords, not about the mode name');
   }
 
   var bestRoots = -1;

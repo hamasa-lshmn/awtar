@@ -160,3 +160,46 @@ The medians move the right way but the ranges overlap almost completely, and the
 spans 1.00 to 669 on the right grid alone, so no threshold on it would hold. The tempo octave is not
 decidable from the bar-scale statistics of this pipeline's own output; it needs evidence of another
 kind.
+
+## 9. Ten Lieder pieces with nothing handed in (Dec 20)
+
+`tools/real_song.dart` gives the pipeline nothing but the audio. It calls `Analyzer().analyse(pcm)`,
+which takes PCM only: the tempo comes from the onset envelope's autocorrelation with a 110 bpm log
+prior, the beat and the downbeat from the tracked grid, the key from the chroma. The chart is used
+only to compare against, bar for bar, after the app has already decided everything.
+
+The ten pieces are the first ten of the rendered Lieder set, with each piece's own score as its
+chart (one chord per bar, the score's key and tempo in the chart file for reading only).
+
+| piece | score bpm | app bpm | ratio | chart key | app key | gate | root | exact | bars compared | shift |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| lc30065840 | 187 | 92.3 | 0.49 | C# minor | A minor | rejected: root | - | - | - | - |
+| lc32165894 | 94 | 95.7 | 1.02 | B major | G# minor | rejected: relative | - | - | - | - |
+| lc32165951 | 56 | 112.3 | 2.01 | C# minor | C# minor | pass | 28.6% | 14.3% | 7 | 1 |
+| lc4946077 | 80 | 161.5 | 2.02 | D major | D minor | rejected: parallel | - | - | - | - |
+| lc4946378 | 100 | 99.4 | 0.99 | Eb major | G minor | rejected: root | - | - | - | - |
+| lc4988600 | 100 | 99.4 | 0.99 | E minor | E minor | pass | 48.4% | 32.3% | 31 | 1 |
+| lc5016637 | 110 | 112.3 | 1.02 | E major | D minor | rejected: root | - | - | - | - |
+| lc5024866 | 75 | 76.0 | 1.01 | A major | A major | pass | 25.9% | 3.7% | 27 | 0 |
+| lc5084888 | 80 | 80.7 | 1.01 | Db major | C# minor | rejected: parallel | - | - | - | - |
+| lc5093434 | 62 | 123.0 | 1.98 | B minor | B minor | pass | 18.2% | 6.8% | 44 | 2 |
+
+What this says:
+
+- The grid is right on 6 of 10 (ratio 0.99-1.02) and off by an octave on 4 of 10 (0.49, 1.98, 2.01,
+  2.02). The octave error is not cosmetic: it halves or doubles the bar count (60 bars against 111,
+  86 against 22, 71 against 24, 100 against 50) and there is no bar-for-bar comparison left to make.
+- The key gate passes 4 of 10 strictly. The six rejections are three different things: one relative
+  reading (B major read as G# minor - the same seven notes), two parallel readings (D major read as
+  D minor, Db major read as C# minor - the third differs, so the chords differ), and three genuinely
+  wrong roots (C# minor read as A minor, Eb major as G minor, E major as D minor).
+- On the four pieces that pass the gate with the app's own grid: root 28.6%, 48.4%, 25.9%, 18.2%,
+  exact 14.3%, 32.3%, 3.7%, 6.8%. Bars compared: 7, 31, 27, 44.
+- The 58.7% root / 34.2% exact in section 8 is not a number about a file the app has never seen. It
+  was measured with the score's tempo handed to the harness, which fixes the bar grid, and with the
+  labels mapped onto that grid. It describes the chord templates given a correct grid. The number
+  for the app's own grid on the same material is the table above.
+
+The failure the app has to be able to survive, then, is the tempo octave and the key root, not the
+chord vocabulary: with both given, the templates score 58.7%; with neither, four pieces in ten are
+even comparable, and those read 18-48%.
