@@ -640,3 +640,19 @@ Small, consistent, and it is the thing 10g's mush frames were pointing at, so it
 
 **Held out (30 files, player 05, never used for tuning), shipped settings:** tempo 73.3%, frame-level
 root 57.2% (4,936/8,634), root+quality 40.2%, key root 53.3%, root and mode 23.3%.
+
+### 10j. The key constraint, re-tested at the shipped settings: still no (Dec 20)
+
+With the key now right on half the files rather than a third, the constraint was re-measured at the
+shipped settings (window 4096, energy gate 0.2), constraint taken from the app's own key:
+
+| | no constraint (shipped) | key constraint on |
+| --- | --- | --- |
+| frame-level root | 65.8% | 48.5% (25,226/52,045) |
+| frame-level root+quality | 46.0% | 29.9% |
+| segment root / exact | - | 51.1% / 31.8% |
+| tempo, key | unchanged | unchanged |
+
+It is worse, not better. Filtering by the wrong key is not a small error - it makes the right chord
+unreachable - so a constraint only pays when the key is nearly always right, and half is not nearly
+always. Left off.
