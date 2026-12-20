@@ -554,3 +554,29 @@ template wins over the major one on the same evidence, which also fits the key s
 answering minor on this corpus.
 
 Harness: `tools/key_ceiling.dart`; per-file rows in `/tmp/key_ceiling_rows.csv`.
+
+### 10g. What is in the chroma when the chord is plain (Dec 20)
+
+A diagnostic, no change to the app. Every 100 ms where the instructed sheet says a plain major (or
+plain minor) chord, the audio chroma is rotated into that chord's own frame - bin 0 the root, 4 the
+major third, 3 the minor third, 7 the fifth, 9 the sixth - and averaged, then split by whether the
+app got the root right and, if not, which way it was wrong. Each row normalised so the root is 1.00.
+
+| group | n | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| major, root right | 1243 | 1.00 | 0.40 | 0.43 | 0.26 | 0.65 | 0.33 | 0.30 | 0.88 | 0.40 | 0.26 | 0.28 | 0.54 |
+| major, read as relative minor | 106 | 1.00 | 0.48 | 0.55 | 0.32 | 1.22 | 0.61 | 0.53 | 1.09 | 0.71 | **1.45** | 0.77 | 0.79 |
+| major, wrong some other way | 1175 | 1.00 | 0.98 | 0.69 | 0.52 | 0.91 | 0.66 | 0.79 | 0.99 | 0.75 | 0.53 | 0.69 | 0.99 |
+| minor, root right | 402 | 1.00 | 0.37 | 0.51 | 0.47 | 0.33 | 0.25 | 0.24 | 0.89 | 0.24 | 0.20 | 0.37 | 0.44 |
+| minor, read as relative major | 87 | 1.00 | 1.06 | 1.62 | **2.91** | 0.90 | 0.84 | 0.68 | 1.74 | 0.62 | 0.72 | 2.03 | 0.95 |
+| minor, wrong some other way | 378 | 1.00 | 1.20 | 0.86 | 0.90 | 0.62 | 0.64 | 0.79 | 1.10 | 0.83 | 0.69 | 0.92 | 1.00 |
+
+The sentence: when a plain major chord is read as its relative minor, the chroma is not short of
+anything - the sixth of the chord is the **loudest bin in the frame** (1.45 against the root's 1.00),
+with the major third still plainly there at 1.22. That is the open string a sixth above the root
+ringing through the shape. In the other direction the same thing happens to the third: a plain minor
+chord read as its relative major has its minor third at **2.91**, nearly three times the root, which
+is exactly the relative major's root. So both directions of relative confusion come from a note
+above the root being stronger than the root itself, not from a missing note and not from a weak
+third - and the "wrong some other way" rows are flat (0.98 at the semitone, 0.91 at the major third),
+which is what a frame with no clear harmony in it looks like.
