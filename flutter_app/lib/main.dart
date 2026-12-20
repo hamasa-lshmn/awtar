@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'screens/launch_screen.dart';
@@ -7,9 +8,11 @@ import 'screens/long_song_demo.dart';
 import 'models/envelope.dart';
 import 'models/melody_tab.dart';
 import 'models/song_analysis.dart';
+import 'screens/analyse_screen.dart';
 import 'screens/band_screen.dart';
 import 'screens/ear_screen.dart';
 import 'screens/song_screen.dart';
+import 'screens/tuner_screen.dart';
 import 'theory/keys.dart';
 
 // Awtar: the musician notebook. Paper, ink, one pencil red.
@@ -43,8 +46,16 @@ class _Root extends StatefulWidget {
 
 class _RootState extends State<_Root> {
   bool _launched = false;
-  static const _start = String.fromEnvironment('AWTAR_START');
-  static const _key = String.fromEnvironment('AWTAR_KEY', defaultValue: '9:minor');
+  // A build can fix the start screen with --dart-define, and the web build also accepts
+  // ?start=... so one build can be photographed in every state instead of rebuilt for each.
+  static const _definedStart = String.fromEnvironment('AWTAR_START');
+  static const _definedKey = String.fromEnvironment('AWTAR_KEY');
+  static String get _start => _definedStart.isNotEmpty
+      ? _definedStart
+      : (kIsWeb ? (Uri.base.queryParameters['start'] ?? '') : '');
+  static String get _key => _definedKey.isNotEmpty
+      ? _definedKey
+      : (kIsWeb ? (Uri.base.queryParameters['key'] ?? '9:minor') : '9:minor');
 
   @override
   Widget build(BuildContext context) {
@@ -73,6 +84,26 @@ class _RootState extends State<_Root> {
     if (_start == 'ear') return const EarScreen();
     if (_start == 'band') return const BandScreen();
     if (_start == 'pdfpreview') return const BandScreen(openPdfOnStart: true);
+    if (_start == 'pdf2') return const BandScreen(openPdfOnStart: true, debugPdfPage: 1);
+    if (_start == 'pdf3') return const BandScreen(openPdfOnStart: true, debugPdfPage: 2);
+    if (_start == 'pdf4') return const BandScreen(openPdfOnStart: true, debugPdfPage: 3);
+    if (_start == 'bandloading') return const BandScreen(holdMelody: true);
+    if (_start == 'tuner') return const TunerScreen();
+    if (_start == 'tunernote') return const TunerScreen(debugHz: 111.4);
+    if (_start == 'referencelit') return const ReferenceScreen(debugLit: 3);
+    if (_start == 'analyserunning') return const AnalyseScreen(debugStage: 'analysing');
+    if (_start == 'analysefailed') return const AnalyseScreen(debugStage: 'failed');
+    if (_start == 'launch') return LaunchScreen(onDone: () {});
+    if (_start.length == 4 && _start.startsWith('ear')) {
+      final n = int.tryParse(_start.substring(3));
+      if (n != null && n >= 1 && n <= 5) return EarScreen(startLevel: n);
+    }
+    if (_start == 'keymaqam') {
+      return const SongScreen(
+        openKeySheetOnStart: true,
+        initialKey: KeyOverride(root: 9, modeId: 'bayati'),
+      );
+    }
     // AWTAR_KEY=9:minor reads the demo in A natural minor, so the degrees can be seen in a still
     final parts = _key.split(':');
     if (_start == 'songminor' && parts.length == 2) {

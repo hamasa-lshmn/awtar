@@ -16,12 +16,18 @@ import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 /// nearest note plus the error in cents. Nothing here is a demo value: if the microphone is
 /// silent or refused, the tuner says so.
 class TunerScreen extends StatefulWidget {
-  const TunerScreen({super.key});
+  const TunerScreen({super.key, this.debugHz});
+
+  /// Screenshot hook: a tuner that is listening and hearing this pitch, so a still can show the
+  /// needle, the note and the string. Only the AWTAR_START builds set it.
+  final double? debugHz;
   @override
   State<TunerScreen> createState() => _TunerScreenState();
 }
 
 class _TunerScreenState extends State<TunerScreen> {
+  static const _noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
   static const _strings = [
     ('E2', 40),
     ('A2', 45),
@@ -44,6 +50,32 @@ class _TunerScreenState extends State<TunerScreen> {
   int _cents = 0;
   int _nearestString = -1;
   double _level = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final hz = widget.debugHz;
+    if (hz != null) {
+      _listening = true;
+      _status = 'بسمع…';
+      _hz = hz;
+      final midi = (69 + 12 * (math.log(hz / 440) / math.ln2)).round();
+      _note = '${_noteNames[midi % 12]}${midi ~/ 12 - 1}';
+      final exact = 440 * math.pow(2, (midi - 69) / 12);
+      _cents = (1200 * (math.log(hz / exact) / math.ln2)).round();
+      var best = -1;
+      var bestDiff = 1e9.toDouble();
+      for (var i = 0; i < _strings.length; i++) {
+        final d = (midi - _strings[i].$2).abs().toDouble();
+        if (d < bestDiff) {
+          bestDiff = d;
+          best = i;
+        }
+      }
+      _nearestString = best;
+      _level = 0.62;
+    }
+  }
 
   @override
   void dispose() {

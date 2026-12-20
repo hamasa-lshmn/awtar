@@ -11,7 +11,11 @@ import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
 /// The reference screen: two tabs, المقامات and السكيلز, sharing one layout and one fretboard.
 class ReferenceScreen extends StatefulWidget {
-  const ReferenceScreen({super.key});
+  const ReferenceScreen({super.key, this.debugLit = -1});
+
+  /// Screenshot hook: open on the scales tab with this step of the scale lit, as if it were
+  /// playing. Only the AWTAR_START builds set it.
+  final int debugLit;
   @override
   State<ReferenceScreen> createState() => _ReferenceScreenState();
 }
@@ -45,7 +49,15 @@ class _ReferenceScreenState extends State<ReferenceScreen> with SingleTickerProv
     try {
       final raw = await rootBundle.loadString('assets/data/maqamat.json');
       final list = (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
-      if (mounted) setState(() => _maqamat = list);
+      if (mounted) {
+        setState(() {
+          _maqamat = list;
+          if (widget.debugLit >= 0) {
+            _litIndex = widget.debugLit;
+            _tabs.index = 1;
+          }
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = 'مش قادر أقرا بيانات المقامات: $e');
     }

@@ -1807,67 +1807,89 @@ class SheetPainter extends CustomPainter {
             ..color = kInk.withValues(alpha: 0.20),
         );
       }
-      final placedX = <double>[];
+      // Notes grouped by the bar they belong to, so each bar's notes can be laid out inside its
+      // own slot. A bar whose notes land within a few pixels of each other (a pickup, or a fast
+      // run) spreads them evenly across the bar instead of stacking them on the bar line, where
+      // they collided with the bar number and with each other.
+      const minGap = 10.5;
+      final byBar = <int, List<MelodyTabNote>>{};
       for (final n in tab!.notes) {
-        // a pickup before the first bar belongs to the first bar: the reading found those notes,
-        // so the panel must not drop them because the grid starts a little late
         var idx = song.bars.indexWhere((b) => n.start >= b.start && n.start < b.end);
-        var pickup = false;
-        if (idx < 0 && song.bars.isNotEmpty && n.start < song.bars.first.start) {
-          idx = 0;
-          pickup = true;
-        }
+        if (idx < 0 && song.bars.isNotEmpty && n.start < song.bars.first.start) idx = 0;
         if (idx < 0) continue;
         if (idx < rowStart || idx >= rowStart + bars.length) continue;
+        byBar.putIfAbsent(idx, () => <MelodyTabNote>[]).add(n);
+      }
+      for (final entry in byBar.entries) {
+        final idx = entry.key;
+        final notes = entry.value;
         final bar = song.bars[idx];
-        var frac = ((n.start - bar.start) / (bar.end - bar.start)).clamp(0.0, 1.0);
-        if (pickup) {
-          // a pickup has no bar of its own: it keeps its order inside the first quarter of the
-          // first bar instead of piling up on the bar line
-          final earliest = tab!.notes.first.start;
-          final span = math.max(0.001, song.bars.first.start - earliest);
-          frac = 0.06 + 0.24 * ((n.start - earliest) / span).clamp(0.0, 1.0);
+        final barLeft = left + (idx - rowStart) * slotW;
+        final offsets = <double>[];
+        for (final n in notes) {
+          var frac = ((n.start - bar.start) / (bar.end - bar.start)).clamp(0.0, 1.0);
+          final pickup = n.start < song.bars.first.start;
+          if (pickup) {
+            final earliest = tab!.notes.first.start;
+            final span = math.max(0.001, song.bars.first.start - earliest);
+            frac = 0.06 + 0.24 * ((n.start - earliest) / span).clamp(0.0, 1.0);
+          }
+          offsets.add(frac * slotW);
         }
-        final x = left + (idx - rowStart) * slotW + frac * slotW;
-        final y = tabTop + n.string * 7;
-        final crowded = placedX.any((px) => (px - x).abs() < 10);
-        placedX.add(x);
-        final label = TextPainter(
-          text: TextSpan(
-            text: '${n.fret}',
-            style: TextStyle(
-              fontFamily: 'TabMono',
-              fontSize: 8.5,
-              color: n.onsetCertain
-                  ? kInk.withValues(alpha: 0.85)
-                  : kInkSoft.withValues(alpha: 0.9),
+        var tight = false;
+        for (var i = 1; i < offsets.length; i++) {
+          if (offsets[i] - offsets[i - 1] < minGap) tight = true;
+        }
+        final cannotFit = notes.length * minGap > slotW - 8;
+        if (tight && !cannotFit) {
+          final step = (slotW - 8) / notes.length;
+          for (var i = 0; i < offsets.length; i++) {
+            offsets[i] = 4 + (i + 0.5) * step;
+          }
+        }
+        for (var i = 0; i < notes.length; i++) {
+          final n = notes[i];
+          final x = barLeft + offsets[i];
+          final y = tabTop + n.string * 7;
+          // only when even spreading still cannot separate them: lift alternate notes and stem them
+          final crowded = cannotFit && i > 0 && (offsets[i] - offsets[i - 1]).abs() < minGap;
+          final label = TextPainter(
+            text: TextSpan(
+              text: '${n.fret}',
+              style: TextStyle(
+                fontFamily: 'TabMono',
+                fontSize: 8.5,
+                color: n.onsetCertain
+                    ? kInk.withValues(alpha: 0.85)
+                    : kInkSoft.withValues(alpha: 0.9),
+              ),
             ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        final tx = x - label.width / 2;
-        final ty = crowded ? y - 15 : y - 9;
-        if (crowded) {
-          canvas.drawLine(
-            Offset(x, ty + label.height),
-            Offset(x, y),
-            Paint()
-              ..strokeWidth = 0.5
-              ..color = kInk.withValues(alpha: 0.45),
-          );
-        }
-        label.paint(canvas, Offset(tx, ty));
-        if (!n.onsetCertain) {
-          // an open circle around the number: this note is there, but nothing in the recording
-          // says exactly where it starts, so it does not look like the notes that do
-          canvas.drawCircle(
-            Offset(x, ty + label.height / 2),
-            label.width / 2 + 3.2,
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.3
-              ..color = kAccent,
-          );
+            textDirection: TextDirection.ltr,
+          )..layout();
+          final tx = x - label.width / 2;
+          final ty = crowded ? y - 15 : y - 9;
+          if (crowded) {
+            canvas.drawLine(
+              Offset(x, ty + label.height),
+              Offset(x, y),
+              Paint()
+                ..strokeWidth = 0.5
+                ..color = kInk.withValues(alpha: 0.45),
+            );
+          }
+          label.paint(canvas, Offset(tx, ty));
+          if (!n.onsetCertain) {
+            // an open circle around the number: this note is there, but nothing in the recording
+            // says exactly where it starts, so it does not look like the notes that do
+            canvas.drawCircle(
+              Offset(x, ty + label.height / 2),
+              label.width / 2 + 3.2,
+              Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 1.3
+                ..color = kAccent,
+            );
+          }
         }
       }
     }

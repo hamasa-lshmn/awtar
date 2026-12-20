@@ -17,8 +17,20 @@ import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 /// stops the isolate. Every outcome ends in something on screen: the song, or a message that names
 /// the file, says what went wrong in plain Arabic, and offers a retry. There is no silent return.
 class AnalyseScreen extends StatefulWidget {
-  const AnalyseScreen({super.key, this.onResult});
+  const AnalyseScreen({
+    super.key,
+    this.onResult,
+    this.debugStage,
+    this.debugFile,
+    this.debugError,
+  });
   final void Function(AnalysisResult result, String fileName)? onResult;
+
+  /// Screenshot hooks: open the screen already working, or already failed, so a still can show
+  /// those states without waiting for a real file. Only the AWTAR_START builds set them.
+  final String? debugStage;
+  final String? debugFile;
+  final List<String>? debugError;
 
   @override
   State<AnalyseScreen> createState() => _AnalyseScreenState();
@@ -41,6 +53,25 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
   ReceivePort? _port;
 
   bool get _busy => _stage == _Stage.reading || _stage == _Stage.decoding || _stage == _Stage.analysing;
+
+  @override
+  void initState() {
+    super.initState();
+    final stage = widget.debugStage;
+    if (stage == 'analysing') {
+      _stage = _Stage.analysing;
+      _fileName = widget.debugFile ?? 'تسجيل ١٢ مارس.mp3';
+      _detail = 'بحسب الأكوردات…';
+      _progress = 0.55;
+      _elapsed = 6.4;
+    } else if (stage == 'failed') {
+      _stage = _Stage.failed;
+      _fileName = widget.debugFile ?? 'تسجيل ١٢ مارس.mp3';
+      final err = widget.debugError ?? const <String>[];
+      _errorTitle = err.isNotEmpty ? err[0] : 'مش عارف أقرا الملف';
+      _errorHint = err.length > 1 ? err[1] : 'الملف مش صوت، أو تالف. جرّب MP3 أو WAV.';
+    }
+  }
 
   @override
   void dispose() {

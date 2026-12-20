@@ -26,17 +26,26 @@ class PdfPreviewPage {
 /// The pages here are the same pictures that go into the file, painted for A4 rather than
 /// screenshotted, so nothing from the screen leaks in: no buttons, no scroll edges.
 class PdfPreviewScreen extends StatefulWidget {
-  const PdfPreviewScreen({super.key, required this.pages, required this.fileName});
+  const PdfPreviewScreen({
+    super.key,
+    required this.pages,
+    required this.fileName,
+    this.initialPage = 0,
+  });
 
   final List<PdfPreviewPage> pages;
   final String fileName;
+
+  /// Which page opens first. Zero everywhere except the screenshot builds, which need to show
+  /// pages other than the first.
+  final int initialPage;
 
   @override
   State<PdfPreviewScreen> createState() => _PdfPreviewScreenState();
 }
 
 class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
-  int _page = 0;
+  late int _page = widget.initialPage.clamp(0, widget.pages.isEmpty ? 0 : widget.pages.length - 1);
   bool _saving = false;
 
   Future<void> _save() async {
