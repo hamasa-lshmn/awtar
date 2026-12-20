@@ -370,3 +370,34 @@ Measured again through the app's own pipeline (`tools/guitarset.dart`, same 180 
 **17.2% -> 33.3%**, root and mode **5.6% -> 23.9%**; held out 30 files: root **13.3% -> 26.7%**,
 root and mode **0.0% -> 13.3%**. Tempo, beat and chord numbers are unchanged by this, as they must
 be: the chord stage does not read the key.
+
+### 10b. The beat period: the peak is there, the choice is what fails (Dec 20)
+
+`tools/tempo_probe.dart` rebuilds the onset envelope and its autocorrelation over the pipeline's own
+lag range on all 180 GuitarSet accompaniment takes and asks where the annotated tempo sits in it.
+
+| question | answer |
+| --- | --- |
+| the annotated tempo's lag is a local peak | 89.4% |
+| it is the single strongest peak, no prior | 32.8% |
+| it is in the top five peaks, no prior | 70.6% |
+| it is the single strongest peak, with the 110 BPM prior | 50.6% |
+| the pipeline's answer is within 4% of the label | 46.7% |
+
+So the periodicity is nearly always present; the pipeline fails at choosing among five or more
+near-equal peaks, and the prior helps rather than hurts (33% -> 51%). On the 96 wrong files the true
+lag is a peak in 89 of them, and on 17 of those it was the top peak under the very same prior the
+pipeline applies - meaning the second stage, which offers the half-tempo lag and then re-ranks by
+grid fit, was throwing away a correct first choice.
+
+Measured, that second stage is worth removing: with the half-tempo candidate no longer offered,
+tempo within 4% goes **46.7% -> 51.1%** (92/180), halved drops 14.4% -> 11.1%, doubled unchanged,
+and the held-out player 05 is unchanged at 73.3%. Beats and chords are flat (F 45.4%, chord root
+50.9%). The rendered strummed-guitar corpus is unchanged to the digit with the candidate on or off
+(root 97.4%, exact 96.0%, tempo 23 right / 4 doubled / 7 halved), so the change costs nothing there.
+`Analyzer.tempoSlowCandidate` now defaults to off, and `real_corpus.dart` can switch it back on with
+TEMPOSLOW=1.
+
+What is left is the metrical bucket: the wrong files sit at 2/3 (31 files) and 4/3 (10) of the
+label, not at an octave. That is a peak-choice problem too, and it needs a measure that is symmetric
+about the right lag - which is the thing the two reverted attempts in section 9 did not have.

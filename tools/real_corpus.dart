@@ -48,6 +48,7 @@ void main(List<String> args) {
   final prior = double.tryParse(Platform.environment['PRIOR'] ?? '');
   if (prior != null) Analyzer.rareChordPrior = prior;
   if (Platform.environment['SLASH'] == '1') Analyzer.slashChords = true;
+  if (Platform.environment['TEMPOSLOW'] == '1') Analyzer.tempoSlowCandidate = true;
   final dir = Directory(args.isNotEmpty ? args.first : '/tmp/rendered');
   final files = dir.listSync().whereType<File>().where((f) => f.path.endsWith('.json')).toList()
     ..sort((a, b) => a.path.compareTo(b.path));

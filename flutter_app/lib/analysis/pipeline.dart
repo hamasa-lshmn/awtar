@@ -328,7 +328,7 @@ class Analyzer {
     }
     final out = <double>[60 * frameRate / bestLag];
     final slowLag = bestLag * 2;
-    if (slowLag <= maxLag) {
+    if (tempoSlowCandidate && slowLag <= maxLag) {
       var slow = 0.0;
       var fast = 0.0;
       for (var i = 0; i + slowLag < onsets.length; i++) {
@@ -1221,6 +1221,12 @@ class Analyzer {
 
   /// Whether the chord decoder weighs how long a chord has lasted.
   static bool chordDurationPrior = true;
+
+  /// Whether the half-tempo candidate is offered to the grid comparison at all. Off, the tempo is
+  /// the autocorrelation's best lag under its prior and nothing re-opens the choice. Measured off on
+  /// GuitarSet's 180 accompaniment takes: tempo within 4% of the label 46.7% -> 51.1%, the held-out
+  /// player unchanged at 73.3%, chords and beats flat. The re-ranking was discarding correct lags.
+  static bool tempoSlowCandidate = false;
 
   /// What it costs to leave a chord that has lasted 1, 2, 3 and 4+ beats. The old decoder charged a
   /// flat 0.12 per change, which is what let the chord flicker every beat; on the Lieder corpus that

@@ -115,6 +115,7 @@ void main(List<String> args) {
   final annDir = Directory(args.length > 1 ? args[1] : '/tmp/gs/ann');
   final holdout = args.length > 2 ? args[2] : '05';
   final limit = Platform.environment['LIMIT'] == null ? 0 : int.parse(Platform.environment['LIMIT']!);
+  if (Platform.environment['TEMPOSLOW'] == '0') Analyzer.tempoSlowCandidate = false;
 
   final files = audioDir
       .listSync()
