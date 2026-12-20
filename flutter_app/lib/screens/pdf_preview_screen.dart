@@ -46,6 +46,7 @@ class PdfPreviewScreen extends StatefulWidget {
 
 class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
   late int _page = widget.initialPage.clamp(0, widget.pages.isEmpty ? 0 : widget.pages.length - 1);
+  late final PageController _ctrl = PageController(initialPage: _page);
   bool _saving = false;
 
   Future<void> _save() async {
@@ -108,6 +109,7 @@ class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
               ),
               Expanded(
                 child: PageView.builder(
+                  controller: _ctrl,
                   itemCount: pages.length,
                   onPageChanged: (i) => setState(() => _page = i),
                   itemBuilder: (context, i) => Center(

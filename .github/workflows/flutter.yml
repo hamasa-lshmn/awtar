@@ -55,6 +55,15 @@ jobs:
           fi
           grep -n 'uses-permission' "$MANIFEST"
 
+      # the app is portrait only: a half-done landscape is worse than no landscape
+      - name: Lock to portrait
+        run: |
+          MANIFEST=flutter_app/android/app/src/main/AndroidManifest.xml
+          if ! grep -q 'screenOrientation' "$MANIFEST"; then
+            sed -i 's#android:name=".MainActivity"#android:name=".MainActivity"\n            android:screenOrientation="portrait"#' "$MANIFEST"
+          fi
+          grep -n 'screenOrientation' "$MANIFEST" || echo 'no screenOrientation found'
+
       # the numbers the About screen prints: which version, which commit, built when
       - name: Build identity
         run: |

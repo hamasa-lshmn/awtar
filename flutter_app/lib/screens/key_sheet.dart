@@ -239,7 +239,7 @@ class _KeySheetState extends State<_KeySheet> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
                   children: [
-                    const Text('الأساس',
+                    const Text('القرار',
                         style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
                     const SizedBox(height: 6),
                     Wrap(
