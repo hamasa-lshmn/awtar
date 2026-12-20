@@ -46,7 +46,7 @@ const tunings = <String, Tuning>{
   'bass': Tuning(
     id: 'bass',
     nameEn: 'Bass (4 strings)',
-    nameAr: 'باص (٤ أوتار)',
+    nameAr: 'باص (4 أوتار)',
     strings: [43, 38, 33, 28],
     labels: ['G', 'D', 'A', 'E'],
     maxFret: 17,

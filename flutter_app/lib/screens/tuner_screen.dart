@@ -246,25 +246,13 @@ class _TunerScreenState extends State<TunerScreen> {
               Text(_status, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
               const SizedBox(height: 18),
               Expanded(
-                child: CustomPaint(
-                  painter: _NeedlePainter(cents: _cents, active: hz != null, level: _level),
-                  child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(_note ?? '—',
-                            style: TextStyle(
-                              fontFamily: 'Amiri',
-                              fontWeight: FontWeight.w700,
-                              fontSize: 84,
-                              color: hz == null ? kInkSoft.withValues(alpha: 0.4) : kInk,
-                            )),
-                        Text(hz == null ? ' ' : '${hz.toStringAsFixed(1)} هرتز · ${_cents > 0 ? "+" : ""}$_cents سنت',
-                            style: const TextStyle(fontFamily: 'TabMono', fontSize: 12, color: kInkSoft)),
-                      ],
-                    ),
-                  ),
-                ),
+                child: _TunerInstrument(
+                note: _note,
+                hz: hz,
+                cents: _cents,
+                active: hz != null,
+                level: _level,
+              ),
               ),
               const SizedBox(height: 10),
               // the six open strings: tap to hear the reference
@@ -320,41 +308,128 @@ class _TunerScreenState extends State<TunerScreen> {
   }
 }
 
-/// A pencil needle: centre is in tune, the line leans by up to 50 cents either way.
-class _NeedlePainter extends CustomPainter {
-  _NeedlePainter({required this.cents, required this.active, required this.level});
+/// One instrument, not three floating pieces: the ruler is the spine. The level bar runs along its
+/// top, the note and the cents sit on the ruler, and the needle is attached to it.
+class _TunerInstrument extends StatelessWidget {
+  const _TunerInstrument({
+    required this.note,
+    required this.hz,
+    required this.cents,
+    required this.active,
+    required this.level,
+  });
+
+  final String? note;
+  final double? hz;
   final int cents;
   final bool active;
   final double level;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final cx = size.width / 2;
-    final top = size.height * 0.72;
-    final width = size.width * 0.62;
-    final p = Paint()
-      ..strokeWidth = 1.2
-      ..color = kRule;
-    // the scale
-    for (var i = -5; i <= 5; i++) {
-      final x = cx + (i / 5) * (width / 2);
-      canvas.drawLine(Offset(x, top), Offset(x, top - (i == 0 ? 16 : 9)), p);
-    }
-    canvas.drawLine(Offset(cx - width / 2, top), Offset(cx + width / 2, top), p);
-    if (!active) return;
-    final clamped = cents.clamp(-50, 50) / 50.0;
-    final x = cx + clamped * (width / 2);
-    final inTune = cents.abs() <= 5;
-    canvas.drawLine(
-      Offset(x, top - 26),
-      Offset(x, top + 6),
-      Paint()
-        ..strokeWidth = 2.0
-        ..color = (inTune ? kInk : kAccent).withValues(alpha: 0.9),
+  Widget build(BuildContext context) {
+    return SizedBox.expand(
+      child: CustomPaint(
+        painter: _InstrumentPainter(note: note, hz: hz, cents: cents, active: active, level: level),
+      ),
     );
+  }
+}
+
+class _InstrumentPainter extends CustomPainter {
+  _InstrumentPainter({
+    required this.note,
+    required this.hz,
+    required this.cents,
+    required this.active,
+    required this.level,
+  });
+
+  final String? note;
+  final double? hz;
+  final int cents;
+  final bool active;
+  final double level;
+
+  void _text(Canvas canvas, String value, TextStyle style, Offset center) {
+    final tp = TextPainter(
+      text: TextSpan(text: value, style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, Offset(center.dx - tp.width / 2, center.dy - tp.height / 2));
   }
 
   @override
-  bool shouldRepaint(covariant _NeedlePainter old) =>
-      old.cents != cents || old.active != active || old.level != level;
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final rulerY = size.height * 0.66;
+    final half = size.width * 0.40;
+
+    const levelTop = 8.0;
+    canvas.drawLine(
+      Offset(0, levelTop),
+      Offset(size.width, levelTop),
+      Paint()
+        ..strokeWidth = 3
+        ..color = kRule.withValues(alpha: 0.45),
+    );
+    if (active) {
+      canvas.drawLine(
+        Offset(0, levelTop),
+        Offset(size.width * level.clamp(0.0, 1.0), levelTop),
+        Paint()
+          ..strokeWidth = 3
+          ..color = kInk.withValues(alpha: 0.75),
+      );
+    }
+
+    final tick = Paint()
+      ..strokeWidth = 1.1
+      ..color = kRule;
+    canvas.drawLine(Offset(cx - half, rulerY), Offset(cx + half, rulerY), tick);
+    for (var i = -5; i <= 5; i++) {
+      final x = cx + (i / 5) * half;
+      canvas.drawLine(Offset(x, rulerY), Offset(x, rulerY - (i == 0 ? 18 : 10)), tick);
+    }
+    _text(canvas, '-50', const TextStyle(fontFamily: 'TabMono', fontSize: 9, color: kInkSoft),
+        Offset(cx - half, rulerY + 12));
+    _text(canvas, '0', const TextStyle(fontFamily: 'TabMono', fontSize: 9, color: kInkSoft),
+        Offset(cx, rulerY + 12));
+    _text(canvas, '+50', const TextStyle(fontFamily: 'TabMono', fontSize: 9, color: kInkSoft),
+        Offset(cx + half, rulerY + 12));
+
+    _text(
+      canvas,
+      note ?? '',
+      TextStyle(
+        fontFamily: 'Amiri',
+        fontWeight: FontWeight.w700,
+        fontSize: active ? 78 : 40,
+        color: active ? kInk : kInkSoft.withValues(alpha: 0.4),
+      ),
+      Offset(cx, rulerY - 74),
+    );
+
+    if (active) {
+      final clamped = cents.clamp(-50, 50) / 50.0;
+      final x = cx + clamped * half;
+      final inTune = cents.abs() <= 5;
+      canvas.drawLine(
+        Offset(x, rulerY - 24),
+        Offset(x, rulerY + 6),
+        Paint()
+          ..strokeWidth = 2.0
+          ..color = (inTune ? kInk : kAccent).withValues(alpha: 0.9),
+      );
+      _text(
+        canvas,
+        '${cents > 0 ? '+' : ''}$cents سنت · ${hz!.toStringAsFixed(1)} هرتز',
+        const TextStyle(fontFamily: 'TabMono', fontSize: 12, color: kInkSoft),
+        Offset(cx, rulerY + 34),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _InstrumentPainter old) =>
+      old.note != note || old.hz != hz || old.cents != cents || old.active != active || old.level != level;
 }

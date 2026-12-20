@@ -94,6 +94,7 @@ class _RootState extends State<_Root> {
     if (_start == 'analyserunning') return const AnalyseScreen(debugStage: 'analysing');
     if (_start == 'analysefailed') return const AnalyseScreen(debugStage: 'failed');
     if (_start == 'launch') return LaunchScreen(onDone: () {});
+    if (_start == 'fontprobe') return const _FontProbe();
     if (_start.length == 4 && _start.startsWith('ear')) {
       final n = int.tryParse(_start.substring(3));
       if (n != null && n >= 1 && n <= 5) return EarScreen(startLevel: n);
@@ -161,6 +162,49 @@ class _MonoTabDemoState extends State<MonoTabDemo> {
       initialSong: song,
       initialEnvelope: _env,
       initialTab: tab.isSingleLine ? tab : null,
+    );
+  }
+}
+
+
+/// The same digits through every face the app sets numbers in, so which face shapes them as
+/// Arabic-Indic is a thing you look at instead of a thing you guess.
+class _FontProbe extends StatelessWidget {
+  const _FontProbe();
+
+  @override
+  Widget build(BuildContext context) {
+    const sample = '0 1 8 10 111.4 +22';
+    const paper = Color(0xFFF7F3EA);
+    const ink = Color(0xFF1A1A1A);
+    const soft = Color(0xFF8A8375);
+    return Scaffold(
+      backgroundColor: paper,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final face in const ['Amiri', 'PlexArabic', 'TabMono'])
+                for (final size in const [14.0, 28.0])
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('$face ${size.toInt()}',
+                            style: const TextStyle(
+                                fontFamily: 'TabMono', fontSize: 9, color: soft)),
+                        Text(sample,
+                            style: TextStyle(fontFamily: face, fontSize: size, color: ink)),
+                      ],
+                    ),
+                  ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

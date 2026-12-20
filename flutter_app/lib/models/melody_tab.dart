@@ -94,7 +94,6 @@ String tabCaveat(MelodyTab tab) {
   return '$base · $word';
 }
 
-String _arabicNumber(int n) {
-  const digits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
-  return n.toString().split('').map((d) => digits[int.parse(d)]).join();
-}
+/// One numeral convention in the whole app: Latin digits. The tab, the tempo, the bar numbers and
+/// the counters all use them, so a count in a sentence must not switch to Arabic-Indic ones.
+String _arabicNumber(int n) => '$n';

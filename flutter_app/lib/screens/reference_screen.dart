@@ -121,7 +121,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> with SingleTickerProv
     }
     if (_maqamat == null) return const Center(child: CircularProgressIndicator(color: kInk));
     return ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+      padding: const EdgeInsets.fromLTRB(22, 10, 22, 40),
       itemCount: _maqamat!.length,
       separatorBuilder: (_, __) => const Divider(color: kRule, height: 1),
       itemBuilder: (context, i) {
@@ -155,7 +155,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> with SingleTickerProv
     final scale = _scale;
     final pcs = scale.pitchClassesFrom(_root);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
+      padding: const EdgeInsets.fromLTRB(22, 12, 22, 40),
       children: [
         // root picker
         const Text('النغمة الأساسية', style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
@@ -203,7 +203,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> with SingleTickerProv
                   const SizedBox(width: 8),
                   Text(s.nameEn, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
                   const Spacer(),
-                  Text(s.patternWh, style: const TextStyle(fontFamily: 'TabMono', fontSize: 9, color: kInkSoft)),
+                  Text(s.patternAr, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft)),
                 ],
               ),
             ),
@@ -258,7 +258,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> with SingleTickerProv
           ],
         ),
         const SizedBox(height: 2),
-        Text('${scale.patternWh}   (${scale.patternAr})',
+        Text(scale.patternAr,
             style: const TextStyle(fontFamily: 'TabMono', fontSize: 10, color: kInkSoft)),
         const SizedBox(height: 12),
         // the fretboard, same drawing for scales and maqamat

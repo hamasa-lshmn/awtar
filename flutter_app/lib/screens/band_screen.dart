@@ -55,6 +55,10 @@ class _BandScreenState extends State<BandScreen> {
   /// the chord chart copied twice. Null until it loads; the cards say so while it does.
   List<({double start, int midi})>? _melody;
 
+  /// True until the melody line has been read, so "still coming" and "nothing found" are
+  /// different sentences on the voice card.
+  bool _melodyLoading = true;
+
   /// The loudness of the same clip, which is where the strumming pattern comes from: a stroke is a
   /// rise in the envelope on a beat, not a pattern I chose for the card.
   Envelope? _env;
@@ -117,6 +121,7 @@ class _BandScreenState extends State<BandScreen> {
     setState(() {
       _song = song;
       _melody = widget.holdMelody ? null : melody;
+      _melodyLoading = widget.holdMelody;
       _env = env;
     });
     if (widget.openPdfOnStart) {
@@ -317,7 +322,9 @@ class _BandScreenState extends State<BandScreen> {
         line: voiceLine.isEmpty ? chords : voiceLine,
         chartOnly: voiceLine.isEmpty,
         note: voiceLine.isEmpty
-            ? 'الكورد بيتغير تحت الكلمة مش فوقها: علامة الكورد عند أول كلمة في البار. واللي فوق هو الشارت.'
+            ? (_melodyLoading
+                ? 'بيحمّل سطر اللحن من التسجيل… لحد ما يوصل، اللي تحت هو الشارت نفسه.'
+                : 'مالقاش سطر لحن واضح في التسجيل ده، فاللي تحت هو الشارت نفسه. الكورد بيتغير تحت الكلمة مش فوقها.')
             : '${_rangeNote('غنا', voiceFit)} والكورد بيتغير تحت الكلمة.',
       ),
     ];

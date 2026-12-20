@@ -365,7 +365,7 @@ class _EarScreenState extends State<EarScreen> {
     );
   }
 
-  static String _arabic(int n) => const ['', '١', '٢', '٣', '٤', '٥'][n];
+  static String _arabic(int n) => '$n';
 
   Widget _header() {
     return Padding(
@@ -493,7 +493,7 @@ class _EarScreenState extends State<EarScreen> {
                     ),
                   ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 20),
                   Row(
                     children: [
                       Text(_streak >= 2 ? '$_streak ورا بعض' : 'لسه مفيش سلسلة',
@@ -603,7 +603,7 @@ class _EarScreenState extends State<EarScreen> {
       padding: const EdgeInsets.fromLTRB(22, 2, 22, 12),
       child: Text(
         _unlocked(_level) && _level < 5
-            ? 'المستوى اللي بعده بيفتح لما تجيب ٧ من ١٠ هنا'
+            ? 'المستوى اللي بعده بيفتح لما تجيب 7 من 10 هنا'
             : 'من غير مؤقت. اسمع براحتك، والغلط بيتحفظ عشان ترجع له.',
         style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft),
       ),

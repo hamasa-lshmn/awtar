@@ -60,13 +60,13 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
     final stage = widget.debugStage;
     if (stage == 'analysing') {
       _stage = _Stage.analysing;
-      _fileName = widget.debugFile ?? 'تسجيل ١٢ مارس.mp3';
-      _detail = 'بحسب الأكوردات…';
+      _fileName = widget.debugFile ?? 'تسجيل 12 مارس.mp3';
+      _detail = 'بحسب الإيقاع والكوردات…';
       _progress = 0.55;
       _elapsed = 6.4;
     } else if (stage == 'failed') {
       _stage = _Stage.failed;
-      _fileName = widget.debugFile ?? 'تسجيل ١٢ مارس.mp3';
+      _fileName = widget.debugFile ?? 'تسجيل 12 مارس.mp3';
       final err = widget.debugError ?? const <String>[];
       _errorTitle = err.isNotEmpty ? err[0] : 'مش عارف أقرا الملف';
       _errorHint = err.length > 1 ? err[1] : 'الملف مش صوت، أو تالف. جرّب MP3 أو WAV.';
@@ -320,7 +320,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                 ),
               ],
               const SizedBox(height: 12),
-              if (!_busy)
+              if (!_busy && _stage != _Stage.failed && _stage != _Stage.cancelled)
                 OutlinedButton(
                   onPressed: _pick,
                   style: OutlinedButton.styleFrom(
@@ -329,8 +329,8 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
                   ),
-                  child: Text(_stage == _Stage.failed || _stage == _Stage.cancelled ? 'جرّب تاني' : 'اختار ملف صوتي',
-                      style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 14)),
+                  child: const Text('اختار ملف صوتي',
+                      style: TextStyle(fontFamily: 'PlexArabic', fontSize: 14)),
                 ),
               if (_stage == _Stage.failed) ...[
                 const SizedBox(height: 18),
