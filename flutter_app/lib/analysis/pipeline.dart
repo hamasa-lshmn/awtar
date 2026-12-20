@@ -151,7 +151,7 @@ class GridSignal {
 }
 
 class Analyzer {
-  Analyzer({this.sampleRate = 22050, this.hop = 512, this.win = 2048});
+  Analyzer({this.sampleRate = 22050, this.hop = 512, this.win = 4096});
 
   final int sampleRate;
   final int hop;
@@ -702,7 +702,7 @@ class Analyzer {
   /// Frames whose spectral energy is below this share of the file's median frame energy carry no
   /// harmony worth naming - a decay tail, a gap between strums - and are zeroed rather than
   /// labelled. Zero keeps every frame.
-  static double chromaEnergyGate = 0.0;
+  static double chromaEnergyGate = 0.2;
   static int bassHighestMidi = 55; // G3: the register a chord's root lives in
   /// Measured on the rendered corpus: rewarding the bass and penalising a foreign bass note made
   /// things worse (51.1% root before, 48.5% after), because the chord built on the bass note is

@@ -610,3 +610,33 @@ Not yet done, and deliberately not claimed: the energy gate (`Analyzer.chromaEne
 off), the alternative harmonic fold (`candidateFold`, built and off), and a single-process clean run
 of all 180 at the chosen window. The shipped default is still 2048 until that run exists and the
 cost is measured on device: 8192 quadruples the FFT work per frame.
+
+### 10i. What ships: a 186 ms window and an energy gate (Dec 20)
+
+The window sweep in 10h said 372 ms scores best, so the question was what it costs. Measured on this
+machine, per 22.3 s accompaniment take, including the whole pipeline:
+
+| window | ms per take | per minute of audio | a 3-minute file here | on a phone 5x slower |
+| --- | --- | --- | --- | --- |
+| 2048 (93 ms) | 163 ms | 0.44 s | 1.3 s | 6.5 s |
+| **4096 (186 ms)** | **317 ms** | **0.85 s** | **2.6 s** | **12.8 s** |
+| 8192 (372 ms) | 665 ms | 1.79 s | 5.4 s | 26.8 s |
+
+372 ms is the better number and 27 s on a phone is past the fifteen-second line, so 186 ms ships.
+
+**One clean single-process run at 4096 over all 180 takes** (no stitching):
+
+| | 2048, as shipped before today | 4096 + gate, shipped now |
+| --- | --- | --- |
+| frame-level root | 46.7% | **64.4%** (33,425/51,925) |
+| frame-level root+quality | 28.9% | **44.9%** |
+| key root | 33.3% | **48.9%** |
+| key root and mode | 23.9% | **26.7%** |
+| tempo within 4% | 51.1% | 50.6% (91/180) |
+
+**The energy gate** at 0.2 of the file's median frame energy, at 4096: frame root 64.4% -> 65.8%,
+root+quality 44.9% -> 46.0%, key root 48.9% -> 50.6%, key root and mode 26.7% -> 27.8%, tempo flat.
+Small, consistent, and it is the thing 10g's mush frames were pointing at, so it ships on.
+
+**Held out (30 files, player 05, never used for tuning), shipped settings:** tempo 73.3%, frame-level
+root 57.2% (4,936/8,634), root+quality 40.2%, key root 53.3%, root and mode 23.3%.
