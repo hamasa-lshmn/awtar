@@ -134,6 +134,7 @@ void main(List<String> args) {
 
   // the held-out set is reported on its own and never mixed into the headline
   var hN = 0, hChord = 0, hRoot = 0, hExact = 0, hTempoRight = 0, hTempoDouble = 0, hTempoHalf = 0;
+  var hKeyRoot = 0, hKeyMode = 0;
   var hBeatHits = 0, hBeatTotal = 0, hBeatRecallHits = 0, hBeatRecallTotal = 0;
 
   final rows = <String>[];
@@ -254,6 +255,8 @@ void main(List<String> args) {
       if (half) hTempoHalf++;
       hBeatHits += pHits;
       hBeatTotal += r.beats.length;
+      if (appRoot == wantRoot) hKeyRoot++;
+      if (appKey.trim() == wantKey.trim()) hKeyMode++;
       hBeatRecallHits += rHits;
       hBeatRecallTotal += j.beats.length;
     }
@@ -299,6 +302,7 @@ void main(List<String> args) {
   stdout.writeln('  beat    precision ${pct(hBeatHits, hBeatTotal)}, recall '
       '${pct(hBeatRecallHits, hBeatRecallTotal)}');
   stdout.writeln('  chord   root ${pct(hRoot, hChord)} ($hRoot/$hChord), exact ${pct(hExact, hChord)}');
+  stdout.writeln('  key     root ${pct(hKeyRoot, hN)}, root and mode ${pct(hKeyMode, hN)}');
   stdout.writeln('');
   stdout.writeln('per-file rows: /tmp/guitarset_rows.csv');
 }

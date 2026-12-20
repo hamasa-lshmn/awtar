@@ -344,3 +344,29 @@ Tempo right 73.3%, halved 6.7%, doubled 0.0%; beat precision 46.6%, recall 46.4%
 
 The held-out set is the one where the tempo stage does best, which is the opposite of what a tuned
 set would look like - further evidence that nothing here was tuned on.
+
+### 10a. The key: what the tonic was chosen from, and what changed (Dec 20)
+
+The key stage was correlating nothing: `_key` multiplied the raw mean chroma by the profile and took
+the largest dot product, over all 24 keys (12 roots x major/minor), with no bass weighting. A dot
+product is dominated by how loud the recording is and by the profiles' own scale, so the profiles
+never really competed on shape. The profiles are Krumhansl-Kessler, which come from probe-tone
+ratings, not from guitar accompaniment - so four ways of naming the key were measured on the corpus
+before anything was changed (`tools/key_eval.dart`, 180 files, player 05 held out):
+
+| variant | root (180) | root+mode (180) | root (held out 30) | root+mode (held out) |
+| --- | --- | --- | --- | --- |
+| the pipeline as it shipped | 17.2% | 6.1% | 13.3% | 0.0% |
+| Krumhansl-Kessler, correlated (24 keys) | 28.9% | 21.1% | 30.0% | 26.7% |
+| the same, with a bass chroma at weight 0.5 | 26.1% | 18.3% | 30.0% | 26.7% |
+| Temperley/Kostka-Payne profiles, bass weighted | 22.8% | 15.0% | 23.3% | 16.7% |
+| Bellman-Budge profiles, bass weighted | 18.3% | 8.9% | 20.0% | 6.7% |
+
+So: the profiles were not the problem, the comparison was. Bass weighting made it worse on this
+material, and the two alternative profile sets were worse still, so the shipped profile set stays
+and only the comparison changed - `_key` now subtracts each mean and correlates.
+
+Measured again through the app's own pipeline (`tools/guitarset.dart`, same 180 files): key root
+**17.2% -> 33.3%**, root and mode **5.6% -> 23.9%**; held out 30 files: root **13.3% -> 26.7%**,
+root and mode **0.0% -> 13.3%**. Tempo, beat and chord numbers are unchanged by this, as they must
+be: the chord stage does not read the key.
