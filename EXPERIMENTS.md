@@ -452,3 +452,38 @@ everything else at the new settings: root 50.7% -> **43.9%**, exact 31.3% -> **2
 46.2% -> 40.3%. It hurts, and the reason is in section 10a: the key is right about a third of the
 time, so two thirds of the files get their chords filtered by the wrong key. Not shipped; the
 constraint stays off by default until the key is worth trusting.
+
+### 10d. Is the metric costing us? Frames, boundaries, and the shape of the root errors (Dec 20)
+
+Three checks before another root lever, all on the same 180 takes with player 05 held out. No
+detector change in this section.
+
+**Frame-level, the number other work reports.** Every 100 ms, scored against the instructed chord
+sounding at that instant, over 52,245 frames: **root 46.7%** (24,418), **root+quality 28.9%**. The
+segment-at-instant number in section 10c reads *higher* (50.7% / 31.3%), so the instant comparison
+is not inflating the error - it is the more generous of the two. The 49% wrong-root bucket is real.
+
+**Boundaries.** For each chart boundary, the distance to the app's nearest boundary: **median 237 ms,
+p90 721 ms**; the app's boundary comes earlier than the chart's on 918 matches and later on 583, so
+the app changes chord about a quarter of a second early more often than not. The other direction
+(app boundary to nearest chart boundary) reads median 502 ms / p90 1,788 ms, but that number is
+inflated by app boundaries the chart does not have, so the chart-to-app figure is the honest one.
+The distance does not separate by grid at all (where the tempo is right: median 526 ms, p90 1,783 ms;
+where it is wrong: 475 ms, 1,797 ms), so this is a boundary-placement error of its own, not the tempo
+error showing through.
+
+**The shape of the wrong roots** (1,036 of them), by interval from the chart's root to the app's:
+
+| interval | count |
+| --- | --- |
+| semitone | 206 |
+| major third | 192 |
+| fifth | 113 |
+| minor sixth | 108 |
+| fourth | 80 |
+| minor third | 76 |
+
+A fifth is 11% of the wrong roots, so "the template reads the fifth as the root" is not what is
+happening here. The two biggest are a semitone away and a major third away; the major third is the
+relative major/minor confusion the key stage also suffers from, and a semitone is the neighbouring
+chord, which is what a boundary placed a quarter-second early will produce.

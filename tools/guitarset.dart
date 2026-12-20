@@ -140,6 +140,21 @@ void main(List<String> args) {
   var n = 0;
   var chordSegs = 0, rootHits = 0, exactHits = 0, outOfVocab = 0, noChord = 0;
   var wrongRoot = 0, rootOnly = 0;
+  // chord accuracy split by whether the grid was right: does the root fail on its own, or because
+  // the segments are cut in the wrong place
+  var segsTempoRight = 0, rootTempoRight = 0, segsTempoWrong = 0, rootTempoWrong = 0;
+  // frame-level scoring: every 100 ms, weighted by nothing but time
+  var frameRootHits = 0, frameExactHits = 0, frames = 0;
+  // how far the app's own segment boundaries sit from the chart's
+  final boundaryDists = <double>[];
+  final boundaryDistsRight = <double>[];
+  // the other direction: for each chart boundary, how far is the app's nearest one, and which way
+  final chartToApp = <double>[];
+  var chartLate = 0, chartEarly = 0;
+  final boundaryDistsWrong = <double>[];
+  var boundaryLate = 0, boundaryEarly = 0;
+  // the interval between the chart's root and the app's when the root is wrong
+  final rootInterval = <int, int>{};
   final confusion = <String, int>{};
   var tempoRight = 0, tempoDouble = 0, tempoHalf = 0, tempoOther = 0;
   var beatPrecisionHits = 0, beatPrecisionTotal = 0, beatRecallHits = 0, beatRecallTotal = 0;
@@ -256,6 +271,8 @@ void main(List<String> args) {
         confusion[k] = (confusion[k] ?? 0) + 1;
       } else {
         wrongRoot++;
+        final iv = (pcOf(rootOf(got)) - pcOf(rootOf(want)) + 12) % 12;
+        rootInterval[iv] = (rootInterval[iv] ?? 0) + 1;
       }
 
       // the two annotations against each other, on the same instant
@@ -276,6 +293,80 @@ void main(List<String> args) {
     chordSegs += fileSegs;
     rootHits += fileRoot;
     exactHits += fileExact;
+    if (right) {
+      segsTempoRight += fileSegs;
+      rootTempoRight += fileRoot;
+    } else {
+      segsTempoWrong += fileSegs;
+      rootTempoWrong += fileRoot;
+    }
+
+    // ---- frame-level: every 100 ms against the instructed chord at that instant
+    for (var t = 0.0; t < r.duration; t += 0.1) {
+      _Ann? want;
+      for (final seg in j.instructed) {
+        if (t >= seg.time && t < seg.end) {
+          want = seg;
+          break;
+        }
+      }
+      if (want == null || want.value == 'N') continue;
+      String? got;
+      for (final bar in r.bars) {
+        for (final sg in bar.segments) {
+          if (t >= sg.start && t < sg.end) {
+            got = sg.chord;
+            break;
+          }
+        }
+        if (got != null) break;
+      }
+      if (got == null) continue;
+      frames++;
+      final wantName = appName(want.value);
+      if (pcOf(rootOf(got)) == pcOf(rootOf(wantName))) frameRootHits++;
+      if (got == wantName) frameExactHits++;
+    }
+
+    // ---- boundaries: each app segment start against the nearest chart segment start
+    final chartStarts = [for (final seg in j.instructed) seg.time];
+    for (final bar in r.bars) {
+      for (final sg in bar.segments) {
+        if (sg.start <= 0.05) continue;
+        var best = 1e9;
+        var signed = 0.0;
+        for (final c in chartStarts) {
+          final d = sg.start - c;
+          if (d.abs() < best.abs()) {
+            best = d;
+          }
+        }
+        boundaryDists.add(best.abs());
+        (right ? boundaryDistsRight : boundaryDistsWrong).add(best.abs());
+        if (best > 0) boundaryLate++;
+        if (best < 0) boundaryEarly++;
+      }
+    }
+
+    // each chart boundary against the app's nearest, which is the question the first direction
+    // could not answer because extra app boundaries inflate it
+    final appStarts = <double>[
+      for (final bar in r.bars)
+        for (final sg in bar.segments) sg.start,
+    ];
+    for (final c in chartStarts) {
+      if (c <= 0.05) continue;
+      var best = 1e9;
+      for (final a in appStarts) {
+        final d = a - c;
+        if (d.abs() < best.abs()) best = d;
+      }
+      if (best.abs() < 1e8) {
+        chartToApp.add(best.abs());
+        if (best > 0.05) chartLate++;
+        if (best < -0.05) chartEarly++;
+      }
+    }
 
     final isHoldout = base.startsWith(holdout);
     if (isHoldout) {
@@ -329,6 +420,39 @@ void main(List<String> args) {
       'quality ${pct(rootOnly, chordSegs)} ($rootOnly), right root right quality '
       '${pct(exactHits, chordSegs)} ($exactHits)');
   final top = confusion.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+  stdout.writeln('root by grid: where the tempo is right ${pct(rootTempoRight, segsTempoRight)} '
+      '($rootTempoRight/$segsTempoRight segments), where it is wrong '
+      '${pct(rootTempoWrong, segsTempoWrong)} ($rootTempoWrong/$segsTempoWrong)');
+  stdout.writeln('frames  every 100 ms against the instructed chord: root '
+      '${pct(frameRootHits, frames)} ($frameRootHits/$frames), root+quality '
+      '${pct(frameExactHits, frames)}');
+  boundaryDists.sort();
+  double q(double p) => boundaryDists.isEmpty
+      ? 0
+      : boundaryDists[((boundaryDists.length - 1) * p).round()];
+  stdout.writeln('bounds  app segment starts against the nearest chart start: median '
+      '${(1000 * q(0.5)).toStringAsFixed(0)} ms, p90 ${(1000 * q(0.9)).toStringAsFixed(0)} ms; '
+      'late $boundaryLate, early $boundaryEarly');
+  double qq(List<double> xs, double p) {
+    if (xs.isEmpty) return 0;
+    final sorted = [...xs]..sort();
+    return sorted[((sorted.length - 1) * p).round()];
+  }
+
+  stdout.writeln('        where the grid is right: median ${(1000 * qq(boundaryDistsRight, 0.5)).toStringAsFixed(0)} ms, '
+      'p90 ${(1000 * qq(boundaryDistsRight, 0.9)).toStringAsFixed(0)} ms; where it is wrong: median '
+      '${(1000 * qq(boundaryDistsWrong, 0.5)).toStringAsFixed(0)} ms, p90 '
+      '${(1000 * qq(boundaryDistsWrong, 0.9)).toStringAsFixed(0)} ms');
+  stdout.writeln('chart bounds against the app nearest: median ${(1000 * qq(chartToApp, 0.5)).toStringAsFixed(0)} ms, '
+      'p90 ${(1000 * qq(chartToApp, 0.9)).toStringAsFixed(0)} ms; app later $chartLate, app earlier $chartEarly');
+  final iv = rootInterval.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+  String nameOf(int semis) => const {
+        1: 'semitone', 2: 'second', 3: 'minor third', 4: 'major third', 5: 'fourth',
+        6: 'tritone', 7: 'fifth', 8: 'minor sixth', 9: 'major sixth', 10: 'minor seventh',
+        11: 'major seventh',
+      }[semis]!;
+  stdout.writeln('wrong roots by interval: '
+      '${iv.take(6).map((e) => '${nameOf(e.key)} x${e.value}').join(', ')}');
   stdout.writeln('quality misses: ${top.take(8).map((e) => '${e.key} x${e.value}').join('; ')}');
   stdout.writeln('key     root ${pct(keyRootHits, n)}, root and mode ${pct(keyModeHits, n)}');
   stdout.writeln('labels  instructed against performed, on ${disTotal} instants: root disagrees '
