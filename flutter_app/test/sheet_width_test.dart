@@ -62,9 +62,52 @@ void main() {
     expect(SheetPainter.contentWidth(2000, splitDemoSong(), 0), 2000);
   });
 
-  test('the last bar of a row is laid out at the same minimum width as the rest', () {
+  test('the last bar of a row is fitted by the sheet type size, not cut off', () {
+    // a bar of four Am7 at the end of the row: the sheet shrinks its type until that bar fits its
+    // cell, so the sheet stays the screen's width and nothing runs past either edge
     final w = SheetPainter.contentWidth(phone, withBusiestLast(), 0);
-    expect(w, greaterThan(phone));
+    expect(w, phone);
+    // and the type it lands on really does fit the cell
+    final perRow = SheetPainter.perRowFor(withBusiestLast(), phone, 0);
+    final slot = (phone - 2 * 22) / perRow;
+    expect(SheetPainter.widestNeed(withBusiestLast(), 0, 11), lessThanOrEqualTo(slot - 6));
+    expect(perRow, lessThan(4));
+  });
+
+  test('a bar that cannot be read at the smallest type is the only case that scrolls', () {
+    const barSeconds = 2.4;
+    final song = SongAnalysis(
+      id: 'too-wide',
+      title: 'ستة كوردات',
+      duration: 4 * barSeconds,
+      bpm: 100,
+      tempoStable: true,
+      tempoConfidence: 0.9,
+      beats: [for (var i = 0; i < 16; i++) i * barSeconds / 4],
+      bars: [
+        Bar(
+          index: 1,
+          start: 0,
+          end: barSeconds,
+          chord: 'C#maj7',
+          confidence: 0.9,
+          chords: [
+            for (var k = 0; k < 6; k++)
+              BarChord(
+                  start: k * barSeconds / 6,
+                  end: (k + 1) * barSeconds / 6,
+                  chord: 'C#maj7',
+                  confidence: 0.9),
+          ],
+        ),
+      ],
+      key: 'C major',
+      keyConfidence: 'high',
+      sections: const [],
+      maqam: const [],
+      note: 'قياس',
+    );
+    expect(SheetPainter.contentWidth(phone, song, 0), greaterThan(phone));
   });
 
   test('a plain one-chord-a-bar song keeps exactly the screen width', () {

@@ -26,6 +26,18 @@ void main() {
     expect(doubled.bpm, closeTo(song.bpm * 2, 0.01));
   });
 
+  test('two bars that hold the same chord become one segment in the re-cut bar', () {
+    final song = longDemoSong(); // C G Am F: bars 3 and 4 are both Am? no - C G Am F C G Am F
+    final halved = regrid(song, beatsPerBar: 8);
+    for (final b in halved.bars) {
+      final parts = b.parts;
+      for (var i = 1; i < parts.length; i++) {
+        expect(parts[i].chord, isNot(parts[i - 1].chord),
+            reason: 'bar ${b.index} prints ${parts.map((p) => p.chord).join(" ")}');
+      }
+    }
+  });
+
   test('the first downbeat moves the first bar line without losing the chords', () {
     final song = longDemoSong();
     final shifted = regrid(song, beatsPerBar: 4, firstDownbeat: 2);
@@ -35,3 +47,5 @@ void main() {
     expect(regrid(song).bars.length, song.bars.length);
   });
 }
+
+// The re-cut bar must not print the same chord twice because two analysed bars both held it.

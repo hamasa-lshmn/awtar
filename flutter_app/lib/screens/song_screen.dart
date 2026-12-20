@@ -1093,6 +1093,8 @@ class _Notebook extends StatelessWidget {
                 final cw = SheetPainter.contentWidth(box.maxWidth, song, capo,
                     withTab: tab != null);
                 return SingleChildScrollView(
+                  // a new width is a new row: it opens at its beginning, never mid-bar
+                  key: ValueKey('sheet-row-${cw.round()}'),
                   scrollDirection: Axis.horizontal,
                   physics: cw > box.maxWidth
                       ? const ClampingScrollPhysics()
@@ -1107,7 +1109,7 @@ class _Notebook extends StatelessWidget {
                     final box = context.findRenderObject() as RenderBox?;
                     if (box == null) return;
                     final idx = SheetPainter.barIndexAt(
-                        details.localPosition, box.size, song, i);
+                        details.localPosition, box.size, song, i, capo: capo);
                     if (idx >= 0) onPlayBar(idx);
                   },
                   // correcting a chord is a deliberate act, so it is a long press
@@ -1484,15 +1486,20 @@ class _SheetMetrics {
   static const double tabH = 46.0;
 
   static _SheetMetrics of(double width, double height, SongAnalysis song,
-      {bool withTab = false}) {
-    final perRow = SheetPainter.barsPerPageFor(song);
+      {bool withTab = false, int capo = 0}) {
+    final perRow = SheetPainter.perRowFor(song, width, capo);
     final slotW = (width - left * 2) / perRow;
     var mostParts = 1;
     for (final b in song.bars) {
       if (b.parts.length > mostParts) mostParts = b.parts.length;
     }
-    // one type size for the whole sheet, set by the busiest bar
-    final chordSize = SheetPainter.fitChordSize('maj7', slotW / mostParts - 10);
+    // One type size for the whole sheet, set by the busiest bar: the largest size at which the
+    // widest bar's own chord shapes fit their slot. Measuring 'maj7' alone let a bar of two long
+    // shapes overflow its cell, which is what put the last bar's chord past the sheet's edge.
+    var chordSize = math.min(34.0, SheetPainter.fitChordSize('maj7', slotW / mostParts - 10));
+    while (chordSize > 11 && SheetPainter.widestNeed(song, capo, chordSize) > slotW - 6) {
+      chordSize -= 0.5;
+    }
     final wanted = (song.bars.length / perRow).ceil();
     final rowNeed = rowContent + (withTab ? tabH : 0.0);
     final fits = (height / rowNeed).floor().clamp(1, 4);
@@ -1566,36 +1573,27 @@ class SheetPainter extends CustomPainter {
   /// sheet is laid out at this width instead, and the row scrolls when it is wider than the screen.
   static double contentWidth(double available, SongAnalysis song, int capo,
       {bool withTab = false}) {
-    final perRow = barsPerPageFor(song);
-    var mostParts = 1;
-    for (final b in song.bars) {
-      if (b.parts.length > mostParts) mostParts = b.parts.length;
-    }
+    final perRow = perRowFor(song, available, capo);
     const left = _SheetMetrics.left;
     final screenSlot = (available - left * 2) / perRow;
-    final size = fitChordSize('maj7', screenSlot / mostParts - 10);
-    var widest = 0.0;
-    for (final b in song.bars) {
-      var need = 0.0;
-      for (final part in b.parts) {
-        final tp = TextPainter(
-          text: TextSpan(
-            text: shapeFor(part.chord, capo),
-            style: TextStyle(
-                fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: size),
-          ),
-          textDirection: TextDirection.ltr,
-          maxLines: 1,
-        )..layout();
-        need += tp.width + 6;
-      }
-      if (need > widest) widest = need;
+    // the sheet shrinks its own type until the widest bar fits its cell, so in the ordinary case
+    // the sheet is exactly the screen and nothing is cut at either edge
+    final widest = widestNeed(song, capo, 11);
+    if (widest <= screenSlot - 6) return available;
+    // only a bar that cannot be read at the smallest type makes the row wider than the phone
+    final exact = left * 2 + widest * perRow;
+    return exact + 6;
+  }
+
+  /// How many bars a row holds at this width: the usual count, cut down until the widest bar fits
+  /// its cell at the smallest readable type. A dense bar gets a wider cell instead of a clipped one.
+  static int perRowFor(SongAnalysis song, double width, int capo) {
+    var n = barsPerPageFor(song);
+    final need = widestNeed(song, capo, 11);
+    while (n > 1 && need > (width - _SheetMetrics.left * 2) / n - 6) {
+      n--;
     }
-    final slot = math.max(screenSlot, widest);
-    final exact = left * 2 + slot * perRow;
-    // a song that fits stays exactly the screen width (no needless sideways scroll); one that does
-    // not fit gets six pixels of slack, so the degree mark beside a row's last chord has room
-    return exact <= available ? available : exact + 6;
+    return n;
   }
 
   static int barsPerPageFor(SongAnalysis song) {
@@ -1610,10 +1608,10 @@ class SheetPainter extends CustomPainter {
   /// Which chord of which bar sits under a tap: the bar comes from the same grid the painter uses,
   /// then the segment inside the bar from where along the slot the finger landed.
   static (int bar, int part)? chordAt(Offset p, Size size, SongAnalysis song, int page,
-      {bool withTab = false}) {
-    final bar = barIndexAt(p, size, song, page, withTab: withTab);
+      {bool withTab = false, int capo = 0}) {
+    final bar = barIndexAt(p, size, song, page, withTab: withTab, capo: capo);
     if (bar < 0 || bar >= song.bars.length) return null;
-    final m = _SheetMetrics.of(size.width, size.height, song, withTab: withTab);
+    final m = _SheetMetrics.of(size.width, size.height, song, withTab: withTab, capo: capo);
     const left = _SheetMetrics.left;
     final row = (p.dy / m.rowH).floor();
     final pageStart = page * m.perRow * m.rows;
@@ -1635,15 +1633,16 @@ class SheetPainter extends CustomPainter {
   }
 
   /// How many pages the song needs at this size: systems of bars, not one wall of slivers.
-  static int pageCount(SongAnalysis song, Size size, {bool withTab = false}) {
-    final m = _SheetMetrics.of(size.width, size.height, song, withTab: withTab);
+  static int pageCount(SongAnalysis song, Size size,
+      {bool withTab = false, int capo = 0}) {
+    final m = _SheetMetrics.of(size.width, size.height, song, withTab: withTab, capo: capo);
     return (song.bars.length / (m.perRow * m.rows)).ceil().clamp(1, 9999);
   }
 
   /// Which bar sits under a tap on this page.
   static int barIndexAt(Offset p, Size size, SongAnalysis song, int page,
-      {bool withTab = false}) {
-    final m = _SheetMetrics.of(size.width, size.height, song, withTab: withTab);
+      {bool withTab = false, int capo = 0}) {
+    final m = _SheetMetrics.of(size.width, size.height, song, withTab: withTab, capo: capo);
     const left = _SheetMetrics.left;
     final right = size.width - left;
     if (p.dx < left || p.dx > right) return -1;
@@ -1664,7 +1663,7 @@ class SheetPainter extends CustomPainter {
       canvas.translate(0, -lift);
     }
 
-    final m = _SheetMetrics.of(size.width, size.height, song, withTab: tab != null);
+    final m = _SheetMetrics.of(size.width, size.height, song, withTab: tab != null, capo: capo);
     final pageStart = page * m.perRow * m.rows;
     if (pageStart >= song.bars.length) return;
 
@@ -1703,6 +1702,21 @@ class SheetPainter extends CustomPainter {
       canvas.drawRect(Rect.fromLTWH(x + 2, y + 4, m.slotW - 4, m.rowH - 14), wash);
       canvas.drawLine(Offset(x + 5, y + m.rowH - 9), Offset(x + m.slotW - 5, y + m.rowH - 9), foot);
     }
+  }
+
+  /// Adjacent parts that name the same chord, joined into one.
+  static List<BarChord> _sameChordMerged(List<BarChord> parts) {
+    if (parts.length < 2) return parts;
+    final out = <BarChord>[];
+    for (final p in parts) {
+      if (out.isNotEmpty && out.last.chord == p.chord) {
+        out[out.length - 1] = BarChord(
+            start: out.last.start, end: p.end, chord: p.chord, confidence: p.confidence);
+      } else {
+        out.add(p);
+      }
+    }
+    return out;
   }
 
   /// One system: bar numbers, the bar's chords at the sheet's one type size, the hairline between
@@ -1752,7 +1766,9 @@ class SheetPainter extends CustomPainter {
         );
         continue;
       }
-      final parts = bar.parts;
+      // Two adjacent slices of the same chord are one chord on the sheet, whichever stage put them
+      // there: a re-cut bar that spans two bars of Am7 must not print Am7 twice.
+      final parts = _sameChordMerged(bar.parts);
       final barSpan = math.max(0.05, bar.end - bar.start);
       // Lay the bar's chords out inside its own cell. Each chord's width follows its share of the
       // bar, but never less than its own name needs: the shortfall comes out of the longest part,
@@ -2087,6 +2103,28 @@ class SheetPainter extends CustomPainter {
   }
 
   /// The largest type size at which the widest chord name fits a slot [maxWidth] wide.
+  /// How wide the widest bar is at [size]: every chord shape in it, plus the gap between them.
+  static double widestNeed(SongAnalysis song, int capo, double size) {
+    var widest = 0.0;
+    for (final b in song.bars) {
+      var need = 0.0;
+      for (final part in b.parts) {
+        final tp = TextPainter(
+          text: TextSpan(
+            text: shapeFor(part.chord, capo),
+            style: TextStyle(
+                fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: size),
+          ),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout();
+        need += tp.width + 6;
+      }
+      if (need > widest) widest = need;
+    }
+    return widest;
+  }
+
   static double fitChordSize(String widest, double maxWidth) {
     var size = 34.0;
     while (size > 11) {
