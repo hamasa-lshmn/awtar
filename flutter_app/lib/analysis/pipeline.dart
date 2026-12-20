@@ -639,6 +639,24 @@ class Analyzer {
   /// corpus 89.2% -> 85.9% exact, the Lieder corpus 29.2% -> 22.5%. Off until something earns it.
   static bool wideVocabulary = false;
 
+  /// When the key is known - read from the chroma, or set by the player - the chord stage can be
+  /// held to that key's own chords. A wrong-but-diatonic chord is a far smaller error for a
+  /// guitarist than a right shape in the wrong key, and a template outside the key cannot be the
+  /// chord at all. Null means the old behaviour: all twenty-four triads and their sevenths compete.
+  static int? keyConstraintRoot;
+  static String? keyConstraintMode;
+
+  /// The pitch classes of the constrained key, or null when nothing is constrained.
+  static Set<int>? _keyPcs() {
+    final root = keyConstraintRoot;
+    final mode = keyConstraintMode;
+    if (root == null || mode == null) return null;
+    const major = [0, 2, 4, 5, 7, 9, 11];
+    const minor = [0, 2, 3, 5, 7, 8, 10];
+    final steps = mode == 'minor' ? minor : major;
+    return {for (final st in steps) (root + st) % 12};
+  }
+
   /// How much of its score a rare chord (sus2, sus4, 6, add9) keeps. Without a prior one ringing
   /// overtone is enough to turn a plain triad into a sus; 0.95 is the measured balance.
   static double rareChordPrior = 0.95;
@@ -999,6 +1017,8 @@ class Analyzer {
     final templates = <List<double>>[];
     final roots = <int>[];
     final priors = <double>[];
+    // a template outside the constrained key is not a candidate at all
+    final allowed = <bool>[];
     // Template weights: root 1.0, third 0.9, fifth 0.75. The fifth is the least informative note
     // (shared by a chord and its relative minor), the root the most.
     const templateWeights = [1.0, 1.0, 1.0];
@@ -1122,8 +1142,22 @@ class Analyzer {
     }
     _bassPerBeat = bassPerBeat;
 
+    // which templates the constrained key leaves standing
+    final keyPcs = _keyPcs();
+    for (var c = 0; c < templates.length; c++) {
+      var ok = true;
+      if (keyPcs != null) {
+        ok = keyPcs.contains(roots[c]);
+        for (var k = 0; ok && k < 12; k++) {
+          if (templates[c][k] > 0 && !keyPcs.contains(k)) ok = false;
+        }
+      }
+      allowed.add(ok);
+    }
+
     final n = perBeat.length;
-    final scores = List<List<double>>.generate(n, (_) => List<double>.filled(names.length, 0));
+    // -1e9 marks a template the key rules out, so it can never win the frame or the Viterbi path
+    final scores = List<List<double>>.generate(n, (_) => List<double>.filled(names.length, -1e9));
     for (var i = 0; i < n; i++) {
       // Cosine similarity after subtracting the *median* of the twelve bins rather than the mean.
       // The measured chroma has a noise floor (a C chord still shows F at 0.10 against C at 0.19),
@@ -1137,6 +1171,7 @@ class Analyzer {
       }
       normObs = math.sqrt(normObs);
       for (var c = 0; c < names.length; c++) {
+        if (!allowed[c]) continue;
         var tMean = 0.0;
         for (var k = 0; k < 12; k++) {
           tMean += templates[c][k];

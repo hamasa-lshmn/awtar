@@ -79,7 +79,15 @@ void main(List<String> args) {
     exit(66);
   }
   final sw = Stopwatch()..start();
-  final result = Analyzer().analyse(pcm);
+  var result = Analyzer().analyse(pcm);
+  if (Platform.environment['KEYCONSTRAINT'] == '1') {
+    // the key the app itself read, then the chord stage held to that key's own chords
+    final (r, m) = parseKey(result.keyName);
+    Analyzer.keyConstraintRoot = r;
+    Analyzer.keyConstraintMode = m;
+    result = Analyzer().analyse(pcm);
+    stdout.writeln('constraint  chords limited to the ${result.keyName} chords');
+  }
   sw.stop();
 
   final appBars = [for (final b in result.bars) b.chord];

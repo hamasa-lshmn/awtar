@@ -203,3 +203,30 @@ What this says:
 The failure the app has to be able to survive, then, is the tempo octave and the key root, not the
 chord vocabulary: with both given, the templates score 58.7%; with neither, four pieces in ten are
 even comparable, and those read 18-48%.
+
+### Key-constrained chord candidates, measured (Dec 20)
+
+`Analyzer.keyConstraintRoot` / `keyConstraintMode` hold the chord stage to the chords of a known
+key: a template whose root is not in the key, or whose chord tones leave it, is marked -1e9 and
+cannot win a frame or a Viterbi path. Null, the default, is the old behaviour.
+
+Same ten pieces, same charts, the constraint set from the key the app itself read (nothing else
+handed in):
+
+| piece | gate | root before | exact before | root with constraint | exact with constraint |
+| --- | --- | --- | --- | --- | --- |
+| lc32165894 | relative | 27.0% (shift 1) | 21.6% | 30.6% (shift 2) | 22.2% |
+| lc32165951 | pass | 28.6% (shift 1) | 14.3% | 28.6% (shift 1) | 14.3% |
+| lc4988600 | pass | 48.4% (shift 1) | 32.3% | 41.9% (shift 1) | 22.6% |
+| lc5024866 | pass | 25.9% (shift 0) | 3.7% | 25.9% (shift 0) | 3.7% |
+| lc5093434 | pass | 18.2% (shift 2) | 6.8% | 18.2% (shift 1) | 6.8% |
+
+It does not move the number: one piece 2.4 points up, one 6.5 points down, three unchanged. The
+rejections are identical. The reason is that the misses on this material are not out-of-key chord
+choices - with the bar grid doubled, the app is reading the wrong time window, and the chroma
+carries the melody line as strongly as the harmony. A diatonic filter cannot recover either.
+
+One real effect worth keeping: on lc4946077 the constraint changed the tempo choice itself, from
+161.5 bpm (x2.02 of the score) to 80.7 bpm (x1.01), because the doubled hypothesis scores worse
+when the chord vocabulary is held to the key. One piece of the four octave errors, so this is a
+lead, not a fix.
