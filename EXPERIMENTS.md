@@ -487,3 +487,38 @@ A fifth is 11% of the wrong roots, so "the template reads the fifth as the root"
 happening here. The two biggest are a semitone away and a major third away; the major third is the
 relative major/minor confusion the key stage also suffers from, and a semitone is the neighbouring
 chord, which is what a boundary placed a quarter-second early will produce.
+
+### 10e. Snapping boundaries to onsets: measured, and it is not the lever (Dec 20)
+
+The boundary error from 10d is real - the app changes chord about a quarter second early - and the
+semitone bucket is what that produces, so the next attempt was to snap each boundary to the nearest
+attack. The attack list first, because snapping to noise would be worse than not snapping:
+
+| question about the attack list | answer |
+| --- | --- |
+| attacks per 22 s file | 180 (one every ~120 ms) |
+| chart boundaries with an attack within 50 ms | 71.3% |
+| chart boundaries with an attack within 100 ms | 91.8% |
+
+So the attacks are there, and they are far too dense to *choose* a boundary: with an attack every
+120 ms, "the nearest attack" is almost always within a few tens of milliseconds of wherever the
+boundary already was. Snapping to the nearest attack inside +/-300 ms, and snapping forward only
+(the bias is early, so the attack that belongs to the change is the next one), measured:
+
+| | as shipped | snap, +/-300 ms | snap forward, 300 ms |
+| --- | --- | --- | --- |
+| frame-level root | 46.7% | 46.7% | 46.8% |
+| frame-level root+quality | 28.9% | 28.9% | 29.1% |
+| chart boundary to app boundary, median | 237 ms | 240 ms | 236 ms |
+| same, p90 | 721 ms | 721 ms | 713 ms |
+| app early / late | 918 / 583 | 907 / 577 | 891 / 588 |
+| wrong roots a semitone away | 206 | 209 | - |
+| wrong roots a major third away | 192 | 191 | - |
+
+Nothing moves beyond a fifth of a point. The boundary is not a snapping problem: the decoder already
+decides where the chord changes, and with an attack every 120 ms there is always an attack near
+whatever it decided. Choosing a boundary needs evidence about *which* attack starts the new chord,
+which is a different question from proximity.
+
+`boundarySnapWindow` therefore ships at 0.0 - the code is there with the measurement beside it, and
+the default behaviour is unchanged.

@@ -14,6 +14,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import '../flutter_app/lib/analysis/pipeline.dart';
 
@@ -120,6 +121,9 @@ void main(List<String> args) {
   final bp = double.tryParse(Platform.environment['BASSPENALTY'] ?? '');
   if (bb != null) Analyzer.bassBonus = bb;
   if (bp != null) Analyzer.bassPenalty = bp;
+  if (Platform.environment['SNAPFWD'] == '1') Analyzer.boundarySnapForward = true;
+  final sn = double.tryParse(Platform.environment['SNAP'] ?? '');
+  if (sn != null) Analyzer.boundarySnapWindow = sn;
   final sd = double.tryParse(Platform.environment['SEVENTHDROP'] ?? '');
   if (sd != null) Analyzer.seventhDropRatio = sd;
   final qp = double.tryParse(Platform.environment['QUALITYPRIOR'] ?? '');
@@ -150,6 +154,8 @@ void main(List<String> args) {
   final boundaryDistsRight = <double>[];
   // the other direction: for each chart boundary, how far is the app's nearest one, and which way
   final chartToApp = <double>[];
+  // how good is the attack list itself: how many attacks, and does a chart boundary have one nearby
+  var attacks = 0, chartWithAttack = 0, chartBounds = 0, chartWithAttack100 = 0;
   var chartLate = 0, chartEarly = 0;
   final boundaryDistsWrong = <double>[];
   var boundaryLate = 0, boundaryEarly = 0;
@@ -177,7 +183,8 @@ void main(List<String> args) {
     final pcm = decodeWav(f.readAsBytesSync());
     if (pcm == null) continue;
     final sw = Stopwatch()..start();
-    var r = Analyzer().analyse(pcm);
+    final analyzer = Analyzer();
+    var r = analyzer.analyse(pcm);
     if (kc) {
       // the key the app itself read, then the chord stage held to that key's chords
       final parts = r.keyName.split(' ');
@@ -348,6 +355,43 @@ void main(List<String> args) {
       }
     }
 
+    // the attack list the snapper would use: same rule as the pipeline's own onset peaks
+    final spectraA = analyzer.spectra(pcm);
+    final env = Float64List(spectraA.length);
+    for (var i = 1; i < spectraA.length; i++) {
+      var d = 0.0;
+      for (var k = 1; k < spectraA[i].length ~/ 2; k++) {
+        final v = spectraA[i][k] - spectraA[i - 1][k];
+        if (v > 0) d += v;
+      }
+      env[i] = d;
+    }
+    final frameRateA = analyzer.sampleRate / analyzer.hop;
+    var sumEnv = 0.0;
+    for (final e in env) {
+      sumEnv += e;
+    }
+    final floorEnv = 0.35 * sumEnv / env.length;
+    final attackTimes = <double>[];
+    for (var i = 1; i + 1 < env.length; i++) {
+      if (env[i] < floorEnv) continue;
+      if (env[i] < env[i - 1] || env[i] < env[i + 1]) continue;
+      attackTimes.add(i / frameRateA);
+    }
+    attacks += attackTimes.length;
+    for (final c in chartStarts) {
+      if (c <= 0.05) continue;
+      chartBounds++;
+      var hit = false, hit100 = false;
+      for (final a in attackTimes) {
+        final d = (a - c).abs();
+        if (d <= 0.05) hit = true;
+        if (d <= 0.10) hit100 = true;
+      }
+      if (hit) chartWithAttack++;
+      if (hit100) chartWithAttack100++;
+    }
+
     // each chart boundary against the app's nearest, which is the question the first direction
     // could not answer because extra app boundaries inflate it
     final appStarts = <double>[
@@ -443,6 +487,9 @@ void main(List<String> args) {
       'p90 ${(1000 * qq(boundaryDistsRight, 0.9)).toStringAsFixed(0)} ms; where it is wrong: median '
       '${(1000 * qq(boundaryDistsWrong, 0.5)).toStringAsFixed(0)} ms, p90 '
       '${(1000 * qq(boundaryDistsWrong, 0.9)).toStringAsFixed(0)} ms');
+  stdout.writeln('attacks  ${(attacks / n).toStringAsFixed(0)} per file; a chart boundary has an '
+      'attack within 50 ms ${pct(chartWithAttack, chartBounds)}, within 100 ms '
+      '${pct(chartWithAttack100, chartBounds)}');
   stdout.writeln('chart bounds against the app nearest: median ${(1000 * qq(chartToApp, 0.5)).toStringAsFixed(0)} ms, '
       'p90 ${(1000 * qq(chartToApp, 0.9)).toStringAsFixed(0)} ms; app later $chartLate, app earlier $chartEarly');
   final iv = rootInterval.entries.toList()..sort((a, b) => b.value.compareTo(a.value));

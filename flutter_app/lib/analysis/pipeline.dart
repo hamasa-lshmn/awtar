@@ -246,7 +246,10 @@ class Analyzer {
     final key = _key(chroma);
     final sections = _sections(chroma, frameRate, beats, frameRate);
 
-    final bars = _bars(chords, beats, _bassPerBeat);
+    var bars = _bars(chords, beats, _bassPerBeat);
+    if (boundarySnapWindow > 0) {
+      bars = _snapBoundaries(bars, _onsetTimes(onsets, frameRate), boundarySnapWindow);
+    }
     // loudness per hop, normalised: the same signal the visuals follow
     final rms = <double>[];
     var peak = 1e-9;
@@ -529,6 +532,85 @@ class Analyzer {
 
   /// How well a beat grid explains the music: the share of chord changes that land on a bar line.
   /// A grid at twice the real tempo puts the changes in the middle of its bars.
+  /// The times of the attacks in the onset envelope: local maxima that clear a share of the mean.
+  List<double> _onsetTimes(List<double> onsets, double frameRate) {
+    if (onsets.isEmpty) return const [];
+    var sum = 0.0;
+    for (final o in onsets) {
+      sum += o;
+    }
+    final floor = onsetPeakRatio * sum / onsets.length;
+    final times = <double>[];
+    for (var i = 1; i + 1 < onsets.length; i++) {
+      if (onsets[i] < floor) continue;
+      if (onsets[i] < onsets[i - 1] || onsets[i] < onsets[i + 1]) continue;
+      times.add(i / frameRate);
+    }
+    return times;
+  }
+
+  /// Move every boundary to the nearest attack within [window], never past its neighbours, and
+  /// leave it alone when the music has no attack there to justify the move.
+  List<AnalyzedBar> _snapBoundaries(List<AnalyzedBar> bars, List<double> attacks, double window) {
+    if (attacks.isEmpty || bars.isEmpty) return bars;
+    double snap(double t) {
+      if (boundarySnapForward) {
+        for (final a in attacks) {
+          if (a >= t && a - t <= window) return a;
+        }
+        return t;
+      }
+      var best = t;
+      var bestD = window;
+      for (final a in attacks) {
+        final d = (a - t).abs();
+        if (d <= bestD) {
+          bestD = d;
+          best = a;
+        }
+      }
+      return best;
+    }
+
+    // the starts of every segment, which are the boundaries the sheet draws and the scorer sees
+    final starts = <double>[];
+    for (final b in bars) {
+      for (final sg in b.segments) {
+        starts.add(sg.start);
+      }
+    }
+    if (starts.isEmpty) return bars;
+    final snapped = <double>[starts.first];
+    for (var i = 1; i < starts.length; i++) {
+      var t = snap(starts[i]);
+      final lo = snapped[i - 1] + 0.02;
+      if (t < lo) t = lo;
+      if (i + 1 < starts.length && t > starts[i + 1] - 0.02) t = starts[i + 1] - 0.02;
+      snapped.add(t);
+    }
+
+    var k = 0;
+    final out = <AnalyzedBar>[];
+    for (final b in bars) {
+      final segs = <BarSegment>[];
+      for (final sg in b.segments) {
+        final start = snapped[k];
+        final end = k + 1 < snapped.length ? snapped[k + 1] : sg.end;
+        segs.add(BarSegment(start: start, end: end, chord: sg.chord, confidence: sg.confidence));
+        k++;
+      }
+      out.add(AnalyzedBar(
+        index: b.index,
+        start: segs.first.start,
+        end: segs.last.end,
+        chord: b.chord,
+        confidence: b.confidence,
+        segments: segs,
+      ));
+    }
+    return out;
+  }
+
   double _gridFit(List<_ChordFrame> chords, List<double> beats) {
     if (beats.length < 9) return 0;
     var changes = 0;
@@ -1257,6 +1339,19 @@ class Analyzer {
   /// GuitarSet's 180 accompaniment takes: tempo within 4% of the label 46.7% -> 51.1%, the held-out
   /// player unchanged at 73.3%, chords and beats flat. The re-ranking was discarding correct lags.
   static bool tempoSlowCandidate = false;
+
+  /// Snap each chord boundary to the nearest onset inside this window, when there is one. The
+  /// decoder decides the chord sequence; the attack decides where the chord actually changes. Zero
+  /// leaves the boundaries where the decoder put them.
+  static double boundarySnapWindow = 0.0;
+
+  /// An onset counts as an attack when its envelope value is at least this share of the mean.
+  static double onsetPeakRatio = 0.35;
+
+  /// When true the snap only looks forward: the first attack at or after the boundary inside the
+  /// window. The boundaries were measured to sit about a quarter second EARLY, so the attack that
+  /// belongs to the chord change is the next one, not whichever is nearest in either direction.
+  static bool boundarySnapForward = false;
 
   /// What it costs to leave a chord that has lasted 1, 2, 3 and 4+ beats. The old decoder charged a
   /// flat 0.12 per change, which is what let the chord flicker every beat; on the Lieder corpus that
