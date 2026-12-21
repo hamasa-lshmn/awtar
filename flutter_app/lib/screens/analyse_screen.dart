@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../analysis/decode_guard.dart';
 import '../analysis/pipeline.dart';
 import '../analysis/platform_audio.dart';
 import '../analysis/to_song.dart';
@@ -52,7 +53,10 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
   Isolate? _worker;
   ReceivePort? _port;
 
-  bool get _busy => _stage == _Stage.reading || _stage == _Stage.decoding || _stage == _Stage.analysing;
+  bool get _busy =>
+      _stage == _Stage.reading ||
+      _stage == _Stage.decoding ||
+      _stage == _Stage.analysing;
 
   @override
   void initState() {
@@ -66,10 +70,14 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
       _elapsed = 6.4;
     } else if (stage == 'failed') {
       _stage = _Stage.failed;
+      _detail = 'التحليل وقف';
       _fileName = widget.debugFile ?? 'تسجيل 12 مارس.mp3';
       final err = widget.debugError ?? const <String>[];
-      _errorTitle = err.isNotEmpty ? err[0] : 'مش عارف أقرا الملف';
-      _errorHint = err.length > 1 ? err[1] : 'الملف مش صوت، أو تالف. جرّب MP3 أو WAV.';
+      // the same words the real failure path uses for a corrupt file, so the still shows the
+      // sentence the player would actually read
+      _errorTitle = err.isNotEmpty ? err[0] : 'مش عارف أقرا الملف ده';
+      _errorHint =
+          err.length > 1 ? err[1] : 'الملف تالف أو مش ملف صوتي. جرّب ملف تاني، أو حوّله MP3 أو WAV.';
     }
   }
 
@@ -110,7 +118,8 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
     try {
       picked = await PlatformAudio.pickAudio();
     } catch (e) {
-      _fail('مش قادر أفتح ملفات الموبايل', 'قفل التطبيق وافتحه تاني، أو جرّب تختار الملف من تطبيق الملفات.');
+      _fail('مش قادر أفتح ملفات الموبايل',
+          'قفل التطبيق وافتحه تاني، أو جرّب تختار الملف من تطبيق الملفات.');
       return;
     }
     if (picked == null) {
@@ -134,47 +143,54 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
       _progress = 0.25;
     });
 
-    String format = 'ملف';
-    List<double>? samples;
+    // The file is described before it is decoded, so a file that is not audio at all gets a
+    // sentence about the file rather than a sentence about a format.
+    String format = 'الصيغة دي';
     try {
       final info = await PlatformAudio.describe(path);
       final mime = info['mime'] as String?;
       if (mime == null || mime == 'none') {
-        _fail('الملف ده مش فيه صوت', 'جرّب ملف تاني — الملف اللي اخترته مش ملف صوتي أو تالف.');
+        _fail('الملف ده مش فيه صوت',
+            'الملف اللي اخترته مش فيه مسار صوت. جرّب ملف تاني.');
         return;
       }
-      format = mime;
-      final decoded = await PlatformAudio.decodePcm(path);
-      samples = decoded.toList();
+      format = friendlyFormat(mime);
     } catch (e) {
-      _fail('مش قادر أفك ترميز الملف ده', 'الصيغة ($format) مش مدعومة على الموبايل ده، أو الملف تالف. جرّب MP3 أو M4A أو WAV.');
+      if (!mounted || _stage == _Stage.cancelled) return;
+      _fail('مش عارف أقرا الملف ده',
+          'الملف تالف أو مش ملف صوتي. جرّب ملف تاني، أو حوّله MP3 أو WAV.');
       return;
     }
-    if (samples.isEmpty) {
-      _fail('الملف فاضي', 'الملف اللي اخترته مفيش فيه صوت. جرّب ملف تاني.');
+    if (!mounted || _stage == _Stage.cancelled) return;
+
+    // Typed, not a List<double>: a ten-minute file is 13 million samples, and one boxed object per
+    // sample is most of a gigabyte on the way to the isolate. The buffer is moved, not copied.
+    Float32List samples;
+    try {
+      samples = await PlatformAudio.decodePcm(path);
+    } catch (e) {
+      if (!mounted || _stage == _Stage.cancelled) return;
+      _fail('مش قادر أفك ترميز الملف ده',
+          'الصيغة ($format) مش مدعومة على الموبايل ده، أو الملف تالف. جرّب MP3 أو M4A أو WAV.');
       return;
     }
+    if (!mounted || _stage == _Stage.cancelled) return;
+
     // what the decoder hands over is checked before it is trusted: a decoder that returns silence
     // or a fraction of a second would otherwise become an empty chart with no explanation
-    var peak = 0.0;
-    for (final value in samples) {
-      final a = value.abs();
-      if (a > peak) peak = a;
-    }
-    if (peak < 0.004) {
-      _fail('الملف طلع ساكت',
-          'فك الترميز رجّع صوت ساكت (أعلى عيّنة ${peak.toStringAsFixed(4)}). الملف ممكن يكون تالف أو فاضي. جرّب ملف تاني.');
-      return;
-    }
-    if (samples.length < 22050) {
-      _fail('الملف أقصر من ثانية',
-          'فك الترميز رجّع ${(samples.length / 22050).toStringAsFixed(2)} ثانية بس. جرّب ملف فيه مقطع أطول.');
+    final problem = checkDecoded(samples);
+    if (problem != null) {
+      _fail(problem.title, problem.hint);
       return;
     }
 
+    final minutes = samples.length / 22050 / 60;
     setState(() {
       _stage = _Stage.analysing;
-      _detail = 'بدور على النبض…';
+      // a long file says so while it works, instead of looking stuck
+      _detail = minutes >= 4
+          ? 'ملف طويل (${minutes.toStringAsFixed(1)} دقيقة) — التحليل شغال، سيب التطبيق مفتوح'
+          : 'بدور على النبض…';
       _progress = 0.5;
     });
 
@@ -190,7 +206,10 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
     });
 
     try {
-      _worker = await Isolate.spawn(_runAnalysis, {'samples': samples, 'send': port.sendPort});
+      _worker = await Isolate.spawn(_runAnalysis, {
+        'samples': TransferableTypedData.fromList([samples]),
+        'send': port.sendPort
+      });
     } catch (e) {
       _fail('مش قادر أبدأ التحليل', 'قفل التطبيق وافتحه تاني وجرّب.');
       return;
@@ -198,7 +217,8 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
 
     // name the later stages while the isolate works, so the user sees progress rather than a spinner
     Timer(const Duration(milliseconds: 900), () {
-      if (mounted && _stage == _Stage.analysing) setState(() => _detail = 'بحسب الأكوردات…');
+      if (mounted && _stage == _Stage.analysing)
+        setState(() => _detail = 'بحسب الأكوردات…');
     });
     Timer(const Duration(milliseconds: 2200), () {
       if (mounted && _stage == _Stage.analysing) {
@@ -231,7 +251,9 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
     widget.onResult?.call(result, _fileName ?? '');
 
     // the result is playable, not a printed list: open the sheet on the file that was analysed
-    final title = (_fileName ?? 'أغنية').replaceAll(RegExp(r'\.(mp3|m4a|wav|ogg|opus|flac|aac)$', caseSensitive: false), '');
+    final title = (_fileName ?? 'أغنية').replaceAll(
+        RegExp(r'\.(mp3|m4a|wav|ogg|opus|flac|aac)$', caseSensitive: false),
+        '');
     if (mounted) {
       Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => SongScreen(
@@ -244,9 +266,14 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
   }
 
   static void _runAnalysis(Map<String, dynamic> args) {
-    final samples = (args['samples'] as List).cast<double>();
+    final moved = (args['samples'] as TransferableTypedData)
+        .materialize()
+        .asFloat32List();
     final send = args['send'] as SendPort;
-    final pcm = Float64ListFrom(samples);
+    final pcm = Float64List(moved.length);
+    for (var i = 0; i < moved.length; i++) {
+      pcm[i] = moved[i];
+    }
     final result = Analyzer().analyse(pcm);
     send.send({'result': result});
     send.send('done');
@@ -263,6 +290,8 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
       _stage = _Stage.failed;
       _errorTitle = title;
       _errorHint = hint;
+      // the line above the card must not still be the idle prompt: the file was read and refused
+      _detail = 'التحليل وقف';
       _progress = 0;
     });
   }
@@ -280,162 +309,265 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
     });
   }
 
+  /// Leaving mid-analysis kills the isolate that is doing the work, so the analysis is not thrown
+  /// away behind the player's back: he is asked, in one sentence, and told what it costs.
+  Future<void> _askBeforeLeaving() async {
+    final nav = Navigator.of(context);
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kPaper,
+        title: const Text('التحليل لسه شغال',
+            style: TextStyle(
+                fontFamily: 'Amiri',
+                fontWeight: FontWeight.w700,
+                fontSize: 20,
+                color: kInk)),
+        content: const Text('لو خرجت دلوقتي التحليل هيتلغي، ومفيش حاجة هتتحفظ.',
+            style:
+                TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('سيبني أكمّل',
+                  style: TextStyle(fontFamily: 'PlexArabic', color: kInk))),
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('خرج',
+                  style: TextStyle(fontFamily: 'PlexArabic', color: kAccent))),
+        ],
+      ),
+    );
+    if (leave == true && mounted) {
+      _cancel();
+      nav.pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final r = _result;
-    return Scaffold(
-      backgroundColor: kPaper,
-      appBar: AppBar(
+    return PopScope(
+      canPop: !_busy,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _busy) {
+          _askBeforeLeaving();
+        }
+      },
+      child: Scaffold(
         backgroundColor: kPaper,
-        elevation: 0,
-        foregroundColor: kInk,
-        title: const Text('حلّل أغنية', style: TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 22)),
-      ),
-      body: Directionality(
-        textDirection: TextDirection.rtl,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 22),
-          child: ListView(
-            children: [
-              if (_fileName != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Text(_fileName!, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
-                ),
-              Text(_detail, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
-              const SizedBox(height: 10),
-              if (_busy) ...[
-                LinearProgressIndicator(value: _progress, color: kInk, backgroundColor: kRule),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Text('${_elapsed.toStringAsFixed(1)} ثانية',
-                        style: const TextStyle(fontFamily: 'TabMono', fontSize: 11, color: kInkSoft)),
-                    const Spacer(),
-                    TextButton(
-                      onPressed: _cancel,
-                      child: const Text('إلغاء', style: TextStyle(fontFamily: 'PlexArabic', color: kAccent)),
-                    ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 12),
-              if (!_busy && _stage != _Stage.failed && _stage != _Stage.cancelled)
-                OutlinedButton(
-                  onPressed: _pick,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: kInk,
-                    side: const BorderSide(color: kInk, width: 1.2),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
+        appBar: AppBar(
+          backgroundColor: kPaper,
+          elevation: 0,
+          foregroundColor: kInk,
+          title: const Text('حلّل أغنية',
+              style: TextStyle(
+                  fontFamily: 'Amiri',
+                  fontWeight: FontWeight.w700,
+                  fontSize: 22)),
+        ),
+        body: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 22),
+            child: ListView(
+              children: [
+                if (_fileName != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(_fileName!,
+                        style: const TextStyle(
+                            fontFamily: 'PlexArabic',
+                            fontSize: 12,
+                            color: kInk)),
                   ),
-                  child: const Text('اختار ملف صوتي',
-                      style: TextStyle(fontFamily: 'PlexArabic', fontSize: 14)),
-                ),
-              if (_stage == _Stage.failed) ...[
-                const SizedBox(height: 18),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(border: Border.all(color: kAccent, width: 1.2)),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                Text(_detail,
+                    style: const TextStyle(
+                        fontFamily: 'PlexArabic',
+                        fontSize: 12,
+                        color: kInkSoft)),
+                const SizedBox(height: 10),
+                if (_busy) ...[
+                  LinearProgressIndicator(
+                      value: _progress, color: kInk, backgroundColor: kRule),
+                  const SizedBox(height: 6),
+                  Row(
                     children: [
-                      Text(_errorTitle ?? 'حصل خطأ',
-                          style: const TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 20, color: kAccent)),
-                      const SizedBox(height: 6),
-                      Text(_errorHint ?? '', style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
-                      if (_fileName != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text('الملف: $_fileName',
-                              style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
-                        ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          GestureDetector(
-                            onTap: () {
-                              final path = _pickedPath;
-                              if (path != null) _analyse(path);
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                              decoration: BoxDecoration(border: Border.all(color: kAccent, width: 1.3)),
-                              child: const Text('جرّب تاني',
-                                  style: TextStyle(
-                                      fontFamily: 'PlexArabic', fontSize: 12, color: kAccent)),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          GestureDetector(
-                            onTap: () {
-                              if (Navigator.of(context).canPop()) {
-                                Navigator.of(context).pop();
-                              } else {
-                                setState(() {
-                                  _stage = _Stage.idle;
-                                  _errorTitle = null;
-                                  _errorHint = null;
-                                });
-                              }
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                              decoration: BoxDecoration(border: Border.all(color: kRule)),
-                              child: const Text('اختار ملف تاني',
-                                  style: TextStyle(
-                                      fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
-                            ),
-                          ),
-                        ],
+                      Text('${_elapsed.toStringAsFixed(1)} ثانية',
+                          style: const TextStyle(
+                              fontFamily: 'TabMono',
+                              fontSize: 11,
+                              color: kInkSoft)),
+                      const Spacer(),
+                      TextButton(
+                        onPressed: _cancel,
+                        child: const Text('إلغاء',
+                            style: TextStyle(
+                                fontFamily: 'PlexArabic', color: kAccent)),
                       ),
                     ],
                   ),
-                ),
-              ],
-              const SizedBox(height: 20),
-              if (r != null) ...[
-                _Row(label: 'السرعة', value: '${r.bpm.toStringAsFixed(1)} نبضة'),
-                _Row(label: 'المقام', value: r.keyName),
-                _Row(label: 'عدد البارات', value: '${r.bars.length}'),
-                const Divider(color: kRule, height: 26),
-                for (final b in r.bars)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 5),
-                    child: Row(
+                ],
+                const SizedBox(height: 12),
+                if (!_busy &&
+                    _stage != _Stage.failed &&
+                    _stage != _Stage.cancelled)
+                  OutlinedButton(
+                    onPressed: _pick,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: kInk,
+                      side: const BorderSide(color: kInk, width: 1.2),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(3)),
+                    ),
+                    child: const Text('اختار ملف صوتي',
+                        style:
+                            TextStyle(fontFamily: 'PlexArabic', fontSize: 14)),
+                  ),
+                if (_stage == _Stage.failed) ...[
+                  const SizedBox(height: 18),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                        border: Border.all(color: kAccent, width: 1.2)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        SizedBox(
-                          width: 34,
-                          child: Text('${b.index}',
-                              style: const TextStyle(fontFamily: 'TabMono', fontSize: 10, color: kInkSoft)),
-                        ),
-                        SizedBox(
-                          width: 64,
-                          child: Text(b.chord,
-                              style: const TextStyle(
-                                  fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 20, color: kInk)),
-                        ),
-                        Expanded(
-                          child: Container(
-                            height: 3,
-                            color: b.confidence > 0.6 ? kInk : (b.confidence > 0.4 ? kInkSoft : kAccent),
+                        Text(_errorTitle ?? 'حصل خطأ',
+                            style: const TextStyle(
+                                fontFamily: 'Amiri',
+                                fontWeight: FontWeight.w700,
+                                fontSize: 20,
+                                color: kAccent)),
+                        const SizedBox(height: 6),
+                        Text(_errorHint ?? '',
+                            style: const TextStyle(
+                                fontFamily: 'PlexArabic',
+                                fontSize: 12,
+                                color: kInk)),
+                        if (_fileName != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text('الملف: $_fileName',
+                                style: const TextStyle(
+                                    fontFamily: 'PlexArabic',
+                                    fontSize: 10,
+                                    color: kInkSoft)),
                           ),
-                        ),
-                        SizedBox(
-                          width: 44,
-                          child: Text('${(b.confidence * 100).round()}%',
-                              textAlign: TextAlign.left,
-                              style: const TextStyle(fontFamily: 'TabMono', fontSize: 10, color: kInkSoft)),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            GestureDetector(
+                              onTap: () {
+                                final path = _pickedPath;
+                                if (path != null) _analyse(path);
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 7),
+                                decoration: BoxDecoration(
+                                    border:
+                                        Border.all(color: kAccent, width: 1.3)),
+                                child: const Text('جرّب تاني',
+                                    style: TextStyle(
+                                        fontFamily: 'PlexArabic',
+                                        fontSize: 12,
+                                        color: kAccent)),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            GestureDetector(
+                              onTap: () {
+                                if (Navigator.of(context).canPop()) {
+                                  Navigator.of(context).pop();
+                                } else {
+                                  setState(() {
+                                    _stage = _Stage.idle;
+                                    _errorTitle = null;
+                                    _errorHint = null;
+                                  });
+                                }
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 7),
+                                decoration: BoxDecoration(
+                                    border: Border.all(color: kRule)),
+                                child: const Text('اختار ملف تاني',
+                                    style: TextStyle(
+                                        fontFamily: 'PlexArabic',
+                                        fontSize: 12,
+                                        color: kInk)),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
-                const SizedBox(height: 10),
-                const Text('الأكوردات مقروءة من التسجيل — الثقة جنب كل بار، مش مخفية.',
-                    style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
-                const SizedBox(height: 24),
+                ],
+                const SizedBox(height: 20),
+                if (r != null) ...[
+                  _Row(
+                      label: 'السرعة',
+                      value: '${r.bpm.toStringAsFixed(1)} نبضة'),
+                  _Row(label: 'المقام', value: r.keyName),
+                  _Row(label: 'عدد البارات', value: '${r.bars.length}'),
+                  const Divider(color: kRule, height: 26),
+                  for (final b in r.bars)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 34,
+                            child: Text('${b.index}',
+                                style: const TextStyle(
+                                    fontFamily: 'TabMono',
+                                    fontSize: 10,
+                                    color: kInkSoft)),
+                          ),
+                          SizedBox(
+                            width: 64,
+                            child: Text(b.chord,
+                                style: const TextStyle(
+                                    fontFamily: 'Amiri',
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 20,
+                                    color: kInk)),
+                          ),
+                          Expanded(
+                            child: Container(
+                              height: 3,
+                              color: b.confidence > 0.6
+                                  ? kInk
+                                  : (b.confidence > 0.4 ? kInkSoft : kAccent),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 44,
+                            child: Text('${(b.confidence * 100).round()}%',
+                                textAlign: TextAlign.left,
+                                style: const TextStyle(
+                                    fontFamily: 'TabMono',
+                                    fontSize: 10,
+                                    color: kInkSoft)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 10),
+                  const Text(
+                      'الأكوردات مقروءة من التسجيل — الثقة جنب كل بار، مش مخفية.',
+                      style: TextStyle(
+                          fontFamily: 'PlexArabic',
+                          fontSize: 10,
+                          color: kInkSoft)),
+                  const SizedBox(height: 24),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -454,21 +586,15 @@ class _Row extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
-          Text(label, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
+          Text(label,
+              style: const TextStyle(
+                  fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
           const Spacer(),
-          Text(value, style: const TextStyle(fontFamily: 'TabMono', fontSize: 13, color: kInk)),
+          Text(value,
+              style: const TextStyle(
+                  fontFamily: 'TabMono', fontSize: 13, color: kInk)),
         ],
       ),
     );
   }
-}
-
-/// Isolate entry points cannot capture state, so the samples arrive as a plain list and are turned
-/// back into a typed buffer here.
-Float64List Float64ListFrom(List<double> values) {
-  final out = Float64List(values.length);
-  for (var i = 0; i < values.length; i++) {
-    out[i] = values[i];
-  }
-  return out;
 }

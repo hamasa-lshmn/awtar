@@ -847,3 +847,30 @@ beat it does not move either set by more than 0.1 points, so the rule ships as w
 The demo chart's bar 1 now holds one `C` for the bar. `split`'s four-quarter-chord bar was rebuilt
 with four different chords (Dm G Am F): it had two `C`s side by side, so the fourth chord was
 invisible in the review still.
+
+## 12. The edges: long files, bad files, and what the screen says (Dec 21)
+
+All of it run here, on this machine, through the app's own analyser and the new guard module
+(`flutter_app/lib/analysis/decode_guard.dart`); the harness is `tools/edge_eval.dart`, which decodes
+a WAV the way the phone's decoder hands it over (mono, 22050 Hz, linear interpolation). The phone's
+own MediaExtractor/MediaCodec path could not be run here: there is no emulator on this machine, so
+the sentences below are the Dart side of each case, which is where the sentence is chosen.
+
+| case | what happens | measured here |
+| --- | --- | --- |
+| 600 s file (27 GuitarSet comp takes stitched, 13.2 M samples) | finishes, 403 bars, sheet opens | 4.5 s analysis, peak RSS 630 MB (before the change: 6.6 s and 1208 MB) |
+| 30 s of silence | refused before the analyser | `الملف طلع ساكت` + what to try |
+| 0 bytes | no audio track, or an empty buffer | `الملف فاضي` |
+| 0.4 s of guitar | refused before the analyser | `الملف قصير أوي (0.40 ثانية)` |
+| 40 s with no guitar (pink noise, speech-rate envelope) | charts it: 20 bars, 117.5 bpm, A minor, grid confidence 0.11 | the unsure-grid sentence shows; the app does not claim the file is music |
+| 22.3 s stereo 48 kHz | resampled to 22050 mono, charts it | 320 ms, 13 bars |
+
+The 600 s row is why the samples now cross into the isolate as `TransferableTypedData` instead of a
+`List<double>`: one boxed object per sample was 13 million objects and doubled the peak. Same output
+both ways (403 bars, same first twelve chords). 630 MB is still a desktop figure for a Dart VM that
+does not hand memory back to the OS; the phone has not been measured, and the remaining lever is to
+stop retaining every magnitude spectrum in `_spectra` and fold the chroma in the same pass.
+
+Two silent failures fixed at the same time: cancelling during decode used to be ignored (the await
+returned and the analysis started anyway), and leaving the screen mid-analysis threw the work away
+without a word (it now asks, and says what leaving costs).
