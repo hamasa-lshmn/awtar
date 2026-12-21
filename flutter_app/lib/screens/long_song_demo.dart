@@ -40,7 +40,7 @@ SongAnalysis longDemoSong() {
 }
 
 /// A short chart that changes chord inside the bar, for checking that a split bar is readable at
-/// phone width: one bar-long chord, one half-bar split, one bar of four quarter chords, then the
+/// phone width: one bar-long chord, one half-bar split, one bar of four different quarter chords, then the
 /// same again. Only the debug start builds it (AWTAR_START=split).
 SongAnalysis splitDemoSong() {
   const barSeconds = 2.4;
@@ -66,8 +66,8 @@ SongAnalysis splitDemoSong() {
       chords: [
         BarChord(start: barSeconds * 2, end: barSeconds * 2.25, chord: 'Dm', confidence: 0.6),
         BarChord(start: barSeconds * 2.25, end: barSeconds * 2.5, chord: 'G', confidence: 0.55),
-        BarChord(start: barSeconds * 2.5, end: barSeconds * 2.75, chord: 'C', confidence: 0.5),
-        BarChord(start: barSeconds * 2.75, end: barSeconds * 3, chord: 'C', confidence: 0.4),
+        BarChord(start: barSeconds * 2.5, end: barSeconds * 2.75, chord: 'Am', confidence: 0.5),
+        BarChord(start: barSeconds * 2.75, end: barSeconds * 3, chord: 'F', confidence: 0.4),
       ],
     ),
     Bar(index: 4, start: barSeconds * 3, end: barSeconds * 4, chord: 'G', confidence: 0.75),

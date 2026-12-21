@@ -822,3 +822,28 @@ because a low-confidence file cannot be loaded into the web still.
 Defect visible in that still and not yet fixed: the first bar prints `C Cmaj7 C` - the chord flickers
 inside the bar at the new settings. Adjacent identical chords merge, but a short maj7 between two Cs
 does not. Absorbing a sub-beat segment into its neighbour inside a bar is the fix, and it is next.
+
+## 11. A segment shorter than a beat, between two of the same chord (Dec 21)
+
+The demo chart printed `C Cmaj7 C` inside bar 1: the middle segment lived about 0.2 s. The rule
+shipped here is the general one, not a bar-1 patch: inside a bar, a run shorter than one beat that
+sits between two occurrences of the same chord is absorbed into them (`Analyzer.flickerBeats = 1.0`,
+`_absorbFlicker`, applied after the bars are built). Same chord on both sides only; a short chord
+between two different chords is left alone.
+
+Both corpora, shipped settings (decoupled onsets, 8192/4096 chroma, gate 0.2, seventh drop 0.7),
+GuitarSet accompaniment takes against the instructed lead-sheet labels:
+
+| set | root before | root after | exact before | exact after |
+| --- | --- | --- | --- | --- |
+| GuitarSet comp, 180 takes | 70.6% | 70.6% | 50.9% | 50.8% |
+| comp + solo summed, 180 takes | 66.2% | 66.2% | 47.5% | 47.4% |
+
+A wash: 8 frames one way on the comp set, the same order the other way on the summed set, out of
+roughly 37k frames. It costs nothing, and it removes a printed chord that was never there. The
+strictness question the measurement answers is whether the rule eats real passing chords: at one
+beat it does not move either set by more than 0.1 points, so the rule ships as written.
+
+The demo chart's bar 1 now holds one `C` for the bar. `split`'s four-quarter-chord bar was rebuilt
+with four different chords (Dm G Am F): it had two `C`s side by side, so the fourth chord was
+invisible in the review still.

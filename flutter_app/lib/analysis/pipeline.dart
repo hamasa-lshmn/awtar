@@ -271,6 +271,7 @@ class Analyzer {
     final sections = _sections(chroma, frameRate, beats, frameRate);
 
     var bars = _bars(chords, beats, _bassPerBeat);
+    if (flickerBeats > 0) bars = _absorbFlicker(bars, 60.0 / bpm);
     if (boundarySnapWindow > 0) {
       bars = _snapBoundaries(bars, _onsetTimes(onsets, frameRate), boundarySnapWindow);
     }
@@ -571,6 +572,45 @@ class Analyzer {
 
   /// How well a beat grid explains the music: the share of chord changes that land on a bar line.
   /// A grid at twice the real tempo puts the changes in the middle of its bars.
+  /// Drop a short segment that sits between two occurrences of the same chord inside one bar: the
+  /// player did not change chord and change back within a beat, the decoder flickered.
+  List<AnalyzedBar> _absorbFlicker(List<AnalyzedBar> bars, double beatSeconds) {
+    final out = <AnalyzedBar>[];
+    for (final bar in bars) {
+      final segs = [...bar.segments];
+      if (segs.length < 3) {
+        out.add(bar);
+        continue;
+      }
+      final kept = <BarSegment>[segs.first];
+      for (var i = 1; i < segs.length - 1; i++) {
+        final prev = kept.last;
+        final next = segs[i + 1];
+        final short = (segs[i].end - segs[i].start) < flickerBeats * beatSeconds;
+        if (short && prev.chord == next.chord) {
+          // give the flicker's time to the neighbour that comes before it
+          kept[kept.length - 1] = BarSegment(
+              start: prev.start,
+              end: segs[i].end,
+              chord: prev.chord,
+              confidence: prev.confidence);
+          continue;
+        }
+        kept.add(segs[i]);
+      }
+      kept.add(segs.last);
+      out.add(AnalyzedBar(
+        index: bar.index,
+        start: bar.start,
+        end: bar.end,
+        chord: bar.chord,
+        confidence: bar.confidence,
+        segments: kept,
+      ));
+    }
+    return out;
+  }
+
   /// The times of the attacks in the onset envelope: local maxima that clear a share of the mean.
   List<double> _onsetTimes(List<double> onsets, double frameRate) {
     if (onsets.isEmpty) return const [];
@@ -763,6 +803,11 @@ class Analyzer {
   /// from a decimated copy of the audio at [onsetWin]/[onsetHop], which is cheap because an onset
   /// envelope needs nothing above 5.5 kHz, and the chroma keeps the coarse (win, hop) pair.
   static bool decoupledOnsets = true;
+
+  /// A segment shorter than this many beats, sitting between two segments with the same chord in the
+  /// same bar, is absorbed into its neighbours: one strum does not change the chord and change it
+  /// back. Zero turns the rule off.
+  static double flickerBeats = 1.0;
   static int onsetWin = 1024;
   static int onsetHop = 256;
   static int bassHighestMidi = 55; // G3: the register a chord's root lives in

@@ -52,14 +52,8 @@
       "chords": [
         {
           "start": 0.023,
-          "end": 0.627,
-          "chord": "C",
-          "confidence": 1.0
-        },
-        {
-          "start": 0.627,
           "end": 1.277,
-          "chord": "Cmaj7",
+          "chord": "C",
           "confidence": 1.0
         },
         {
