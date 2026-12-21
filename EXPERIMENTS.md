@@ -767,3 +767,27 @@ is left.
 
 The metrical bucket is still the biggest after the right answer: 53 files at two thirds or four
 thirds of the label, against 21 at an octave. That is the peak-choice problem from 10b, untouched.
+
+### 10o. The onset-based grid score: it cannot separate the four (Dec 21)
+
+The measure: mean onset strength at a candidate grid's own beat positions, divided by the envelope's
+own mean, first beat of the bar weighted double, best phase searched inside each period. Symmetric in
+principle, because every beat is one sample.
+
+Tested on the four files known to be wrong (two at two thirds of the label, two at four thirds),
+scoring each candidate period against the label's period:
+
+| file | 0.5x | 0.67x | 0.75x | 1.00x | 1.33x | 1.50x | 2.00x | winner |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 00_Funk2-119-G | **3.51** | 2.35 | 1.67 | 2.95 | 1.67 | 1.49 | 2.43 | 0.50x |
+| 00_Funk3-112-C# | **3.28** | 3.22 | 1.34 | 2.98 | 2.28 | 1.42 | 2.91 | 0.50x |
+| 00_Funk1-114-Ab | 1.96 | 1.95 | **2.24** | 1.75 | 1.72 | 1.71 | 1.81 | 0.75x |
+| 00_Funk1-97-C | **3.56** | 3.39 | 1.66 | 3.26 | 1.91 | 1.49 | 2.73 | 0.50x |
+
+It picks the right period on none of them, and it fails the same way the two earlier attempts did:
+with a strummed envelope there is an attack almost everywhere, so a finer grid always samples more
+attacks and the score rises as the period shrinks. Normalising per beat is not enough when the
+envelope itself is dense.
+
+Stopped there, as instructed: the manual control carries the third of files the detector gets wrong.
+Harness kept as `tools/grid_probe.dart` with these numbers beside it.
