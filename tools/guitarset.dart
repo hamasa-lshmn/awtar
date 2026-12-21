@@ -170,6 +170,8 @@ void main(List<String> args) {
   var boundaryLate = 0, boundaryEarly = 0;
   // the interval between the chart's root and the app's when the root is wrong
   final rootInterval = <int, int>{};
+  // per-file transposition: the root agreement at all twelve global shifts
+  final bestShifts = <int, int>{};
   final confusion = <String, int>{};
   var tempoRight = 0, tempoDouble = 0, tempoHalf = 0, tempoOther = 0;
   var beatPrecisionHits = 0, beatPrecisionTotal = 0, beatRecallHits = 0, beatRecallTotal = 0;
@@ -323,6 +325,7 @@ void main(List<String> args) {
       rootTempoWrong += fileRoot;
     }
 
+    final shiftPairs = <({int g, int w})>[];
     // ---- frame-level: every 100 ms against the instructed chord at that instant
     for (var t = 0.0; t < r.duration; t += 0.1) {
       _Ann? want;
@@ -346,8 +349,28 @@ void main(List<String> args) {
       if (got == null) continue;
       frames++;
       final wantName = appName(want.value);
-      if (pcOf(rootOf(got)) == pcOf(rootOf(wantName))) frameRootHits++;
+      final g = pcOf(rootOf(got));
+      final w = pcOf(rootOf(wantName));
+      if (g == w) frameRootHits++;
       if (got == wantName) frameExactHits++;
+      shiftPairs.add((g: g, w: w));
+    }
+
+    // ---- which global transposition explains this file's roots best
+    if (shiftPairs.length > 20) {
+      var bestShift = 0;
+      var bestHits = -1;
+      for (var k = 0; k < 12; k++) {
+        var hits = 0;
+        for (final p in shiftPairs) {
+          if (p.g == (p.w + k) % 12) hits++;
+        }
+        if (hits > bestHits) {
+          bestHits = hits;
+          bestShift = k;
+        }
+      }
+      bestShifts[bestShift] = (bestShifts[bestShift] ?? 0) + 1;
     }
 
     // ---- boundaries: each app segment start against the nearest chart segment start
@@ -542,6 +565,9 @@ void main(List<String> args) {
   stdout.writeln('  chord   root ${pct(hRoot, hChord)} ($hRoot/$hChord), exact ${pct(hExact, hChord)}');
   stdout.writeln('  key     root ${pct(hKeyRoot, hN)}, root and mode ${pct(hKeyMode, hN)}');
   stdout.writeln('');
+  final shiftTop = bestShifts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+  stdout.writeln('transposition: files peaking at shift 0 ${pct(bestShifts[0] ?? 0, n)}; '
+      '${shiftTop.take(4).map((e) => 'shift ${e.key} x${e.value}').join(', ')}');
   stdout.writeln('tie-break moved ${Analyzer.relativeBassFlips} frames');
   stdout.writeln('per-file rows: /tmp/guitarset_rows.csv');
 }

@@ -743,3 +743,27 @@ measurement - about 6 s on a phone five times slower. That is well inside the fi
 
 Shipped: `Analyzer` win 8192, hop 4096, `decoupledOnsets` on, energy gate 0.2. The demo assets were
 regenerated (8 bars, 89.1 bpm, C major, C G Am F Em G Am7 Am) and 112 tests pass.
+
+### 10n. Transposition, beats and the tempo buckets at the shipped settings (Dec 21)
+
+Diagnostic only; no shift is applied anywhere. On all 180 accompaniment takes at the shipped
+settings (window 8192 at a 4096 hop, decoupled onsets, gate 0.2):
+
+**Per-file transposition.** For each file the root agreement was scored at all twelve global shifts
+and the best shift taken. **161 of 180 files (89.4%) peak at shift 0**; the rest scatter - shift 9
+five files, shift 3 five, shift 10 four, and single files elsewhere. There is no systematic offset
+to correct, so the chroma is aligned and the remaining root errors are local: a wrong boundary, a
+wrong third, a mush frame. A file-level fix (tuning, capo, a chroma whose bins are off) is not what
+is left.
+
+**Beats at the shipped settings**, 70 ms window: precision 46.1%, recall 45.4%, **F 45.7%** (it was
+44.9% before the decoupling).
+
+**Tempo buckets**, all 180:
+
+| right (within 4%) | two thirds | halved | four thirds | doubled | other |
+| --- | --- | --- | --- | --- | --- |
+| 94 | 34 | 20 | 19 | 1 | 12 |
+
+The metrical bucket is still the biggest after the right answer: 53 files at two thirds or four
+thirds of the label, against 21 at an octave. That is the peak-choice problem from 10b, untouched.
