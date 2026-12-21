@@ -43,7 +43,11 @@ class AnalysisResult {
 /// two when it changes halfway, four when it changes on every beat — which is what a lot of real
 /// music does, and what a single-chord-per-bar chart silently gets wrong.
 class BarSegment {
-  BarSegment({required this.start, required this.end, required this.chord, required this.confidence});
+  BarSegment(
+      {required this.start,
+      required this.end,
+      required this.chord,
+      required this.confidence});
   final double start;
   final double end;
   final String chord;
@@ -59,7 +63,10 @@ class AnalyzedBar {
     required this.confidence,
     List<BarSegment>? segments,
   }) : segments = segments ??
-            [BarSegment(start: start, end: end, chord: chord, confidence: confidence)];
+            [
+              BarSegment(
+                  start: start, end: end, chord: chord, confidence: confidence)
+            ];
 
   final int index;
   final double start;
@@ -72,7 +79,8 @@ class AnalyzedBar {
 }
 
 class AnalyzedSection {
-  AnalyzedSection({required this.label, required this.start, required this.end});
+  AnalyzedSection(
+      {required this.label, required this.start, required this.end});
   final String label;
   final double start;
   final double end;
@@ -210,11 +218,71 @@ class Analyzer {
     return frames;
   }
 
+  /// Chroma rows and the onset flux in one pass over the signal. The magnitude spectrum is
+  /// consumed where it is computed, because those two are all the rest of the analyser reads.
+  /// Keeping every spectrum for a ten-minute file was ~100 MB of buffers nothing read twice.
+  /// Same arithmetic as the frame-list path (same window, same FFT, same row builder, same gate),
+  /// and the corpus numbers are the check that it stayed the same.
+  ({List<Float64List> chroma, List<double> onsets}) _folded(
+      Float64List pcm, _Fft fft) {
+    final binHz = sampleRate / win;
+    const harmonicWeights = [1.0, 0.5, 0.33, 0.25];
+    final bins = win ~/ 2;
+    final re = Float64List(win);
+    final im = Float64List(win);
+    final window = Float64List(win);
+    for (var i = 0; i < win; i++) {
+      window[i] = 0.5 - 0.5 * math.cos(2 * math.pi * i / (win - 1));
+    }
+    final mag = Float64List(bins);
+    final prev = Float64List(bins);
+    final rows = <Float64List>[];
+    final energies = <double>[];
+    final flux = <double>[];
+    for (var start = 0; start + win <= pcm.length; start += hop) {
+      for (var i = 0; i < win; i++) {
+        re[i] = pcm[start + i] * window[i];
+        im[i] = 0;
+      }
+      fft.transform(re, im);
+      var energy = 0.0;
+      var sum = 0.0;
+      for (var k = 0; k < bins; k++) {
+        final m = math.sqrt(re[k] * re[k] + im[k] * im[k]);
+        mag[k] = m;
+        if (k > 0) energy += m;
+        final d = m - prev[k];
+        if (d > 0) sum += d;
+      }
+      energies.add(energy);
+      flux.add(rows.isEmpty ? 0.0 : sum);
+      rows.add(_chromaRow(mag, binHz, harmonicWeights));
+      prev.setAll(0, mag);
+    }
+    var energyFloor = 0.0;
+    if (chromaEnergyGate > 0 && energies.isNotEmpty) {
+      final sorted = [...energies]..sort();
+      energyFloor = chromaEnergyGate * sorted[sorted.length ~/ 2];
+    }
+    final chroma = <Float64List>[];
+    final bass = <Float64List>[];
+    for (var i = 0; i < rows.length; i++) {
+      if (energyFloor > 0 && energies[i] < energyFloor) {
+        chroma.add(Float64List(12));
+        bass.add(Float64List(12));
+      } else {
+        chroma.add(rows[i]);
+        bass.add(Float64List.fromList(rows[i]));
+      }
+    }
+    _bassFrames = bass;
+    return (chroma: _smooth(chroma), onsets: _normaliseFlux(flux));
+  }
+
   AnalysisResult analyse(Float64List pcm) {
     final duration = pcm.length / sampleRate;
     final fft = _Fft(win);
-    final frames = _spectra(pcm, fft);
-    if (frames.isEmpty) {
+    if (pcm.length < win) {
       return AnalysisResult(
           bpm: 0,
           beats: const [],
@@ -228,6 +296,8 @@ class Analyzer {
     }
 
     final frameRate = sampleRate / hop;
+    final folded = _folded(pcm, fft);
+    final chroma = folded.chroma;
     // the onset envelope: at the same frames as the chroma, or from a cheaper decimated pass
     late final List<double> onsets;
     late final double onsetRate;
@@ -238,15 +308,14 @@ class Analyzer {
         final b = a + 1;
         half[i] = b < pcm.length ? 0.5 * (pcm[a] + pcm[b]) : pcm[a];
       }
-      final onsetAnalyzer = Analyzer(
-          sampleRate: sampleRate ~/ 2, hop: onsetHop, win: onsetWin);
-      onsets = _onsetEnvelope(onsetAnalyzer.spectra(half));
+      final onsetAnalyzer =
+          Analyzer(sampleRate: sampleRate ~/ 2, hop: onsetHop, win: onsetWin);
+      onsets = onsetAnalyzer.onsetEnvelope(half);
       onsetRate = onsetAnalyzer.sampleRate / onsetAnalyzer.hop;
     } else {
-      onsets = _onsetEnvelope(frames);
+      onsets = folded.onsets;
       onsetRate = frameRate;
     }
-    final chroma = _chroma(frames, fft);
 
     // The tempo the autocorrelation likes, and the half-tempo candidate. Between them the one whose
     // bar lines the chord changes actually land on wins; periodicity alone cannot tell a slow bar
@@ -273,7 +342,8 @@ class Analyzer {
     var bars = _bars(chords, beats, _bassPerBeat);
     if (flickerBeats > 0) bars = _absorbFlicker(bars, 60.0 / bpm);
     if (boundarySnapWindow > 0) {
-      bars = _snapBoundaries(bars, _onsetTimes(onsets, frameRate), boundarySnapWindow);
+      bars = _snapBoundaries(
+          bars, _onsetTimes(onsets, frameRate), boundarySnapWindow);
     }
     // loudness per hop, normalised: the same signal the visuals follow
     final rms = <double>[];
@@ -316,7 +386,45 @@ class Analyzer {
       }
       flux[t] = sum;
     }
-    // normalise and remove the local mean so quiet sections do not vanish
+    return _normaliseFlux(flux);
+  }
+
+  /// The onset envelope of a signal in one pass, without keeping any magnitude spectrum: the flux
+  /// only ever needs the frame before it. Used for the decimated onset pass, which was building
+  /// 26,000 spectra for a ten-minute file and reading each one once.
+  List<double> onsetEnvelope(Float64List pcm) {
+    final fft = _Fft(win);
+    final bins = win ~/ 2;
+    final re = Float64List(win);
+    final im = Float64List(win);
+    final window = Float64List(win);
+    for (var i = 0; i < win; i++) {
+      window[i] = 0.5 - 0.5 * math.cos(2 * math.pi * i / (win - 1));
+    }
+    final prev = Float64List(bins);
+    final mag = Float64List(bins);
+    final flux = <double>[];
+    for (var start = 0; start + win <= pcm.length; start += hop) {
+      for (var i = 0; i < win; i++) {
+        re[i] = pcm[start + i] * window[i];
+        im[i] = 0;
+      }
+      fft.transform(re, im);
+      var sum = 0.0;
+      for (var k = 0; k < bins; k++) {
+        final m = math.sqrt(re[k] * re[k] + im[k] * im[k]);
+        mag[k] = m;
+        final d = m - prev[k];
+        if (d > 0) sum += d;
+      }
+      flux.add(flux.isEmpty ? 0.0 : sum);
+      prev.setAll(0, mag);
+    }
+    return _normaliseFlux(flux);
+  }
+
+  /// Remove the local mean so quiet sections do not vanish.
+  List<double> _normaliseFlux(List<double> flux) {
     final out = List<double>.filled(flux.length, 0);
     for (var t = 0; t < flux.length; t++) {
       final lo = math.max(0, t - 8);
@@ -348,7 +456,8 @@ class Analyzer {
       }
       // a mild prior around 110 BPM keeps octave errors in check
       final bpm = 60 * frameRate / lag;
-      final prior = math.exp(-0.5 * math.pow(math.log(bpm / 110.0) / 0.6, 2).toDouble());
+      final prior =
+          math.exp(-0.5 * math.pow(math.log(bpm / 110.0) / 0.6, 2).toDouble());
       final score = sum * prior;
       if (score > best) {
         best = score;
@@ -360,7 +469,8 @@ class Analyzer {
     for (var lag = minLag; lag <= maxLag; lag++) {
       if ((lag - bestLag).abs() < bestLag * 0.15) continue;
       final bpm = 60 * frameRate / lag;
-      final prior = math.exp(-0.5 * math.pow(math.log(bpm / 110.0) / 0.6, 2).toDouble());
+      final prior =
+          math.exp(-0.5 * math.pow(math.log(bpm / 110.0) / 0.6, 2).toDouble());
       var sum = 0.0;
       for (var i = 0; i + lag < onsets.length; i++) {
         sum += onsets[i] * onsets[i + lag];
@@ -400,7 +510,8 @@ class Analyzer {
     return [for (final c in _weigh(onsets, chroma, frameRate)) c.signal];
   }
 
-  List<_Cand> _weigh(List<double> onsets, List<Float64List> chroma, double frameRate) {
+  List<_Cand> _weigh(
+      List<double> onsets, List<Float64List> chroma, double frameRate) {
     final out = <_Cand>[];
     for (final bpm in _tempoCandidates(onsets, frameRate)) {
       final beats = _trackBeats(onsets, frameRate, bpm);
@@ -412,7 +523,8 @@ class Analyzer {
       }
       var bassChanges = 0;
       for (var i = 1; i < _bassPerBeat.length; i++) {
-        if (_bassPerBeat[i] != _bassPerBeat[i - 1] && _bassPerBeat[i] >= 0) bassChanges++;
+        if (_bassPerBeat[i] != _bassPerBeat[i - 1] && _bassPerBeat[i] >= 0)
+          bassChanges++;
       }
 
       // average chroma per bar, normalised, for the self-similarity measures below
@@ -512,7 +624,8 @@ class Analyzer {
         smoothChanges++;
         if (b.isEven) smoothEven++;
       }
-      final smoothShare = smoothChanges / math.max(1, smoothBarChords.length - 1);
+      final smoothShare =
+          smoothChanges / math.max(1, smoothBarChords.length - 1);
       final smoothParity = smoothChanges == 0
           ? 0.5
           : math.max(smoothEven, smoothChanges - smoothEven) / smoothChanges;
@@ -525,7 +638,8 @@ class Analyzer {
         if (idx < 0 || idx >= onsets.length) continue;
         (b.isEven ? even : odd).add(onsets[idx]);
       }
-      double mean(List<double> v) => v.isEmpty ? 0 : v.reduce((a, b) => a + b) / v.length;
+      double mean(List<double> v) =>
+          v.isEmpty ? 0 : v.reduce((a, b) => a + b) / v.length;
       final e = mean(even);
       final o = mean(odd);
 
@@ -586,7 +700,8 @@ class Analyzer {
       for (var i = 1; i < segs.length - 1; i++) {
         final prev = kept.last;
         final next = segs[i + 1];
-        final short = (segs[i].end - segs[i].start) < flickerBeats * beatSeconds;
+        final short =
+            (segs[i].end - segs[i].start) < flickerBeats * beatSeconds;
         if (short && prev.chord == next.chord) {
           // give the flicker's time to the neighbour that comes before it
           kept[kept.length - 1] = BarSegment(
@@ -630,7 +745,8 @@ class Analyzer {
 
   /// Move every boundary to the nearest attack within [window], never past its neighbours, and
   /// leave it alone when the music has no attack there to justify the move.
-  List<AnalyzedBar> _snapBoundaries(List<AnalyzedBar> bars, List<double> attacks, double window) {
+  List<AnalyzedBar> _snapBoundaries(
+      List<AnalyzedBar> bars, List<double> attacks, double window) {
     if (attacks.isEmpty || bars.isEmpty) return bars;
     double snap(double t) {
       if (boundarySnapForward) {
@@ -664,7 +780,8 @@ class Analyzer {
       var t = snap(starts[i]);
       final lo = snapped[i - 1] + 0.02;
       if (t < lo) t = lo;
-      if (i + 1 < starts.length && t > starts[i + 1] - 0.02) t = starts[i + 1] - 0.02;
+      if (i + 1 < starts.length && t > starts[i + 1] - 0.02)
+        t = starts[i + 1] - 0.02;
       snapped.add(t);
     }
 
@@ -675,7 +792,11 @@ class Analyzer {
       for (final sg in b.segments) {
         final start = snapped[k];
         final end = k + 1 < snapped.length ? snapped[k + 1] : sg.end;
-        segs.add(BarSegment(start: start, end: end, chord: sg.chord, confidence: sg.confidence));
+        segs.add(BarSegment(
+            start: start,
+            end: end,
+            chord: sg.chord,
+            confidence: sg.confidence));
         k++;
       }
       out.add(AnalyzedBar(
@@ -717,7 +838,8 @@ class Analyzer {
       final lo = (t - period * 1.35).floor();
       final hi = (t - period * 0.7).floor();
       for (var p = math.max(0, lo); p <= hi && p < t; p++) {
-        final penalty = 2.0 * math.pow(math.log((t - p) / period), 2).toDouble();
+        final penalty =
+            2.0 * math.pow(math.log((t - p) / period), 2).toDouble();
         final candidate = score[p] + onsets[t] - penalty;
         if (candidate > score[t]) {
           score[t] = candidate;
@@ -772,6 +894,7 @@ class Analyzer {
   static int lowestMidi = 36; // C2
   static int highestMidi = 88; // E6
   static bool maxOverOctaves = true;
+
   /// Which chroma runs. Measured over the corpus and the demo recording (tools/sweep.dart): the
   /// candidate fold gets the corpus roots to 100% but costs the seventh chords, which is a bad
   /// trade for real music, and neither fold fixes the demo, whose bar grid starts about 0.6 s
@@ -901,7 +1024,8 @@ class Analyzer {
 
   /// For each candidate note: the (bin, weight) pairs of its first harmonics.
   List<Float64List> _fold(int bins) {
-    if (_foldTable != null && _foldWin == win && _foldVersion == _tuningVersion) return _foldTable!;
+    if (_foldTable != null && _foldWin == win && _foldVersion == _tuningVersion)
+      return _foldTable!;
     _foldVersion = _tuningVersion;
     final binHz = sampleRate / win;
     final table = <Float64List>[];
@@ -911,7 +1035,8 @@ class Analyzer {
         final hz = 440.0 * math.pow(2, (midi - 69) / 12.0) * h;
         final k = (hz / binHz).round();
         pairs[(h - 1) * 2] = k.toDouble();
-        pairs[(h - 1) * 2 + 1] = math.pow(harmonicDecay, h - 1).toDouble() * (k < bins ? 1.0 : 0.0);
+        pairs[(h - 1) * 2 + 1] =
+            math.pow(harmonicDecay, h - 1).toDouble() * (k < bins ? 1.0 : 0.0);
       }
       table.add(pairs);
     }
@@ -960,6 +1085,35 @@ class Analyzer {
     return out;
   }
 
+  /// One frame's chroma: the twelve pitch classes, normalised. The same arithmetic the frame list
+  /// path used, so the folded pass and the list path cannot drift apart.
+  Float64List _chromaRow(
+      Float64List mag, double binHz, List<double> harmonicWeights) {
+    final chroma = Float64List(12);
+    for (var k = 1; k < mag.length; k++) {
+      final hz = k * binHz;
+      if (hz < 60 || hz > 2000) continue;
+      final energy = mag[k] / math.sqrt(hz / 110.0);
+      for (var h = 0; h < harmonicWeights.length; h++) {
+        final f = hz / (h + 1);
+        if (f < 55) break;
+        final midi = 69 + 12 * (math.log(f / 440.0) / math.ln2);
+        final pc = ((midi.round() % 12) + 12) % 12;
+        chroma[pc] += energy * harmonicWeights[h];
+      }
+    }
+    var sum = 0.0;
+    for (var i = 0; i < 12; i++) {
+      sum += chroma[i];
+    }
+    if (sum > 0) {
+      for (var i = 0; i < 12; i++) {
+        chroma[i] /= sum;
+      }
+    }
+    return chroma;
+  }
+
   List<Float64List> _chromaByBin(List<Float64List> frames) {
     final binHz = sampleRate / win;
     final out = <Float64List>[];
@@ -991,28 +1145,7 @@ class Analyzer {
           continue;
         }
       }
-      final chroma = Float64List(12);
-      for (var k = 1; k < mag.length; k++) {
-        final hz = k * binHz;
-        if (hz < 60 || hz > 2000) continue;
-        final energy = mag[k] / math.sqrt(hz / 110.0);
-        for (var h = 0; h < harmonicWeights.length; h++) {
-          final f = hz / (h + 1);
-          if (f < 55) break;
-          final midi = 69 + 12 * (math.log(f / 440.0) / math.ln2);
-          final pc = ((midi.round() % 12) + 12) % 12;
-          chroma[pc] += energy * harmonicWeights[h];
-        }
-      }
-      var sum = 0.0;
-      for (var i = 0; i < 12; i++) {
-        sum += chroma[i];
-      }
-      if (sum > 0) {
-        for (var i = 0; i < 12; i++) {
-          chroma[i] /= sum;
-        }
-      }
+      final chroma = _chromaRow(mag, binHz, harmonicWeights);
       out.add(chroma);
       bass.add(Float64List.fromList(chroma));
     }
@@ -1064,8 +1197,8 @@ class Analyzer {
   // ---------------------------------------------------------------- bars
 
   /// Bars from the per-beat chords: four beats each, the first weighed less than the rest.
-  List<AnalyzedBar> _barsAtPhase(
-      List<_ChordFrame> chords, List<double> beats, int phase, List<int> bassPerBeat) {
+  List<AnalyzedBar> _barsAtPhase(List<_ChordFrame> chords, List<double> beats,
+      int phase, List<int> bassPerBeat) {
     final bars = <AnalyzedBar>[];
     for (var i = phase; i < beats.length - 1; i += 4) {
       final end = math.min(i + 4, beats.length - 1);
@@ -1075,7 +1208,8 @@ class Analyzer {
       for (var b = i; b < end; b++) {
         if (b >= chords.length) continue;
         final weight = b == i ? firstBeatWeight : 1.0;
-        counts[chords[b].chord] = (counts[chords[b].chord] ?? 0) + chords[b].score * weight;
+        counts[chords[b].chord] =
+            (counts[chords[b].chord] ?? 0) + chords[b].score * weight;
         if (b < bassPerBeat.length && bassPerBeat[b] >= 0) {
           bassVotes[bassPerBeat[b]] = (bassVotes[bassPerBeat[b]] ?? 0) + 1;
         }
@@ -1084,11 +1218,14 @@ class Analyzer {
       var best = counts.entries.reduce((a, b) => a.value >= b.value ? a : b);
       // the bar's bass, when most of its beats agree on one
       if (bassVotes.isNotEmpty) {
-        final top = bassVotes.entries.reduce((a, b) => a.value >= b.value ? a : b);
+        final top =
+            bassVotes.entries.reduce((a, b) => a.value >= b.value ? a : b);
         if (top.value >= 2 && top.value * 2 >= (end - i)) {
           final rootPc = _pitchClassOf(best.key);
           final bassPc = top.key;
-          if (slashChords && bassPc != rootPc && _isChordToneOf(rootPc, best.key, bassPc)) {
+          if (slashChords &&
+              bassPc != rootPc &&
+              _isChordToneOf(rootPc, best.key, bassPc)) {
             best = MapEntry('${best.key}/${_nameOf(bassPc)}', best.value);
           }
         }
@@ -1110,13 +1247,22 @@ class Analyzer {
   /// Split a bar where the chord actually changes: halves first, then quarters if the halves
   /// disagree and the beats inside a half disagree too. A bar that keeps one chord stays one
   /// segment, so nothing is invented where the music is steady.
-  List<BarSegment> _segmentsOf(List<_ChordFrame> chords, List<double> beats, int from, int to) {
-    String chordAt(int b) => b < chords.length ? chords[b].chord : (from < chords.length ? chords[from].chord : '');
+  List<BarSegment> _segmentsOf(
+      List<_ChordFrame> chords, List<double> beats, int from, int to) {
+    String chordAt(int b) => b < chords.length
+        ? chords[b].chord
+        : (from < chords.length ? chords[from].chord : '');
     double confAt(int b) => b < chords.length ? chords[b].score : 0;
 
     final half = ((to - from) / 2).floor();
     if (half < 1) {
-      return [BarSegment(start: beats[from], end: beats[to], chord: chordAt(from), confidence: confAt(from))];
+      return [
+        BarSegment(
+            start: beats[from],
+            end: beats[to],
+            chord: chordAt(from),
+            confidence: confAt(from))
+      ];
     }
     String bestOf(int a, int b) {
       final counts = <String, double>{};
@@ -1143,7 +1289,13 @@ class Analyzer {
     final firstHalf = bestOf(from, from + half);
     final secondHalf = bestOf(from + half, to);
     if (firstHalf == secondHalf) {
-      return [BarSegment(start: beats[from], end: beats[to], chord: firstHalf, confidence: bestConf(from, to))];
+      return [
+        BarSegment(
+            start: beats[from],
+            end: beats[to],
+            chord: firstHalf,
+            confidence: bestConf(from, to))
+      ];
     }
     final quarter = half ~/ 2;
     final segments = <BarSegment>[];
@@ -1154,16 +1306,28 @@ class Analyzer {
         final conf = bestConf(a, b);
         if (segments.isNotEmpty && segments.last.chord == c) {
           segments[segments.length - 1] = BarSegment(
-              start: segments.last.start, end: beats[b], chord: c, confidence: conf);
+              start: segments.last.start,
+              end: beats[b],
+              chord: c,
+              confidence: conf);
         } else {
-          segments.add(BarSegment(start: beats[a], end: beats[b], chord: c, confidence: conf));
+          segments.add(BarSegment(
+              start: beats[a], end: beats[b], chord: c, confidence: conf));
         }
       }
       return segments;
     }
     return [
-      BarSegment(start: beats[from], end: beats[from + half], chord: firstHalf, confidence: bestConf(from, from + half)),
-      BarSegment(start: beats[from + half], end: beats[to], chord: secondHalf, confidence: bestConf(from + half, to)),
+      BarSegment(
+          start: beats[from],
+          end: beats[from + half],
+          chord: firstHalf,
+          confidence: bestConf(from, from + half)),
+      BarSegment(
+          start: beats[from + half],
+          end: beats[to],
+          chord: secondHalf,
+          confidence: bestConf(from + half, to)),
     ];
   }
 
@@ -1181,7 +1345,8 @@ class Analyzer {
     return conf / bars.length - 0.35 * (changes / bars.length);
   }
 
-  List<AnalyzedBar> _bars(List<_ChordFrame> chords, List<double> beats, List<int> bassPerBeat) {
+  List<AnalyzedBar> _bars(
+      List<_ChordFrame> chords, List<double> beats, List<int> bassPerBeat) {
     if (beats.length < 5) return _barsAtPhase(chords, beats, 0, bassPerBeat);
     var best = _barsAtPhase(chords, beats, 0, bassPerBeat);
     var bestScore = _gridScore(best);
@@ -1261,8 +1426,8 @@ class Analyzer {
 
   // ---------------------------------------------------------------- chords
 
-  List<_ChordFrame> _chords(
-      List<Float64List> chroma, List<Float64List> bass, List<double> beats, double frameRate) {
+  List<_ChordFrame> _chords(List<Float64List> chroma, List<Float64List> bass,
+      List<double> beats, double frameRate) {
     // average chroma per beat, then Viterbi over the 12 major and 12 minor triads
     final names = <String>[];
     final templates = <List<double>>[];
@@ -1408,7 +1573,8 @@ class Analyzer {
 
     final n = perBeat.length;
     // -1e9 marks a template the key rules out, so it can never win the frame or the Viterbi path
-    final scores = List<List<double>>.generate(n, (_) => List<double>.filled(names.length, -1e9));
+    final scores = List<List<double>>.generate(
+        n, (_) => List<double>.filled(names.length, -1e9));
     for (var i = 0; i < n; i++) {
       // Cosine similarity after subtracting the *median* of the twelve bins rather than the mean.
       // The measured chroma has a noise floor (a C chord still shows F at 0.10 against C at 0.19),
@@ -1434,7 +1600,9 @@ class Analyzer {
           dot += (perBeat[i][k] - mean) * (templates[c][k] - tMean);
           normT += (templates[c][k] - tMean) * (templates[c][k] - tMean);
         }
-        var score = normObs == 0 || normT == 0 ? 0.0 : dot / (normObs * math.sqrt(normT));
+        var score = normObs == 0 || normT == 0
+            ? 0.0
+            : dot / (normObs * math.sqrt(normT));
         // A chord's root has to be present. Am (A C E) and Fmaj7 (F A C E) differ by one note; on
         // the measured chroma the F was noise while A was the loudest bin in the bar, so a template
         // whose root is not sounding gets discounted and the one whose root leads keeps its score.
@@ -1443,7 +1611,8 @@ class Analyzer {
           if (perBeat[i][k] > maxBin) maxBin = perBeat[i][k];
         }
         if (maxBin > 0) {
-          score *= rootPresenceBase + (1 - rootPresenceBase) * (perBeat[i][roots[c]] / maxBin);
+          score *= rootPresenceBase +
+              (1 - rootPresenceBase) * (perBeat[i][roots[c]] / maxBin);
         }
         // The bass decides. A chord whose root is the lowest sounding note is the chord the ear
         // hears; a chord whose third or fifth is in the bass is the same chord inverted, and must
@@ -1506,7 +1675,11 @@ class Analyzer {
     if (seventhDropRatio > 0) {
       for (var i = 0; i < n; i++) {
         final name = names[path[i]];
-        final drop = {'7': '', 'maj7': '', 'm7': 'm'}[name.replaceFirst(RegExp(r'^[A-G][#b]?'), '')];
+        final drop = {
+          '7': '',
+          'maj7': '',
+          'm7': 'm'
+        }[name.replaceFirst(RegExp(r'^[A-G][#b]?'), '')];
         if (drop == null) continue;
         final root = roots[path[i]];
         final seventhPc = name.endsWith('7') && !name.endsWith('maj7')
@@ -1526,7 +1699,8 @@ class Analyzer {
       }
     }
     return [
-      for (var i = 0; i < n; i++) _ChordFrame(names[path[i]], scores[i][path[i]]),
+      for (var i = 0; i < n; i++)
+        _ChordFrame(names[path[i]], scores[i][path[i]]),
     ];
   }
 
@@ -1639,8 +1813,34 @@ class Analyzer {
   // ---------------------------------------------------------------- key
 
   String _key(List<Float64List> chroma) {
-    const major = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
-    const minor = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+    const major = [
+      6.35,
+      2.23,
+      3.48,
+      2.33,
+      4.38,
+      4.09,
+      2.52,
+      5.19,
+      2.39,
+      3.66,
+      2.29,
+      2.88
+    ];
+    const minor = [
+      6.33,
+      2.68,
+      3.52,
+      5.38,
+      2.60,
+      3.53,
+      2.54,
+      4.75,
+      3.98,
+      2.69,
+      3.34,
+      3.17
+    ];
     final avg = Float64List(12);
     for (final c in chroma) {
       for (var i = 0; i < 12; i++) {
@@ -1649,7 +1849,20 @@ class Analyzer {
     }
     var best = -2.0;
     var bestName = 'C major';
-    const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const names = [
+      'C',
+      'C#',
+      'D',
+      'D#',
+      'E',
+      'F',
+      'F#',
+      'G',
+      'G#',
+      'A',
+      'A#',
+      'B'
+    ];
     // Correlate, do not just multiply. The dot product of a raw chroma with a profile is dominated
     // by how loud the recording is and by the profiles' own scale; subtracting each mean first makes
     // the comparison about shape, which is what a key is. On GuitarSet's 180 accompaniment takes
@@ -1691,16 +1904,20 @@ class Analyzer {
 
   // ---------------------------------------------------------------- sections
 
-  List<AnalyzedSection> _sections(List<Float64List> chroma, double frameRate, List<double> beats, double beatRate) {
+  List<AnalyzedSection> _sections(List<Float64List> chroma, double frameRate,
+      List<double> beats, double beatRate) {
     if (beats.length < 8) {
-      return [AnalyzedSection(label: 'A', start: 0, end: chroma.length / frameRate)];
+      return [
+        AnalyzedSection(label: 'A', start: 0, end: chroma.length / frameRate)
+      ];
     }
     // novelty: distance between the average chroma of consecutive 4-bar windows
     const barLen = 4;
     final scores = <double>[];
     for (var i = barLen; i < beats.length - barLen; i += barLen) {
       final a = _avgChroma(chroma, frameRate, beats[i - barLen], beats[i]);
-      final b = _avgChroma(chroma, frameRate, beats[i], beats[math.min(i + barLen, beats.length - 1)]);
+      final b = _avgChroma(chroma, frameRate, beats[i],
+          beats[math.min(i + barLen, beats.length - 1)]);
       var d = 0.0;
       for (var k = 0; k < 12; k++) {
         d += (a[k] - b[k]).abs();
@@ -1733,7 +1950,8 @@ class Analyzer {
     return sections;
   }
 
-  Float64List _avgChroma(List<Float64List> chroma, double frameRate, double from, double to) {
+  Float64List _avgChroma(
+      List<Float64List> chroma, double frameRate, double from, double to) {
     final out = Float64List(12);
     final a = (from * frameRate).round();
     final b = (to * frameRate).round();
@@ -1753,12 +1971,38 @@ class Analyzer {
   }
 }
 
-const _pcNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const _pcNames = [
+  'C',
+  'C#',
+  'D',
+  'D#',
+  'E',
+  'F',
+  'F#',
+  'G',
+  'G#',
+  'A',
+  'A#',
+  'B'
+];
 
 int _pitchClassOf(String chord) {
   final m = RegExp(r'^([A-G][#b]?)').firstMatch(chord);
   if (m == null) return 0;
-  const flat = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+  const flat = [
+    'C',
+    'Db',
+    'D',
+    'Eb',
+    'E',
+    'F',
+    'Gb',
+    'G',
+    'Ab',
+    'A',
+    'Bb',
+    'B'
+  ];
   final name = m.group(1)!;
   var i = _pcNames.indexOf(name);
   if (i >= 0) return i;
@@ -1768,7 +2012,8 @@ int _pitchClassOf(String chord) {
 
 /// Whether [pc] is one of the notes of [chord] — the third, the fifth or the seventh.
 bool _isChordToneOf(int root, String chord, int pc) {
-  final quality = chord.replaceFirst(RegExp(r'^[A-G][#b]?'), '').split('/').first;
+  final quality =
+      chord.replaceFirst(RegExp(r'^[A-G][#b]?'), '').split('/').first;
   final intervals = switch (quality) {
     'm' => [3, 7],
     'dim' => [3, 6],
@@ -1831,8 +2076,10 @@ class _Fft {
         for (var k = 0; k < len ~/ 2; k++) {
           final uRe = re[i + k];
           final uIm = im[i + k];
-          final vRe = re[i + k + len ~/ 2] * curRe - im[i + k + len ~/ 2] * curIm;
-          final vIm = re[i + k + len ~/ 2] * curIm + im[i + k + len ~/ 2] * curRe;
+          final vRe =
+              re[i + k + len ~/ 2] * curRe - im[i + k + len ~/ 2] * curIm;
+          final vIm =
+              re[i + k + len ~/ 2] * curIm + im[i + k + len ~/ 2] * curRe;
           re[i + k] = uRe + vRe;
           im[i + k] = uIm + vIm;
           re[i + k + len ~/ 2] = uRe - vRe;
@@ -1871,14 +2118,19 @@ Float64List? decodeWav(Uint8List bytes, {int targetRate = 22050}) {
     }
     pos += 8 + size + (size.isOdd ? 1 : 0);
   }
-  if (channels == null || rate == null || bits == null || dataStart == null || dataLen == null) return null;
+  if (channels == null ||
+      rate == null ||
+      bits == null ||
+      dataStart == null ||
+      dataLen == null) return null;
   if (bits != 16) return null;
   final frames = dataLen ~/ (2 * channels);
   final mono = Float64List(frames);
   for (var i = 0; i < frames; i++) {
     var sum = 0.0;
     for (var c = 0; c < channels; c++) {
-      sum += bd.getInt16(dataStart + (i * channels + c) * 2, Endian.little) / 32768.0;
+      sum += bd.getInt16(dataStart + (i * channels + c) * 2, Endian.little) /
+          32768.0;
     }
     mono[i] = sum / channels;
   }

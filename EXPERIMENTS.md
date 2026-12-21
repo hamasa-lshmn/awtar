@@ -874,3 +874,29 @@ stop retaining every magnitude spectrum in `_spectra` and fold the chroma in the
 Two silent failures fixed at the same time: cancelling during decode used to be ignored (the await
 returned and the analysis started anyway), and leaving the screen mid-analysis threw the work away
 without a word (it now asks, and says what leaving costs).
+
+### 12a. Folding the chroma into the spectrum pass (Dec 21)
+
+`analyse` used to build a list of every magnitude spectrum and then read it twice (chroma, onset
+flux). On a ten-minute file that is 3,231 spectra of 4,097 bins, plus 25,800 more from the decimated
+onset pass, and nothing read any of them twice. They are now consumed where they are computed: one
+reused magnitude buffer, the chroma row built per frame by the same `_chromaRow` the list path uses,
+and the flux kept as one number per frame against the previous spectrum.
+
+Same ten-minute file, same machine, in-process:
+
+| | analysis | peak RSS |
+| --- | --- | --- |
+| frame list | 4.5 s | 630 MB |
+| folded | 4.6 s | 423 MB |
+
+Same chart either way: 403 bars, 152.0 bpm, G minor, grid confidence 0.10, same first twelve chords.
+
+The corpus is the check that the arithmetic did not move. GuitarSet accompaniment, 180 takes,
+instructed labels, shipped settings: tempo 52.8% (95/180), beat F 45.7%, frame root 70.6%
+(36,872/52,220), frame root+quality 50.8%, key root 62.8%, key+mode 38.9% — every figure identical to
+the run before the fold. The 20-file subset went from 144 ms to 106 ms per file.
+
+What is left in the 423 MB is the signal itself (a 13.2 M-sample Float32List from the decoder plus
+the Float64List the analyser wants, ~160 MB together) and a Dart heap that does not hand memory back
+to the OS. Not measured on a phone.

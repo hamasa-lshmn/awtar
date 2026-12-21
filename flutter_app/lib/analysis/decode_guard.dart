@@ -18,8 +18,8 @@ class DecodeProblem {
 /// a broken file from a broken app. Kept out of the widget so it can be run on real files.
 DecodeProblem? checkDecoded(Float32List samples, {int sampleRate = 22050}) {
   if (samples.isEmpty) {
-    return const DecodeProblem(
-        'الملف فاضي', 'الملف اللي اخترته مفيش فيه صوت. جرّب ملف تاني.');
+    return const DecodeProblem('الملف فاضي',
+        'الملف اللي اخترته فاضي، مفيش فيه أي صوت. جرّب ملف تاني.');
   }
   var peak = 0.0;
   for (final value in samples) {
@@ -28,12 +28,12 @@ DecodeProblem? checkDecoded(Float32List samples, {int sampleRate = 22050}) {
   }
   if (peak < 0.004) {
     return const DecodeProblem('الملف طلع ساكت',
-        'فك الترميز رجّع صوت ساكت، يعني الملف تالف أو فاضي. جرّب ملف تاني، أو حوّله MP3.');
+        'الملف طلع ساكت، يعني ممكن يكون تالف أو فاضي. حوّله لـ MP3 وجرّب تاني.');
   }
   if (samples.length < sampleRate) {
     return DecodeProblem(
         'الملف قصير أوي',
-        'الملف أقصر من ثانية (${(samples.length / sampleRate).toStringAsFixed(2)} ثانية). '
+        'الملف أقصر من ثانية (${(samples.length / sampleRate).toStringAsFixed(2)} ثانية بس). '
             'اختار مقطع فيه كام ثانية على الأقل.');
   }
   return null;

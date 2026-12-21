@@ -76,8 +76,9 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
       // the same words the real failure path uses for a corrupt file, so the still shows the
       // sentence the player would actually read
       _errorTitle = err.isNotEmpty ? err[0] : 'مش عارف أقرا الملف ده';
-      _errorHint =
-          err.length > 1 ? err[1] : 'الملف تالف أو مش ملف صوتي. جرّب ملف تاني، أو حوّله MP3 أو WAV.';
+      _errorHint = err.length > 1
+          ? err[1]
+          : 'الملف تالف أو مش ملف صوتي. حوّله لـ MP3 أو WAV وجرّب تاني.';
     }
   }
 
@@ -151,14 +152,14 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
       final mime = info['mime'] as String?;
       if (mime == null || mime == 'none') {
         _fail('الملف ده مش فيه صوت',
-            'الملف اللي اخترته مش فيه مسار صوت. جرّب ملف تاني.');
+            'الملف اللي اخترته مش ملف صوت، أو مش فيه صوت جواه. جرّب ملف تاني.');
         return;
       }
       format = friendlyFormat(mime);
     } catch (e) {
       if (!mounted || _stage == _Stage.cancelled) return;
       _fail('مش عارف أقرا الملف ده',
-          'الملف تالف أو مش ملف صوتي. جرّب ملف تاني، أو حوّله MP3 أو WAV.');
+          'الملف تالف أو مش ملف صوتي. حوّله لـ MP3 أو WAV وجرّب تاني.');
       return;
     }
     if (!mounted || _stage == _Stage.cancelled) return;
@@ -170,8 +171,8 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
       samples = await PlatformAudio.decodePcm(path);
     } catch (e) {
       if (!mounted || _stage == _Stage.cancelled) return;
-      _fail('مش قادر أفك ترميز الملف ده',
-          'الصيغة ($format) مش مدعومة على الموبايل ده، أو الملف تالف. جرّب MP3 أو M4A أو WAV.');
+      _fail('مش عارف أفتح الصيغة دي',
+          'الصيغة ($format) مش مدعومة على الموبايل ده، أو الملف تالف. حوّله لـ MP3 أو M4A أو WAV وجرّب تاني.');
       return;
     }
     if (!mounted || _stage == _Stage.cancelled) return;
@@ -189,7 +190,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
       _stage = _Stage.analysing;
       // a long file says so while it works, instead of looking stuck
       _detail = minutes >= 4
-          ? 'ملف طويل (${minutes.toStringAsFixed(1)} دقيقة) — التحليل شغال، سيب التطبيق مفتوح'
+          ? 'ملف طويل (${minutes.toStringAsFixed(1)} دقيقة). التحليل شغال، سيب التطبيق مفتوح'
           : 'بدور على النبض…';
       _progress = 0.5;
     });
