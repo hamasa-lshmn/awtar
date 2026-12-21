@@ -195,6 +195,7 @@ void main(List<String> args) {
     final hopEnv = int.tryParse(Platform.environment['HOP'] ?? '');
   final smoothEnv = int.tryParse(Platform.environment['SMOOTH'] ?? '');
   if (smoothEnv != null) Analyzer.chromaSmooth = smoothEnv;
+  if (Platform.environment['DECOUPLE'] == '1') Analyzer.decoupledOnsets = true;
   final analyzer = (winEnv == null && hopEnv == null)
       ? Analyzer()
       : Analyzer(win: winEnv ?? 4096, hop: hopEnv ?? 512);

@@ -715,3 +715,31 @@ cheap (an 11 kHz pass for onsets only) before it could ship.
 
 Nothing changed in the app for this section: 4096 stays shipped, `chromaSmooth` is in with the
 measurement beside it, and the build on the release is unchanged.
+
+### 10m. Decoupled: onsets at 11 kHz, chroma at 372 ms. Ships (Dec 21)
+
+The two stages were fighting over one knob, so they were separated: the onset envelope is taken from
+a decimated copy of the audio (11.025 kHz, 1024 window = 93 ms, 256 hop = 23 ms), which is cheap
+because an onset envelope needs nothing above 5.5 kHz, and the chroma keeps 8192 at a 4096 hop - the
+cheapest and best chroma measured in 10l.
+
+On all 180 GuitarSet accompaniment takes, against what shipped yesterday:
+
+| | shipped (4096/512) | decoupled (8192/4096 chroma, 11 kHz onsets) |
+| --- | --- | --- |
+| cost per 22.3 s take | 317 ms | **146 ms** |
+| tempo within 4% | 50.6% (91/180) | **52.8% (95/180)** |
+| frame-level root | 65.8% | **70.6% (36,864/52,220)** |
+| frame-level root+quality | 46.0% | **50.9%** |
+| key root | 50.6% | **62.8%** |
+| key root and mode | 27.8% | **38.9%** |
+
+Held out 30 files (player 05, never used for tuning): tempo 73.3% (unchanged), frame root 57.2% ->
+60.8%, root+quality 40.2% -> 44.1%, key root 53.3% -> 60.0%, key root+mode 23.3% -> 33.3%.
+
+Every target moved the right way and the whole thing got cheaper: 146 ms per take is 0.39 s per
+minute of audio, so a three-minute file is about 1.2 s on this machine and - an estimate, not a
+measurement - about 6 s on a phone five times slower. That is well inside the fifteen-second line.
+
+Shipped: `Analyzer` win 8192, hop 4096, `decoupledOnsets` on, energy gate 0.2. The demo assets were
+regenerated (8 bars, 89.1 bpm, C major, C G Am F Em G Am7 Am) and 112 tests pass.

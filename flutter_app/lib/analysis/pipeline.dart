@@ -151,7 +151,7 @@ class GridSignal {
 }
 
 class Analyzer {
-  Analyzer({this.sampleRate = 22050, this.hop = 512, this.win = 4096});
+  Analyzer({this.sampleRate = 22050, this.hop = 4096, this.win = 8192});
 
   final int sampleRate;
   final int hop;
@@ -221,19 +221,36 @@ class Analyzer {
     }
 
     final frameRate = sampleRate / hop;
-    final onsets = _onsetEnvelope(frames);
+    // the onset envelope: at the same frames as the chroma, or from a cheaper decimated pass
+    late final List<double> onsets;
+    late final double onsetRate;
+    if (decoupledOnsets) {
+      final half = Float64List((pcm.length + 1) ~/ 2);
+      for (var i = 0; i < half.length; i++) {
+        final a = 2 * i;
+        final b = a + 1;
+        half[i] = b < pcm.length ? 0.5 * (pcm[a] + pcm[b]) : pcm[a];
+      }
+      final onsetAnalyzer = Analyzer(
+          sampleRate: sampleRate ~/ 2, hop: onsetHop, win: onsetWin);
+      onsets = _onsetEnvelope(onsetAnalyzer.spectra(half));
+      onsetRate = onsetAnalyzer.sampleRate / onsetAnalyzer.hop;
+    } else {
+      onsets = _onsetEnvelope(frames);
+      onsetRate = frameRate;
+    }
     final chroma = _chroma(frames, fft);
 
     // The tempo the autocorrelation likes, and the half-tempo candidate. Between them the one whose
     // bar lines the chord changes actually land on wins; periodicity alone cannot tell a slow bar
     // from two fast ones, and choosing on periodicity alone halved seven of the guitar pieces.
-    final candidates = _tempoCandidates(onsets, frameRate);
+    final candidates = _tempoCandidates(onsets, onsetRate);
     var bpm = candidates.first;
-    var beats = _trackBeats(onsets, frameRate, bpm);
+    var beats = _trackBeats(onsets, onsetRate, bpm);
     var chords = _chords(chroma, _bassFrames, beats, frameRate);
     var fit = _gridFit(chords, beats);
     for (final candidate in candidates.skip(1)) {
-      final cBeats = _trackBeats(onsets, frameRate, candidate);
+      final cBeats = _trackBeats(onsets, onsetRate, candidate);
       final cChords = _chords(chroma, _bassFrames, cBeats, frameRate);
       final cFit = _gridFit(cChords, cBeats);
       if (cFit > fit + 0.05) {
@@ -715,6 +732,14 @@ class Analyzer {
   /// Smooth the chroma across this many frames either side before the templates read it. Zero keeps
   /// every frame as measured. A longer analysis window averages the same way, and this is cheaper.
   static int chromaSmooth = 0;
+
+  /// Decouple the two stages that were fighting over one knob. The chroma wants a long window for
+  /// frequency resolution; the onset envelope wants a fine hop for timing. On, the onsets are taken
+  /// from a decimated copy of the audio at [onsetWin]/[onsetHop], which is cheap because an onset
+  /// envelope needs nothing above 5.5 kHz, and the chroma keeps the coarse (win, hop) pair.
+  static bool decoupledOnsets = true;
+  static int onsetWin = 1024;
+  static int onsetHop = 256;
   static int bassHighestMidi = 55; // G3: the register a chord's root lives in
   /// Measured on the rendered corpus: rewarding the bass and penalising a foreign bass note made
   /// things worse (51.1% root before, 48.5% after), because the chord built on the bass note is
