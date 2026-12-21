@@ -192,7 +192,12 @@ void main(List<String> args) {
     final pcm = decodeWav(f.readAsBytesSync());
     if (pcm == null) continue;
     final sw = Stopwatch()..start();
-    final analyzer = winEnv == null ? Analyzer() : Analyzer(win: winEnv);
+    final hopEnv = int.tryParse(Platform.environment['HOP'] ?? '');
+  final smoothEnv = int.tryParse(Platform.environment['SMOOTH'] ?? '');
+  if (smoothEnv != null) Analyzer.chromaSmooth = smoothEnv;
+  final analyzer = (winEnv == null && hopEnv == null)
+      ? Analyzer()
+      : Analyzer(win: winEnv ?? 4096, hop: hopEnv ?? 512);
     var r = analyzer.analyse(pcm);
     if (kc) {
       // the key the app itself read, then the chord stage held to that key's chords

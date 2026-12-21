@@ -711,6 +711,10 @@ class Analyzer {
 
   /// How many frames the tie-break moved, for the measurement harness.
   static int relativeBassFlips = 0;
+
+  /// Smooth the chroma across this many frames either side before the templates read it. Zero keeps
+  /// every frame as measured. A longer analysis window averages the same way, and this is cheaper.
+  static int chromaSmooth = 0;
   static int bassHighestMidi = 55; // G3: the register a chord's root lives in
   /// Measured on the rendered corpus: rewarding the bass and penalising a foreign bass note made
   /// things worse (51.1% root before, 48.5% after), because the chord built on the bass note is
@@ -833,6 +837,34 @@ class Analyzer {
 
   /// The first chroma: every bin credited to the fundamentals it could belong to. Kept so the
   /// measurement harness can compare the two on the same audio; [candidateFold] picks which runs.
+  /// The chroma averaged with its neighbours: the same smearing a longer window would give, at the
+  /// cost of a few adds per frame instead of a longer FFT.
+  List<Float64List> _smooth(List<Float64List> chroma) {
+    if (chromaSmooth <= 0 || chroma.length < 3) return chroma;
+    final k = chromaSmooth;
+    final out = <Float64List>[];
+    for (var i = 0; i < chroma.length; i++) {
+      final acc = Float64List(12);
+      var w = 0.0;
+      for (var d = -k; d <= k; d++) {
+        final j = i + d;
+        if (j < 0 || j >= chroma.length) continue;
+        final weight = 1.0 - (d.abs() / (k + 1));
+        for (var pc = 0; pc < 12; pc++) {
+          acc[pc] += chroma[j][pc] * weight;
+        }
+        w += weight;
+      }
+      if (w > 0) {
+        for (var pc = 0; pc < 12; pc++) {
+          acc[pc] /= w;
+        }
+      }
+      out.add(acc);
+    }
+    return out;
+  }
+
   List<Float64List> _chromaByBin(List<Float64List> frames) {
     final binHz = sampleRate / win;
     final out = <Float64List>[];
@@ -894,7 +926,7 @@ class Analyzer {
   }
 
   List<Float64List> _chroma(List<Float64List> frames, _Fft fft) {
-    if (!candidateFold) return _chromaByBin(frames);
+    if (!candidateFold) return _smooth(_chromaByBin(frames));
     final out = <Float64List>[];
     final bass = <Float64List>[];
     final table = _fold(frames.isEmpty ? win ~/ 2 : frames.first.length);

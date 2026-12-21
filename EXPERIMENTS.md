@@ -681,3 +681,37 @@ numbers still in place.
 
 Worth recording alongside: at 4096 the major-third bucket is **107**, down from 192 at 2048. The
 window change did most of what the tie-break was meant to do.
+
+### 10l. Getting the long window cheaper: three attempts (Dec 21)
+
+The 372 ms window (8192 at a 512 hop) gave frame root 75.5% / exact 55.9% on the first 90 takes and
+cost 665 ms per take. Three ways to get that averaging for less, all on the 180, all at the shipped
+energy gate:
+
+| variant | cost per 22.3 s take | frame root | frame exact | key root | key root+mode | tempo |
+| --- | --- | --- | --- | --- | --- | --- |
+| shipped: 4096 at hop 512 | 317 ms | 65.8% | 46.0% | 50.6% | 27.8% | 50.6% |
+| A: 8192 at hop 4096 | **84 ms** | 67.6% | 48.7% | 62.8% | 38.9% | **11.1%** |
+| B: 4096 at hop 512, chroma smoothed +/-2 frames | 320 ms | 65.9% | 45.9% | 50.6% | 27.8% | 50.6% |
+| C: 8192 at hop 1024 | 336 ms | **68.5%** | **49.3%** | 61.7% | 38.3% | 40.6% |
+
+What this says:
+
+- **Smoothing the chroma does nothing** (B, 65.9% against 65.8%). The long window's advantage is
+  **frequency resolution**, not temporal averaging: at 8192 the bins are 2.7 Hz apart instead of
+  5.4 Hz, which is what separates the low partials of a guitar chord. A smoothing pass cannot
+  reproduce that.
+- The cheap A gets the best chroma at a quarter of the cost, but the onset envelope is built from
+  the same frames, and at a 4096 hop its resolution is gone: tempo collapses from 50.6% to 11.1%.
+- C keeps the chroma gain at the same cost as the shipped setting and only halves the tempo accuracy
+  (50.6% -> 40.6%), because the onset envelope is still too coarse at a 1024 hop.
+
+So the honest state: the chroma wants a long window and the tempo wants a fine hop, and they are
+currently the same knob. Decoupling them - onsets at a fine hop, chroma at a long window - is the
+next experiment, and it costs roughly the sum of the two: about 500 ms per take here, which is
+1.35 s per minute of audio, or about 20 s for a three-minute file on a phone five times slower than
+this machine. That is over the fifteen-second line, so it would need the onset pass to be made
+cheap (an 11 kHz pass for onsets only) before it could ship.
+
+Nothing changed in the app for this section: 4096 stays shipped, `chromaSmooth` is in with the
+measurement beside it, and the build on the release is unchanged.
