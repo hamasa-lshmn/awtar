@@ -44,6 +44,7 @@ class SongScreen extends StatefulWidget {
     this.initialTab,
     this.initialBeatsPerBar = 4,
     this.initialDownbeat = 0,
+    this.gridConfidenceOverride,
   });
 
   final bool revealOnStart;
@@ -52,6 +53,10 @@ class SongScreen extends StatefulWidget {
   /// a player changes the grid from the sheet's own header.
   final int initialBeatsPerBar;
   final int initialDownbeat;
+
+  /// Only the deterministic screenshot start (AWTAR_START=gridwarning) sets this, to show the sheet
+  /// when the analysis is unsure of the grid. A player sees the value the analysis computed.
+  final double? gridConfidenceOverride;
 
   /// An analysed file, when the screen is opened from the analyser. Null means the demo asset.
   final SongAnalysis? initialSong;
@@ -664,6 +669,9 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
                           onKey: _chooseKey,
                           onKeyReset: _keyOverride == null ? null : _chooseKey,
                           gridLabel: 'بار $_beatsPerBar',
+                          gridUnsure: (widget.gridConfidenceOverride ??
+                                  song.tempoConfidence) <
+                              0.45,
                           onTempo: () => setState(() {
                             // tap to change the reading: four to the bar, then twice as long, then
                             // half as long, then back. Tapping, because a guitarist counts by ear.
@@ -774,6 +782,7 @@ class _Notebook extends StatelessWidget {
     required this.onKey,
     required this.onKeyReset,
     required this.gridLabel,
+    required this.gridUnsure,
     required this.onTempo,
     required this.onDownbeat,
     required this.pageCtrl,
@@ -823,6 +832,10 @@ class _Notebook extends StatelessWidget {
   /// The grid control: the reading the sheet is counting in, a tap to change it, and a step for the
   /// first downbeat. On the sheet's own header, because the sheet is where the player sees it wrong.
   final String gridLabel;
+
+  /// True when the analysis is not sure of the beat grid, so the sheet says so instead of printing
+  /// a wrong grid quietly.
+  final bool gridUnsure;
   final VoidCallback onTempo;
   final ValueChanged<int> onDownbeat;
   final PageController pageCtrl;
@@ -1009,6 +1022,25 @@ class _Notebook extends StatelessWidget {
                           color: kInkSoft)),
                 ],
               ),
+              if (gridUnsure)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Row(
+                    children: [
+                      const Text('✳',
+                          style: TextStyle(fontSize: 9, color: kAccent, height: 1.2)),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          'الشبكة مش واضحة — دوس على النبضة وظبّطها بأذنك',
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontFamily: 'PlexArabic', fontSize: 9.5, color: kAccent),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               if (overrideActive)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),

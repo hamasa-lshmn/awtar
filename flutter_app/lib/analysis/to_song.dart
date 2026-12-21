@@ -14,7 +14,7 @@ SongAnalysis toSongAnalysis(AnalysisResult r, {required String title}) {
     duration: r.duration,
     bpm: r.bpm,
     tempoStable: true,
-    tempoConfidence: 0.7,
+    tempoConfidence: r.gridConfidence,
     beats: r.beats,
     bars: [
       for (final b in r.bars)

@@ -14,6 +14,7 @@ class AnalysisResult {
     required this.beats,
     required this.bars,
     required this.keyName,
+    required this.gridConfidence,
     required this.sections,
     required this.duration,
     required this.rms,
@@ -24,6 +25,11 @@ class AnalysisResult {
   final List<double> beats;
   final List<AnalyzedBar> bars;
   final String keyName;
+
+  /// How clearly one beat period won the autocorrelation: 1 when the runner-up is far behind, 0
+  /// when a second period is as strong as the first. The sheet uses it to say the grid is unsure
+  /// rather than quietly printing a wrong one.
+  final double gridConfidence;
   final List<AnalyzedSection> sections;
   final double duration;
 
@@ -214,6 +220,7 @@ class Analyzer {
           beats: const [],
           bars: const [],
           keyName: 'C major',
+          gridConfidence: 0.0,
           sections: const [],
           duration: duration,
           rms: const [],
@@ -285,6 +292,7 @@ class Analyzer {
 
     return AnalysisResult(
       bpm: bpm,
+      gridConfidence: (1.0 - _tempoPeakRatio).clamp(0.0, 1.0),
       beats: beats,
       bars: bars,
       keyName: key,
@@ -346,6 +354,20 @@ class Analyzer {
         bestLag = lag;
       }
     }
+    // the runner-up: the strongest period at least 15% away from the winner
+    var second = 0.0;
+    for (var lag = minLag; lag <= maxLag; lag++) {
+      if ((lag - bestLag).abs() < bestLag * 0.15) continue;
+      final bpm = 60 * frameRate / lag;
+      final prior = math.exp(-0.5 * math.pow(math.log(bpm / 110.0) / 0.6, 2).toDouble());
+      var sum = 0.0;
+      for (var i = 0; i + lag < onsets.length; i++) {
+        sum += onsets[i] * onsets[i + lag];
+      }
+      final score = sum * prior;
+      if (score > second) second = score;
+    }
+    _tempoPeakRatio = best <= 0 ? 1.0 : (second / best).clamp(0.0, 1.0);
     final out = <double>[60 * frameRate / bestLag];
     final slowLag = bestLag * 2;
     if (tempoSlowCandidate && slowLag <= maxLag) {
@@ -728,6 +750,9 @@ class Analyzer {
 
   /// How many frames the tie-break moved, for the measurement harness.
   static int relativeBassFlips = 0;
+
+  /// The runner-up period's strength as a share of the winner's, from the last analysis.
+  double _tempoPeakRatio = 1.0;
 
   /// Smooth the chroma across this many frames either side before the templates read it. Zero keeps
   /// every frame as measured. A longer analysis window averages the same way, and this is cheaper.

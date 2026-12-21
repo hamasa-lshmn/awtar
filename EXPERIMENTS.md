@@ -791,3 +791,34 @@ envelope itself is dense.
 
 Stopped there, as instructed: the manual control carries the third of files the detector gets wrong.
 Harness kept as `tools/grid_probe.dart` with these numbers beside it.
+
+### 10p. A melody over the chords, and a sheet that says when it is unsure (Dec 21)
+
+**The mix number.** GuitarSet records a solo take and an accompaniment take of the same performance
+against the same chart. Summing them gives one guitar plus one melody line - the closest thing in
+this corpus to a real song. Summed all 180 pairs sample by sample and measured at the shipped
+settings:
+
+| | accompaniment alone | guitar + melody |
+| --- | --- | --- |
+| frame-level root | 70.6% | **66.2%** (34,640/52,353) |
+| frame-level root+quality | 50.9% | **47.5%** |
+| key root | 62.8% | **66.1%** |
+| key root and mode | 38.9% | **39.4%** |
+| tempo within 4% | 52.8% | **62.2%** (112/180) |
+
+A melody costs about four points of chord root and a point of exact, and it *helps* the tempo by ten
+points, because the melodic line adds attacks the pulse can lock onto. This is one guitar and one
+melody line summed; it is not a produced mix, and it says nothing about drums, bass or a vocal.
+
+**The sheet says when it is unsure.** The pipeline now reports a grid confidence: the runner-up beat
+period's strength as a share of the winner's, inverted (1.0 when nothing else comes close, 0.0 when a
+second period is as strong). It is carried to the sheet, and when it is under 0.45 the header prints
+one sentence under the grid control, in his words: "الشبكة مش واضحة — دوس على النبضة وظبّطها بأذنك".
+Above the threshold it prints nothing. The demo's own analysis scores 0.675, so a normal file stays
+quiet; the still `/downloads/grid-warning-390.png` is a forced low-confidence state of the demo song,
+because a low-confidence file cannot be loaded into the web still.
+
+Defect visible in that still and not yet fixed: the first bar prints `C Cmaj7 C` - the chord flickers
+inside the bar at the new settings. Adjacent identical chords merge, but a short maj7 between two Cs
+does not. Absorbing a sub-beat segment into its neighbour inside a bar is the fix, and it is next.

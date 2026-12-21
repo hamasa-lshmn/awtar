@@ -114,7 +114,7 @@ Map<String, dynamic> _songJson(AnalysisResult r,
     'duration': d3(r.duration),
     'bpm': double.parse(r.bpm.toStringAsFixed(1)),
     'tempoStable': true,
-    'tempoConfidence': 0.7,
+    'tempoConfidence': r.gridConfidence,
     'beats': r.beats.map(d3).toList(),
     'downbeatPhase': 0,
     'bars': [

@@ -102,6 +102,11 @@ class _RootState extends State<_Root> {
       final n = int.tryParse(_start.substring(3));
       if (n != null && n >= 1 && n <= 5) return EarScreen(startLevel: n);
     }
+    if (_start == 'gridwarning') {
+      // the sheet when the analysis is unsure of the grid: a forced state of the demo song, for the
+      // still that shows the sentence in place
+      return const SongScreen(gridConfidenceOverride: 0.2);
+    }
     if (_start == 'grid') {
       // the demo on a grid the player set: bars twice as long, first downbeat two beats in
       return const SongScreen(initialBeatsPerBar: 8, initialDownbeat: 2);
