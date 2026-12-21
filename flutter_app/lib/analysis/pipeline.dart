@@ -703,6 +703,14 @@ class Analyzer {
   /// harmony worth naming - a decay tail, a gap between strums - and are zeroed rather than
   /// labelled. Zero keeps every frame.
   static double chromaEnergyGate = 0.2;
+
+  /// Break a chord-versus-its-relative tie on the bass, and only there. The rival has to be within
+  /// this share of the leading score for the bass to be the deciding evidence.
+  static bool relativeBassTieBreak = false;
+  static double relativeTieBreakShare = 0.90;
+
+  /// How many frames the tie-break moved, for the measurement harness.
+  static int relativeBassFlips = 0;
   static int bassHighestMidi = 55; // G3: the register a chord's root lives in
   /// Measured on the rendered corpus: rewarding the bass and penalising a foreign bass note made
   /// things worse (51.1% root before, 48.5% after), because the chord built on the bass note is
@@ -1327,6 +1335,40 @@ class Analyzer {
           }
         }
         scores[i][c] = score * priors[c];
+      }
+    }
+    // A chord and its relative major or minor share two notes and differ by the third, so on a
+    // guitar - where the open strings ring on - the evidence genuinely fits both: a C shape rings A
+    // and reads as Am. The bass does not ring by accident; the lowest note of a C shape is C. So
+    // when the two leading candidates are such a pair, the bass decides, and only then.
+    if (relativeBassTieBreak) {
+      for (var i = 0; i < n; i++) {
+        final bassPc = bassPerBeat[i];
+        if (bassPc < 0) continue;
+        var best = -1;
+        var bestScore = -1e18;
+        for (var c = 0; c < names.length; c++) {
+          if (scores[i][c] > bestScore) {
+            bestScore = scores[i][c];
+            best = c;
+          }
+        }
+        if (best < 0) continue;
+        var rival = -1;
+        var rivalScore = -1e18;
+        for (var c = 0; c < names.length; c++) {
+          final d = (roots[c] - roots[best] + 12) % 12;
+          if (d != 3 && d != 9) continue;
+          if (scores[i][c] > rivalScore) {
+            rivalScore = scores[i][c];
+            rival = c;
+          }
+        }
+        if (rival < 0 || roots[rival] != bassPc) continue;
+        // only a real tie: the rival has to be close enough that the bass is the deciding evidence
+        if (rivalScore < relativeTieBreakShare * bestScore) continue;
+        scores[i][rival] = bestScore * 1.001;
+        relativeBassFlips++;
       }
     }
     final path = _decode(scores);

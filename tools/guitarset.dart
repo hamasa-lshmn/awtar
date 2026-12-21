@@ -126,6 +126,9 @@ void main(List<String> args) {
   final gate = double.tryParse(Platform.environment['GATE'] ?? '');
   if (gate != null) Analyzer.chromaEnergyGate = gate;
   if (Platform.environment['FOLD'] == '1') Analyzer.candidateFold = true;
+  if (Platform.environment['TIEBREAK'] == '1') Analyzer.relativeBassTieBreak = true;
+  final tbShare = double.tryParse(Platform.environment['TIESHARE'] ?? '');
+  if (tbShare != null) Analyzer.relativeTieBreakShare = tbShare;
   final sn = double.tryParse(Platform.environment['SNAP'] ?? '');
   if (sn != null) Analyzer.boundarySnapWindow = sn;
   final sd = double.tryParse(Platform.environment['SEVENTHDROP'] ?? '');
@@ -189,7 +192,7 @@ void main(List<String> args) {
     final pcm = decodeWav(f.readAsBytesSync());
     if (pcm == null) continue;
     final sw = Stopwatch()..start();
-    final analyzer = Analyzer(win: winEnv ?? 2048);
+    final analyzer = winEnv == null ? Analyzer() : Analyzer(win: winEnv);
     var r = analyzer.analyse(pcm);
     if (kc) {
       // the key the app itself read, then the chord stage held to that key's chords
@@ -533,5 +536,6 @@ void main(List<String> args) {
   stdout.writeln('  chord   root ${pct(hRoot, hChord)} ($hRoot/$hChord), exact ${pct(hExact, hChord)}');
   stdout.writeln('  key     root ${pct(hKeyRoot, hN)}, root and mode ${pct(hKeyMode, hN)}');
   stdout.writeln('');
+  stdout.writeln('tie-break moved ${Analyzer.relativeBassFlips} frames');
   stdout.writeln('per-file rows: /tmp/guitarset_rows.csv');
 }

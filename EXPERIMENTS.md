@@ -656,3 +656,28 @@ shipped settings (window 4096, energy gate 0.2), constraint taken from the app's
 It is worse, not better. Filtering by the wrong key is not a small error - it makes the right chord
 unreachable - so a constraint only pays when the key is nearly always right, and half is not nearly
 always. Left off.
+
+### 10k. The bass tie-break: built, measured, null (Dec 21)
+
+The relative major/minor confusion is a genuine tie - a C shape rings A, C and E, so the evidence
+fits both C and Am - and the bass does not ring by accident. So: when the two leading candidates are
+a chord and its relative, and the bass pitch class is the rival's root, the rival wins. Only there,
+nothing global. Measured at the shipped settings on all 180:
+
+| tie-break share | frames moved | frame root | frame exact |
+| --- | --- | --- | --- |
+| off | - | 65.8% | 46.0% |
+| 0.90 | 66 | 65.8% | 46.0% |
+| 0.60 | 272 | 65.7% | 45.8% |
+
+A no-op at 0.9 and slightly worse at 0.6. Two reasons, and both are worth knowing: the bass pitch
+class is rarely the relative's root (66 frames out of ~52,000 even at the loose share), and where it
+is, the flip does not improve the answer. That matches the earlier finding that a global bass bonus
+was a wash (10c): on this material the lowest sounding note is not a better root signal than the
+whole chroma is.
+
+`relativeBassTieBreak` ships off, with the counters (`relativeBassFlips`) that produced these
+numbers still in place.
+
+Worth recording alongside: at 4096 the major-third bucket is **107**, down from 192 at 2048. The
+window change did most of what the tie-break was meant to do.
