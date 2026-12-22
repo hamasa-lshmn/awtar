@@ -424,16 +424,12 @@ class _ReferenceScreenState extends State<ReferenceScreen>
   }
 
   /// The scale's own notes from the chosen root, the way he would say them.
-  String _scaleNotes(Scale s) {
-    final pcs = s.pitchClassesFrom(_root);
-    // the row has one line and the whole scale on it, so the list carries the spoken name; the
-    // chips below carry both names, which is where he reads one note against the sheet's letters
-    return pcs.map((pc) => noteNamesAr[pc]).join(' · ');
-  }
+  String _scaleNotes(Scale s) => spelledNotesAr(s, _root).join(' · ');
 
   Widget _scalesTab() {
     final scale = _scale;
     final pcs = scale.pitchClassesFrom(_root);
+    final degrees = spelledDegrees(scale, _root);
     return ListView(
       padding: const EdgeInsets.fromLTRB(22, 12, 22, 40),
       children: [
@@ -462,7 +458,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                             width: _root == pc ? 1.5 : 1),
                         borderRadius: BorderRadius.circular(3),
                       ),
-                      child: Text(noteNamesAr[pc],
+                      child: Text('${noteNamesAr[pc]} ${noteNamesEn[pc]}',
                           style: TextStyle(
                               fontFamily: 'PlexArabic',
                               fontSize: 11,
@@ -477,7 +473,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
         // the scale list
         const Padding(
           padding: EdgeInsets.only(bottom: 8),
-          child: Text('كل سطر: نغمات السلم. والخطوة بين كل نغمة مكتوبة جنبها: كاملة أو نص',
+          child: Text('كل سطر: نغمات السلم، وبعدها خطواته: ك كاملة، ن نص، والرقم خطوة أكبر من الكاملة',
               style: TextStyle(
                   fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
         ),
@@ -493,30 +489,51 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                     width: _scaleId == s.id ? 1.4 : 1),
                 borderRadius: BorderRadius.circular(3),
               ),
-              child: Row(
+              // two short lines: the name gives way if it must, the notes never do, and the step
+              // pattern sits beside them the way it is written on paper (ك ك ن ك ك ك ن)
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(s.nameAr,
-                      style: TextStyle(
-                          fontFamily: 'Amiri',
-                          fontWeight: FontWeight.w700,
-                          fontSize: 18,
-                          color: _scaleId == s.id ? kInk : kInkSoft)),
-                  const SizedBox(width: 8),
-                  Text(s.nameEn,
-                      style: const TextStyle(
-                          fontFamily: 'PlexArabic',
-                          fontSize: 10,
-                          color: kInkSoft)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(_scaleNotes(s),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.left,
-                        style: const TextStyle(
-                            fontFamily: 'PlexArabic',
-                            fontSize: 10.5,
-                            color: kInkSoft)),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(s.nameAr,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontFamily: 'Amiri',
+                                fontWeight: FontWeight.w700,
+                                fontSize: 18,
+                                color: _scaleId == s.id ? kInk : kInkSoft)),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(s.nameEn,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.left,
+                            style: const TextStyle(
+                                fontFamily: 'PlexArabic',
+                                fontSize: 10,
+                                color: kInkSoft)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Text(_scaleNotes(s),
+                          style: const TextStyle(
+                              fontFamily: 'PlexArabic',
+                              fontSize: 11,
+                              color: kInk)),
+                      const Spacer(),
+                      Text(s.patternAr,
+                          style: TextStyle(
+                              fontFamily: 'PlexArabic',
+                              fontSize: 10,
+                              color: kInk.withValues(alpha: 0.55))),
+                    ],
                   ),
                 ],
               ),
@@ -578,7 +595,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text('${noteNamesAr[pcs[i]]} ${noteNamesEn[pcs[i]]}',
+                      Text('${degrees[i].$1} ${degrees[i].$2}',
                           style: TextStyle(
                               fontFamily: 'PlexArabic',
                               fontSize: 12,

@@ -40,7 +40,7 @@ class Scale {
 
   /// The pattern in tones and semitones, in Arabic and in the W/H notation.
   /// The Arabic key: ك = خطوة كاملة، ن = نص خطوة. Latin letters (W/H) are only for source and tests.
-  String get patternAr => steps.map((s) => s == 2 ? 'ك' : (s == 1 ? 'ن' : '$s')).join(' · ');
+  String get patternAr => steps.map((s) => s == 2 ? 'ك' : (s == 1 ? 'ن' : '$s')).join(' ');
   String get patternWh => steps.map((s) => s == 2 ? 'W' : (s == 1 ? 'H' : 'A')).join(' ');
 }
 
@@ -75,3 +75,51 @@ List<String> scaleNoteNames(Scale scale, int root) =>
 
 List<String> scaleNoteNamesEn(Scale scale, int root) =>
     scale.pitchClassesFrom(root).map((pc) => noteNamesEn[pc]).toList();
+
+/// The letters behind the note names, so a scale can be spelled by letter instead of by the
+/// nearest sharp. C harmonic minor is C D E♭ F G A♭ B; naming each degree by its pitch class alone
+/// gave C D D♯ F G G♯ B, which repeats a letter, skips two, and is not how the scale is written.
+const _lettersEn = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+const _lettersAr = ['دو', 'ري', 'مي', 'فا', 'صول', 'لا', 'سي'];
+const _naturalPcs = [0, 2, 4, 5, 7, 9, 11];
+
+/// How the root itself is spelled: the sharp names the root picker shows.
+const _rootSpelling = <int, (int, int)>{
+  0: (0, 0), 1: (0, 1), 2: (1, 0), 3: (1, 1), 4: (2, 0), 5: (3, 0),
+  6: (3, 1), 7: (4, 0), 8: (4, 1), 9: (5, 0), 10: (5, 1), 11: (6, 0),
+};
+
+String _accidental(int offset) {
+  switch (offset) {
+    case 1:
+      return '♯';
+    case -1:
+      return '♭';
+    case 2:
+      return '♯♯';
+    case -2:
+      return '♭♭';
+    default:
+      return '';
+  }
+}
+
+/// The scale's degrees spelled by letter, in Arabic and in Latin.
+List<(String ar, String en)> spelledDegrees(Scale scale, int root) {
+  final rootSpell = _rootSpelling[root % 12]!;
+  final pcs = scale.pitchClassesFrom(root);
+  final out = <(String, String)>[];
+  for (var i = 0; i < pcs.length; i++) {
+    final letter = (rootSpell.$1 + i) % 7;
+    var diff = (pcs[i] - _naturalPcs[letter]) % 12;
+    if (diff > 6) diff -= 12;
+    if (diff < -6) diff += 12;
+    out.add(('${_lettersAr[letter]}${_accidental(diff)}',
+        '${_lettersEn[letter]}${_accidental(diff).replaceAll('♯', '#').replaceAll('♭', 'b')}'));
+  }
+  return out;
+}
+
+/// The spoken names only, for the one-line row.
+List<String> spelledNotesAr(Scale scale, int root) =>
+    spelledDegrees(scale, root).map((d) => d.$1).toList();

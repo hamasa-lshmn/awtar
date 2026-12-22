@@ -22,9 +22,10 @@ void main() {
     await tester.tap(find.text('السكيلز'));
     await tester.pumpAndSettle();
 
-    // the root picker offers all twelve notes
-    for (final name in noteNamesAr) {
-      expect(find.text(name), findsWidgets, reason: 'root $name');
+    // the root picker offers all twelve notes, Arabic and the letter together
+    for (var i = 0; i < noteNamesAr.length; i++) {
+      expect(find.text('${noteNamesAr[i]} ${noteNamesEn[i]}'), findsWidgets,
+          reason: 'root ${noteNamesAr[i]}');
     }
 
     // every scale is listed
@@ -36,11 +37,13 @@ void main() {
     expect(find.text('ماچور من دو'), findsOneWidget);
     // the pattern is still there under the chips, and the chips carry the note names with the
     // step that leads to each one
-    expect(find.textContaining('ك · ك · ن · ك · ك · ك · ن'), findsWidgets);
+    expect(find.textContaining('ك ك ن ك ك ك ن'), findsWidgets);
     expect(find.textContaining('نغمات السلم'), findsOneWidget);
-    expect(find.text('كاملة'), findsWidgets);
+    // the chips carry the note and its letter together
+    expect(find.textContaining('دو C'), findsWidgets);
+    expect(find.textContaining('ري D'), findsWidgets);
     for (final note in ['دو', 'ري', 'مي', 'فا', 'صول', 'لا', 'سي']) {
-      expect(find.text(note), findsWidgets);
+      expect(find.textContaining(note), findsWidgets);
     }
 
     // and it can be played
@@ -57,7 +60,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // pick A as the root
-    await tester.tap(find.text('لا').first);
+    await tester.tap(find.text('لا A').first);
     await tester.pumpAndSettle();
     expect(find.text('ماچور من لا'), findsOneWidget);
   });
