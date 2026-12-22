@@ -601,9 +601,11 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                               color: _litIndex == i ? kAccent : kInk)),
-                      if (i > 0) ...[
+                      // the same meaning as the row's pattern: the step out of this note, so the
+                      // tonic has no step of its own and the last chip has none either
+                      if (i < pcs.length - 1) ...[
                         const SizedBox(width: 4),
-                        Text(_stepWord(scale.steps[i - 1]),
+                        Text(_stepWord(scale.steps[i]),
                             style: const TextStyle(
                                 fontFamily: 'PlexArabic',
                                 fontSize: 9.5,
