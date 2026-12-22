@@ -137,9 +137,17 @@ List<TabNote>? _assignSlice(List<Note> notes, Tuning tuning, int? handPos) {
     _Pos? best;
     var bestCost = double.infinity;
     for (final c in cands) {
-      var cost = c.fret * 0.06 + c.s * 0.02;
+      // low positions first: a note that fits near the nut belongs there. Fret 13 for a G#4 when
+      // the same note sits at fret 4 on the top string is a tab only a machine would write.
+      var cost = c.s * 0.02;
+      cost += c.fret <= 7 ? c.fret * 0.06 : 0.42 + (c.fret - 7) * 0.12;
       if (c.fret > 0 && c.fret <= 4) cost -= 0.15;
-      if (handPos != null) cost += (c.fret - handPos).abs() * 0.22;
+      // stay near the hand, but a short jump beats climbing the neck
+      if (handPos != null) {
+        final jump = (c.fret - handPos).abs();
+        cost += jump * 0.10;
+        if (jump > 5) cost += (jump - 5) * 0.05;
+      }
       if (best == null || cost < bestCost) {
         best = c;
         bestCost = cost;
@@ -234,15 +242,18 @@ Tab buildTab(
 /// three characters per sixteenth, `|` between bars, `~` for a held note.
 String renderTabText(Tab tab) {
   final tuning = tab.tuning;
-  final grid = tab.grid;
+  // a copy: the held notes below are added while rendering, and a second export must read the same
+  final grid = <List<TabNote>?>[for (final cell in tab.grid) cell == null ? null : [...cell]];
   final bars = tab.bars;
   final cols = tab.cols;
   final lines = <String>[];
 
-  var ruler = '     ';
+  // the ruler's bar lines sit in the same column as the string lines' below it: four characters of
+  // string label, then the bar line
+  var ruler = '    |';
   for (var b = 0; b < bars; b++) {
     final num = 'M${b + 1}';
-    ruler += '|$num${' ' * (cols * 3 - num.length - 1).clamp(0, 999)}';
+    ruler += '$num${' ' * (cols * 3 - num.length).clamp(0, 999)}|';
   }
   lines.add('$ruler|');
 

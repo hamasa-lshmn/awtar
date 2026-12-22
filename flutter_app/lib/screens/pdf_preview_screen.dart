@@ -118,7 +118,14 @@ class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
                       child: AspectRatio(
                         aspectRatio: pages[i].width / pages[i].height,
                         child: DecoratedBox(
-                          decoration: BoxDecoration(border: Border.all(color: kRule)),
+                          decoration: BoxDecoration(
+                            // the sheet needs an edge: on paper-coloured ground a hairline of kRule
+                            // leaves the page floating and its top margin reads as an empty band
+                            border: Border.all(color: kInkSoft, width: 0.8),
+                            boxShadow: [
+                              BoxShadow(color: kInk.withValues(alpha: 0.10), blurRadius: 6, offset: const Offset(0, 2)),
+                            ],
+                          ),
                           child: Image.memory(pages[i].png, fit: BoxFit.cover),
                         ),
                       ),

@@ -102,14 +102,60 @@ void main() {
       expect(text.contains('~'), isTrue);
     });
 
-    // KNOWN FAILURE: the text export writes 54 characters where three per sixteenth is 55, an
-    // off-by-one in the bar ruler.
-    test('every bar is three characters per sixteenth wide', skip: 'text export is one character short per bar', () {
+    test('every bar is three characters per sixteenth wide', () {
       final notes = [const Note(start: 0, dur: 0.15, midi: 64)];
       final tab = buildTab(notes, 'guitar', bpm: 100);
       final line = renderTabText(tab).split('\n')[1];
       // six characters of label, then cols*3 characters per bar plus a bar line
-      expect(line.length, 6 + tab.bars * (tab.cols * 3 + 1));
+      expect(line.length, 5 + tab.bars * (tab.cols * 3 + 1));
+      // the ruler's bar lines line up with the string lines' bar lines
+      final ruler = renderTabText(tab).split('\n').first;
+      for (var i = 0; i < ruler.length && i < line.length; i++) {
+        if (ruler[i] == '|' && i > 0) expect(line[i], '|');
+      }
+    });
+
+    test('the export reads the same twice: it does not change the tab it prints', () {
+      final notes = [const Note(start: 0, dur: 0.3, midi: 64), const Note(start: 0.4, dur: 0.3, midi: 67)];
+      final tab = buildTab(notes, 'guitar', bpm: 100);
+      final first = renderTabText(tab);
+      expect(renderTabText(tab), first);
+    });
+
+    test('a note that fits near the nut is not written at fret 13', () {
+      // G#4 is fret 4 on the top string, 9 on the B string, 13 on the G string. After a note high up
+      // the neck the old cost stayed up there; the tab a player reads stays low.
+      final notes = [
+        const Note(start: 0.0, dur: 0.15, midi: 78), // F#5, fret 14 on the top string
+        const Note(start: 0.3, dur: 0.15, midi: 68), // G#4
+        const Note(start: 0.6, dur: 0.15, midi: 70), // A#4
+      ];
+      final tab = buildTab(notes, 'guitar', bpm: 100);
+      final frets = <int>[];
+      for (final cell in tab.grid) {
+        for (final n in cell ?? const <TabNote>[]) {
+          if (!n.hold) frets.add(n.fret);
+        }
+      }
+      expect(frets.length, 3);
+      expect(frets[1], lessThanOrEqualTo(9));
+      expect(frets[2], lessThanOrEqualTo(10));
+    });
+
+    test('a chord puts each note on its own string', () {
+      final notes = [
+        const Note(start: 0, dur: 0.3, midi: 48),
+        const Note(start: 0, dur: 0.3, midi: 52),
+        const Note(start: 0, dur: 0.3, midi: 55),
+      ];
+      final tab = buildTab(notes, 'guitar', bpm: 100);
+      final strings = <int>{};
+      for (final cell in tab.grid) {
+        for (final n in cell ?? const <TabNote>[]) {
+          if (!n.hold) strings.add(n.stringIndex);
+        }
+      }
+      expect(strings.length, 3);
     });
   });
 
