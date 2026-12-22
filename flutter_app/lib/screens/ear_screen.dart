@@ -820,7 +820,7 @@ class _EarScreenState extends State<EarScreen> {
   /// answer does not switch to Latin letters in the middle of an Arabic sentence.
   String _answerAr(String value) {
     final i = _notes.indexOf(value);
-    if (i >= 0) return noteNamesAr[i];
+    if (i >= 0) return '${noteNamesAr[i]} ${_notes[i]}';
     return value;
   }
 

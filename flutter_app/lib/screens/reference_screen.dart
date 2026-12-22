@@ -426,6 +426,8 @@ class _ReferenceScreenState extends State<ReferenceScreen>
   /// The scale's own notes from the chosen root, the way he would say them.
   String _scaleNotes(Scale s) {
     final pcs = s.pitchClassesFrom(_root);
+    // the row has one line and the whole scale on it, so the list carries the spoken name; the
+    // chips below carry both names, which is where he reads one note against the sheet's letters
     return pcs.map((pc) => noteNamesAr[pc]).join(' · ');
   }
 
@@ -505,12 +507,17 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                           fontFamily: 'PlexArabic',
                           fontSize: 10,
                           color: kInkSoft)),
-                  const Spacer(),
-                  Text(_scaleNotes(s),
-                      style: const TextStyle(
-                          fontFamily: 'PlexArabic',
-                          fontSize: 10.5,
-                          color: kInkSoft)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(_scaleNotes(s),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.left,
+                        style: const TextStyle(
+                            fontFamily: 'PlexArabic',
+                            fontSize: 10.5,
+                            color: kInkSoft)),
+                  ),
                 ],
               ),
             ),
@@ -571,10 +578,10 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(noteNamesAr[pcs[i]],
+                      Text('${noteNamesAr[pcs[i]]} ${noteNamesEn[pcs[i]]}',
                           style: TextStyle(
                               fontFamily: 'PlexArabic',
-                              fontSize: 12.5,
+                              fontSize: 12,
                               fontWeight: FontWeight.w600,
                               color: _litIndex == i ? kAccent : kInk)),
                       if (i > 0) ...[
