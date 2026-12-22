@@ -70,32 +70,44 @@ class _RootState extends State<_Root> {
     if (_start == 'reference') return const ReferenceScreen();
     if (_start == 'song') return const SongScreen();
     if (_start == 'split') {
-      return SongScreen(initialSong: splitDemoSong(), initialEnvelope: longDemoEnvelope());
+      return SongScreen(
+          initialSong: splitDemoSong(), initialEnvelope: longDemoEnvelope());
     }
     if (_start == 'long') {
-      return SongScreen(initialSong: longDemoSong(), initialEnvelope: longDemoEnvelope());
+      return SongScreen(
+          initialSong: longDemoSong(), initialEnvelope: longDemoEnvelope());
     }
     if (_start == 'key') return const SongScreen(openKeySheetOnStart: true);
-    if (_start == 'songpractice') return const SongScreen(openPracticeOnStart: true);
+    if (_start == 'songpractice')
+      return const SongScreen(openPracticeOnStart: true);
     if (_start == 'songpicker') {
-      return const SongScreen(openPracticeOnStart: true, openChordPickerOnStart: true);
+      return const SongScreen(
+          openPracticeOnStart: true, openChordPickerOnStart: true);
     }
     if (_start == 'tabaudio') return const MonoTabDemo();
     if (_start == 'ear') return const EarScreen();
     if (_start == 'earmiss') {
-      return const EarScreen(startLevel: 2, debugMisses: {'مسافة 5': 4, 'الثالثة الكبيرة': 2});
+      return const EarScreen(
+          startLevel: 2, debugMisses: {'مسافة 5': 4, 'الثالثة الكبيرة': 2});
     }
     if (_start == 'band') return const BandScreen();
     if (_start == 'pdfpreview') return const BandScreen(openPdfOnStart: true);
-    if (_start == 'pdf2') return const BandScreen(openPdfOnStart: true, debugPdfPage: 1);
-    if (_start == 'pdf3') return const BandScreen(openPdfOnStart: true, debugPdfPage: 2);
-    if (_start == 'pdf4') return const BandScreen(openPdfOnStart: true, debugPdfPage: 3);
+    if (_start == 'pdf2')
+      return const BandScreen(openPdfOnStart: true, debugPdfPage: 1);
+    if (_start == 'pdf3')
+      return const BandScreen(openPdfOnStart: true, debugPdfPage: 2);
+    if (_start == 'pdf4')
+      return const BandScreen(openPdfOnStart: true, debugPdfPage: 3);
     if (_start == 'bandloading') return const BandScreen(holdMelody: true);
     if (_start == 'tuner') return const TunerScreen();
     if (_start == 'tunernote') return const TunerScreen(debugHz: 111.4);
     if (_start == 'referencelit') return const ReferenceScreen(debugLit: 3);
-    if (_start == 'analyserunning') return const AnalyseScreen(debugStage: 'analysing');
-    if (_start == 'analysefailed') return const AnalyseScreen(debugStage: 'failed');
+    if (_start == 'maqamlit')
+      return const ReferenceScreen(debugMaqam: 'bayati');
+    if (_start == 'analyserunning')
+      return const AnalyseScreen(debugStage: 'analysing');
+    if (_start == 'analysefailed')
+      return const AnalyseScreen(debugStage: 'failed');
     if (_start == 'launch') return LaunchScreen(onDone: () {});
     if (_start == 'fontprobe') return const _FontProbe();
     if (_start.length == 4 && _start.startsWith('ear')) {
@@ -113,7 +125,8 @@ class _RootState extends State<_Root> {
     }
     if (_start == 'keyapplied') {
       // the demo read as C minor with the correction on: the chords and the shapes both change
-      return const SongScreen(initialKey: KeyOverride(root: 0, modeId: 'minor', correct: true));
+      return const SongScreen(
+          initialKey: KeyOverride(root: 0, modeId: 'minor', correct: true));
     }
     if (_start == 'keymaqam') {
       return const SongScreen(
@@ -126,7 +139,8 @@ class _RootState extends State<_Root> {
     if (_start == 'songminor' && parts.length == 2) {
       final root = int.tryParse(parts[0]);
       if (root != null) {
-        return SongScreen(initialKey: KeyOverride(root: root, modeId: parts[1]));
+        return SongScreen(
+            initialKey: KeyOverride(root: root, modeId: parts[1]));
       }
     }
     return const HomeScreen();
@@ -182,7 +196,6 @@ class _MonoTabDemoState extends State<MonoTabDemo> {
   }
 }
 
-
 /// The same digits through every face the app sets numbers in, so which face shapes them as
 /// Arabic-Indic is a thing you look at instead of a thing you guess.
 class _FontProbe extends StatelessWidget {
@@ -211,9 +224,12 @@ class _FontProbe extends StatelessWidget {
                       children: [
                         Text('$face ${size.toInt()}',
                             style: const TextStyle(
-                                fontFamily: 'TabMono', fontSize: 9, color: soft)),
+                                fontFamily: 'TabMono',
+                                fontSize: 9,
+                                color: soft)),
                         Text(sample,
-                            style: TextStyle(fontFamily: face, fontSize: size, color: ink)),
+                            style: TextStyle(
+                                fontFamily: face, fontSize: size, color: ink)),
                       ],
                     ),
                   ),
