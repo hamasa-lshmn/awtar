@@ -45,4 +45,5 @@ flutter:
     - assets/demo/band_melody.json
     - assets/demo/envelope.json
     - assets/demo/demo.wav
+    - assets/demo/mono.wav
     - assets/data/maqamat.json

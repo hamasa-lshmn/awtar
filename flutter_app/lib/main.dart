@@ -1,6 +1,11 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import 'package:flutter/services.dart' show rootBundle;
+
+import 'analysis/analyse_with_tab.dart';
+import 'analysis/pipeline.dart' show decodeWav;
+import 'analysis/to_song.dart';
 import 'screens/launch_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/reference_screen.dart';
@@ -92,6 +97,7 @@ class _RootState extends State<_Root> {
           startLevel: 2, debugMisses: {'مسافة 5': 4, 'الثالثة الكبيرة': 2});
     }
     if (_start == 'tabsheet') return const TabScreen(debugSample: true);
+    if (_start == 'analysetab') return const AnalyseTabDemo();
     if (_start == 'band') return const BandScreen();
     if (_start == 'pdfpreview') return const BandScreen(openPdfOnStart: true);
     if (_start == 'pdf2')
@@ -146,6 +152,55 @@ class _RootState extends State<_Root> {
       }
     }
     return const HomeScreen();
+  }
+}
+
+/// The analyse flow's own pipeline on a bundled take, ending in the sheet it would open.
+///
+/// Not a mock: the asset is decoded, analysed and read for a tab by the same function the phone's
+/// analyse isolate calls, and the sheet is the one the analyse screen pushes.
+class AnalyseTabDemo extends StatefulWidget {
+  const AnalyseTabDemo({super.key});
+
+  @override
+  State<AnalyseTabDemo> createState() => _AnalyseTabDemoState();
+}
+
+class _AnalyseTabDemoState extends State<AnalyseTabDemo> {
+  SongAnalysis? _song;
+  Envelope? _env;
+  MelodyTab? _tab;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final data = await rootBundle.load('assets/demo/mono.wav');
+    final pcm = decodeWav(data.buffer.asUint8List());
+    if (pcm == null || !mounted) return;
+    final out = analyseWithTab(pcm);
+    if (!mounted) return;
+    setState(() {
+      _song = toSongAnalysis(out.result, title: 'خط واحد من الملف');
+      _env = toEnvelope(out.result);
+      final tabJson = out.tab;
+      _tab = tabJson == null ? null : MelodyTab.fromJson(tabJson);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final song = _song;
+    if (song == null) return const ColoredBox(color: kPaper, child: SizedBox.expand());
+    return SongScreen(
+      initialSong: song,
+      initialEnvelope: _env,
+      initialTab: _tab,
+      initialTabOffered: _tab != null,
+    );
   }
 }
 
