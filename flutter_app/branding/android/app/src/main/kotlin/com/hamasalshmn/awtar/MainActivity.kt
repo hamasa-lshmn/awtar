@@ -192,7 +192,11 @@ class MainActivity : FlutterActivity() {
                     .take(40)
                     .ifBlank { "audio" }
                 val safeExt = if (ext.isNotEmpty() && ext.length <= 5) ext else "bin"
-                val out = File(cacheDir, "picked-${System.currentTimeMillis()}-$base.$safeExt")
+                // named by the file, not by the moment it was picked: the chord corrections and the key
+                // override are stored against the path, so the same file opened again has to land on the
+                // same name or the player's fixes are lost every time he reopens it.
+                val stamp = contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+                val out = File(cacheDir, "picked-$stamp-$base.$safeExt")
                 contentResolver.openInputStream(uri)?.use { input ->
                     out.outputStream().use { output -> input.copyTo(output) }
                 } ?: throw IllegalStateException("cannot open the chosen file")
