@@ -11,6 +11,13 @@ on:
 permissions:
   contents: write
 
+# One build at a time, in the order they were pushed. Two pushes a minute apart used to run side by
+# side, and the slower, older run uploaded its APK last: the rolling release carried a build from
+# before the fix it was supposed to carry, and the download link said nothing about it.
+concurrency:
+  group: flutter-apk
+  cancel-in-progress: false
+
 jobs:
   apk:
     runs-on: ubuntu-latest
