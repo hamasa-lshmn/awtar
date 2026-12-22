@@ -19,6 +19,7 @@ class AnalysisResult {
     required this.duration,
     required this.rms,
     required this.hopSeconds,
+    this.monophony = 0,
   });
 
   final double bpm;
@@ -37,6 +38,11 @@ class AnalysisResult {
   /// the beat react to the file that was actually analysed.
   final List<double> rms;
   final double hopSeconds;
+
+  /// The share of frames whose chroma sits mostly in one pitch class: high for a single line,
+  /// near zero for a strummed chord. It is what decides whether a tab can be read off the audio at
+  /// all, and it comes from the chroma the chord stage already computed, so it costs nothing extra.
+  final double monophony;
 }
 
 /// A stretch of a bar that holds one chord. A bar has one segment when the chord lasts the bar,
@@ -292,7 +298,8 @@ class Analyzer {
           sections: const [],
           duration: duration,
           rms: const [],
-          hopSeconds: hop / sampleRate);
+          hopSeconds: hop / sampleRate,
+          monophony: 0);
     }
 
     final frameRate = sampleRate / hop;
@@ -371,7 +378,24 @@ class Analyzer {
       duration: duration,
       rms: rms,
       hopSeconds: hop / sampleRate,
+      monophony: _monophony(chroma),
     );
+  }
+
+  /// One line or a strummed chord: the share of frames with most of their chroma in one pitch class.
+  static double _monophony(List<Float64List> chroma) {
+    if (chroma.isEmpty) return 0;
+    var dominated = 0;
+    for (final f in chroma) {
+      var total = 0.0;
+      var top = 0.0;
+      for (final v in f) {
+        total += v;
+        if (v > top) top = v;
+      }
+      if (total > 1e-9 && top / total > 0.42) dominated++;
+    }
+    return dominated / chroma.length;
   }
 
   // ---------------------------------------------------------------- onsets

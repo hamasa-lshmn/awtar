@@ -12,6 +12,7 @@ import 'screens/analyse_screen.dart';
 import 'screens/band_screen.dart';
 import 'screens/ear_screen.dart';
 import 'screens/song_screen.dart';
+import 'screens/tab_screen.dart';
 import 'screens/tuner_screen.dart';
 import 'theory/keys.dart';
 
@@ -90,6 +91,7 @@ class _RootState extends State<_Root> {
       return const EarScreen(
           startLevel: 2, debugMisses: {'مسافة 5': 4, 'الثالثة الكبيرة': 2});
     }
+    if (_start == 'tabsheet') return const TabScreen(debugSample: true);
     if (_start == 'band') return const BandScreen();
     if (_start == 'pdfpreview') return const BandScreen(openPdfOnStart: true);
     if (_start == 'pdf2')

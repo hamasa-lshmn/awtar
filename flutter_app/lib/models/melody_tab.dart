@@ -82,7 +82,9 @@ class MelodyTab {
 /// The line under the tab that says what the reading is, and how many of its notes have no attack
 /// where they start. Kept here so the screen and the tests read the same sentence.
 String tabCaveat(MelodyTab tab) {
-  final base = tab.tempoUncertain ? 'قراءة تقريبية، مش نسخ · الوزن مش مؤكد' : 'قراءة تقريبية، مش نسخ';
+  final base = tab.tempoUncertain
+      ? 'نغمة ورا نغمة من التسجيل، مش نسخة من التوزيع · الوزن مش متأكد'
+      : 'نغمة ورا نغمة من التسجيل، مش نسخة من التوزيع';
   final uncertain = tab.uncertainCount;
   if (uncertain == 0) return base;
   final count = _arabicNumber(uncertain);

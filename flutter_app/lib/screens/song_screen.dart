@@ -42,6 +42,7 @@ class SongScreen extends StatefulWidget {
     this.openChordPickerOnStart = false,
     this.initialKey,
     this.initialTab,
+    this.initialTabOffered = false,
     this.initialBeatsPerBar = 4,
     this.initialDownbeat = 0,
     this.gridConfidenceOverride,
@@ -82,6 +83,10 @@ class SongScreen extends StatefulWidget {
   /// Tab read from the audio, when the material is single-line. Null means no panel: a strummed
   /// song has no line to read, and the panel must not pretend it does.
   final MelodyTab? initialTab;
+
+  /// True when a tab was attempted on this audio and not offered, so the sheet can say why in one
+  /// line instead of leaving a silence where the panel would be.
+  final bool initialTabOffered;
 
   @override
   State<SongScreen> createState() => _SongScreenState();
@@ -636,6 +641,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
                         return _Notebook(
                           song: song,
                           tab: _tab,
+                          tabOffered: widget.initialTabOffered,
                           position: _position,
                           practice: _practice,
                           loopFrom: _loopFrom,
@@ -754,6 +760,7 @@ class _Notebook extends StatelessWidget {
   const _Notebook({
     required this.song,
     this.tab,
+    this.tabOffered = false,
     required this.position,
     required this.rms,
     required this.kick,
@@ -794,6 +801,9 @@ class _Notebook extends StatelessWidget {
 
   /// Tab read from the audio, when there is one. Null on a strummed song.
   final MelodyTab? tab;
+
+  /// True when a tab was attempted and not offered: the sheet says why in one line.
+  final bool tabOffered;
   final double position;
   final double rms;
   final double kick;
@@ -1087,24 +1097,39 @@ class _Notebook extends StatelessWidget {
           ),
         ),
 
+        // ---------- a tab was read and not offered: say why, in one line ----------
+        if (tab == null && tabOffered)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 4, 22, 0),
+            child: Text(
+              'التسجيل ده مش سطر واحد، فمفيش تاب. الأكوردات والوزن زي ما هما.',
+              style: TextStyle(
+                  fontFamily: 'PlexArabic',
+                  fontSize: 10.5,
+                  color: kInk.withValues(alpha: 0.62)),
+            ),
+          ),
+
         // ---------- what this tab is, said on the tab itself ----------
         if (tab != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(22, 4, 22, 0),
             child: Row(
               children: [
-                Text('تاب من السطر الأعلى',
+                Text('تاب السطر الواحد',
                     style: TextStyle(
                         fontFamily: 'PlexArabic',
-                        fontSize: 10.5,
-                        color: kInk.withValues(alpha: 0.8))),
+                        fontSize: 11,
+                        color: kInk.withValues(alpha: 0.85))),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     tabCaveat(tab!),
                     textAlign: TextAlign.left,
-                    style: const TextStyle(
-                        fontFamily: 'PlexArabic', fontSize: 9.5, color: kInkSoft),
+                    style: TextStyle(
+                        fontFamily: 'PlexArabic',
+                        fontSize: 10.5,
+                        color: kInk.withValues(alpha: 0.62)),
                   ),
                 ),
               ],

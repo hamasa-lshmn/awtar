@@ -25,7 +25,7 @@ void main() {
         );
 
     expect(tabCaveat(tab([note(certain: true), note(certain: true)])),
-        'قراءة تقريبية، مش نسخ');
+        'نغمة ورا نغمة من التسجيل، مش نسخة من التوزيع');
     expect(tabCaveat(tab([note(certain: true), note(certain: false)])),
         contains('نغمة واحدة مش متأكدين'));
     expect(tabCaveat(tab([note(certain: false), note(certain: false)])),
@@ -37,6 +37,6 @@ void main() {
         contains('3 نغمات مش متأكدين'));
     // the tempo caveat is still said, and the count is added to it
     expect(tabCaveat(tab([note(certain: false)], tempoUncertain: true)),
-        allOf(contains('الوزن مش مؤكد'), contains('مش متأكدين')));
+        allOf(contains('الوزن مش متأكد'), contains('مش متأكدين')));
   });
 }

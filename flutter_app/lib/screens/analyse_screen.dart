@@ -8,6 +8,9 @@ import '../analysis/decode_guard.dart';
 import '../analysis/pipeline.dart';
 import '../analysis/platform_audio.dart';
 import '../analysis/to_song.dart';
+import '../audio/melody.dart';
+import '../models/melody_tab.dart';
+import '../tab/tab.dart' as tablib;
 import 'song_screen.dart';
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
@@ -198,9 +201,11 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
     final port = ReceivePort();
     _port = port;
     final completer = Completer<AnalysisResult?>();
+    Map<String, dynamic>? tabJson;
     port.listen((message) {
       if (message is Map && message['result'] != null) {
         completer.complete(message['result'] as AnalysisResult);
+        tabJson = (message['tab'] as Map?)?.cast<String, dynamic>();
       } else if (message is String && message == 'done') {
         if (!completer.isCompleted) completer.complete(null);
       }
@@ -261,6 +266,9 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
           initialSong: toSongAnalysis(result, title: title),
           initialEnvelope: toEnvelope(result),
           audioPath: _pickedPath,
+          // the tab the same pass read off the audio, or the reading that says there is no line
+          initialTab: tabJson == null ? null : MelodyTab.fromJson(tabJson!),
+          initialTabOffered: tabJson != null,
         ),
       ));
     }
@@ -276,7 +284,45 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
       pcm[i] = moved[i];
     }
     final result = Analyzer().analyse(pcm);
-    send.send({'result': result});
+    // the tab is read from the same samples in the same pass: the melody transcriber, then the neck
+    Map<String, dynamic>? tabJson;
+    try {
+      final melody = transcribeMelody(pcm);
+      final tab = tablib.buildTab(melody.map((n) => n.toNote()).toList(), 'guitar',
+          bpm: result.bpm);
+      final uncertainStarts = [
+        for (final n in melody)
+          if (!n.onsetCertain) n.start
+      ];
+      final notes = <Map<String, dynamic>>[];
+      for (var col = 0; col < tab.grid.length; col++) {
+        final cell = tab.grid[col];
+        if (cell == null) continue;
+        for (final n in cell) {
+          final start = tab.beat * col / tab.subdivision * 1.0;
+          notes.add({
+            'start': start,
+            'string': n.stringIndex,
+            'fret': n.fret,
+            'midi': n.midi,
+            'onsetCertain': !uncertainStarts
+                .any((t) => (t - start).abs() < (tab.beat / tab.subdivision) * 0.5),
+          });
+        }
+      }
+      tabJson = {
+        'bpm': result.bpm,
+        'tuning': 'guitar',
+        'tempoUncertain': result.gridConfidence < 0.35,
+        'monophony': result.monophony,
+        'singleLine': result.monophony >= 0.35,
+        'notes': notes,
+      };
+    } catch (_) {
+      // a tab is a bonus on top of the chords: if reading the line fails, the sheet still opens
+      tabJson = null;
+    }
+    send.send({'result': result, 'tab': tabJson});
     send.send('done');
   }
 

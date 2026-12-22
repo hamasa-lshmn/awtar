@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -13,7 +14,11 @@ import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 /// The tab is set in the notebook's own type: a mono face on paper, bars as columns, numbers on
 /// their lines, the same plain-text export the band reads.
 class TabScreen extends StatefulWidget {
-  const TabScreen({super.key});
+  const TabScreen({super.key, this.debugSample = false});
+
+  /// Screenshot hook (AWTAR_START=tabsheet): open on a small score with chords in it, so a still
+  /// shows the sheet-to-tab path without a file picker.
+  final bool debugSample;
   @override
   State<TabScreen> createState() => _TabScreenState();
 }
@@ -25,6 +30,17 @@ class _TabScreenState extends State<TabScreen> {
   ParsedScore? _score;
   tablib.Tab? _tab;
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.debugSample) {
+      final score = parseAnything(bytes: utf8.encode(_sampleScore), fileName: 'sample.musicxml');
+      _fileName = 'sample.musicxml';
+      _score = score;
+      _tab = tablib.buildTab(score.notes, _tuningId, bpm: score.bpm);
+    }
+  }
 
   Future<void> _pick() async {
     setState(() {
@@ -145,11 +161,15 @@ class _TabScreenState extends State<TabScreen> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(border: Border.all(color: kRule)),
-                child: SingleChildScrollView(
+                // time runs left to right: in an RTL page the block would open on its last bar
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Text(
                     tablib.renderTabText(tab),
                     style: const TextStyle(fontFamily: 'TabMono', fontSize: 10, height: 1.45, color: kInk),
+                    ),
                   ),
                 ),
               ),
@@ -164,3 +184,54 @@ class _TabScreenState extends State<TabScreen> {
     );
   }
 }
+
+/// Four bars of a small progression with the triads written as chords, not a melody: the case a
+/// strummed score makes for the tab.
+const String _sampleScore = '''<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Guitar</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>4</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><chord/><pitch><step>E</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><chord/><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><chord/><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note>
+    </measure>
+    <measure number="2">
+      <note><pitch><step>G</step><octave>2</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><chord/><pitch><step>B</step><octave>2</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><chord/><pitch><step>D</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><chord/><pitch><step>B</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><chord/><pitch><step>D</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><pitch><step>D</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type></note>
+    </measure>
+    <measure number="3">
+      <note><pitch><step>A</step><octave>2</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><chord/><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><chord/><pitch><step>E</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><pitch><step>A</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><chord/><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><chord/><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><pitch><step>E</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><pitch><step>A</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type></note>
+    </measure>
+    <measure number="4">
+      <note><pitch><step>F</step><octave>2</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><chord/><pitch><step>A</step><octave>2</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><chord/><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><pitch><step>F</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><chord/><pitch><step>A</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><chord/><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type></note>
+      <note><pitch><step>F</step><octave>3</octave></pitch><duration>4</duration><type>quarter</type></note>
+    </measure>
+  </part>
+</score-partwise>
+''';
