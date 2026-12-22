@@ -287,6 +287,12 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
     // the tab is read from the same samples in the same pass: the melody transcriber, then the neck
     Map<String, dynamic>? tabJson;
     try {
+      // no line, no reading: on a strummed file the transcription costs as much as the analysis
+      // (7.7 s against 4.3 s on a ten-minute file) and the panel could not show it anyway
+      if (result.monophony < 0.35) {
+        send.send({'result': result, 'tab': null});
+        return;
+      }
       final melody = transcribeMelody(pcm);
       final tab = tablib.buildTab(melody.map((n) => n.toNote()).toList(), 'guitar',
           bpm: result.bpm);
