@@ -92,6 +92,7 @@ class _RootState extends State<_Root> {
     }
     if (_start == 'tabaudio') return const MonoTabDemo();
     if (_start == 'ear') return const EarScreen();
+    if (_start == 'earanswered') return const EarScreen(debugAnswered: true);
     if (_start == 'earmiss') {
       return const EarScreen(
           startLevel: 2, debugMisses: {'مسافة 5': 4, 'الثالثة الكبيرة': 2});

@@ -4,9 +4,11 @@ import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:record/record.dart';
 
 import '../audio/chord_synth.dart';
+import '../audio/pitch_window.dart';
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
 /// The tuner: the phone microphone, a real pitch estimate, and the six open strings.
@@ -45,6 +47,12 @@ class _TunerScreenState extends State<TunerScreen> {
   bool _listening = false;
   bool _denied = false;
 
+  /// The capture is assembled here, not judged chunk by chunk: the recorder hands over whatever
+  /// its device buffer holds (on many phones 1792 samples, not 2048), and a per-chunk size test
+  /// threw every chunk away, which is a tuner that listens and never hears.
+  final CaptureWindow _capture = CaptureWindow();
+  int _chunks = 0;
+
   double? _hz;
   String? _note;
   int _cents = 0;
@@ -74,6 +82,21 @@ class _TunerScreenState extends State<TunerScreen> {
       }
       _nearestString = best;
       _level = 0.62;
+      return;
+    }
+    // the microphone is asked for when he opens the tuner, not after a second tap: the OS prompt
+    // is the first thing this screen needs, and a silent screen reads as a broken app
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _start();
+    });
+  }
+
+  /// The way back once the microphone has been refused for good.
+  Future<void> _openSettings() async {
+    try {
+      await const MethodChannel('awtar/decode').invokeMethod<bool>('openSettings');
+    } catch (_) {
+      // no settings route on this platform: the sentence still says where to look
     }
   }
 
@@ -95,7 +118,7 @@ class _TunerScreenState extends State<TunerScreen> {
       if (!ok) {
         setState(() {
           _denied = true;
-          _status = 'الميكروفون مرفوض — فعّله من إعدادات التطبيق';
+          _status = 'محتاج الميكروفون عشان أسمع الوتر. من إعدادات التطبيق، فعّل الميكروفون وجرّب تاني.';
         });
         return;
       }
@@ -132,21 +155,34 @@ class _TunerScreenState extends State<TunerScreen> {
 
   void _onAudio(Uint8List chunk) {
     final samples = Int16List.view(chunk.buffer, chunk.offsetInBytes, chunk.length ~/ 2);
-    if (samples.length < 2048) return;
+    if (samples.isEmpty) return;
+    _chunks++;
+    final buffer = _capture.add(samples);
+    if (buffer == null) {
+      // still filling: say how much of a window there is, so a mic that hands over nothing at all
+      // does not look like a mic that is working
+      if (mounted && _chunks % 8 == 0) {
+        setState(() => _status = 'بستمع… (${_capture.pending} من 4096)');
+      }
+      return;
+    }
 
     var sum = 0.0;
-    for (final s in samples) {
+    for (final s in buffer) {
       sum += s * s;
     }
-    final rms = math.sqrt(sum / samples.length) / 32768.0;
+    final rms = math.sqrt(sum / buffer.length) / 32768.0;
 
-    final hz = _pitch(samples, 44100);
+    final hz = estimatePitch(buffer, 44100);
     if (!mounted) return;
     setState(() {
       _level = rms;
       if (hz == null || rms < 0.004) {
         _hz = null;
         _note = null;
+        _status = rms < 0.004
+            ? 'مفيش صوت — قرّب الميكروفون من الوتر'
+            : 'بسمع صوت، بس مش نغمة واضحة — اعزف وتر واحد وسيبه يرن';
         return;
       }
       _hz = hz;
@@ -166,55 +202,6 @@ class _TunerScreenState extends State<TunerScreen> {
       }
       _nearestString = bestDist <= 2 ? best : -1;
     });
-  }
-
-  /// Normalised autocorrelation pitch estimate, 70–400 Hz.
-  double? _pitch(Int16List s, int sampleRate) {
-    final n = math.min(s.length, 4096);
-    const minHz = 70.0;
-    const maxHz = 400.0;
-    final minLag = (sampleRate / maxHz).floor();
-    final maxLag = (sampleRate / minHz).ceil();
-    if (maxLag >= n) return null;
-
-    var bestLag = -1;
-    var bestCorr = 0.0;
-    for (var lag = minLag; lag <= maxLag; lag++) {
-      var corr = 0.0;
-      var norm = 0.0;
-      for (var i = 0; i + lag < n; i++) {
-        corr += s[i] * s[i + lag];
-        norm += s[i] * s[i];
-      }
-      if (norm == 0) continue;
-      final value = corr / norm;
-      if (value > bestCorr) {
-        bestCorr = value;
-        bestLag = lag;
-      }
-    }
-    if (bestLag < 0 || bestCorr < 0.35) return null;
-
-    // parabolic refinement around the best lag
-    double refined = bestLag.toDouble();
-    if (bestLag > minLag && bestLag < maxLag) {
-      double corrAt(int lag) {
-        var corr = 0.0;
-        var norm = 0.0;
-        for (var i = 0; i + lag < n; i++) {
-          corr += s[i] * s[i + lag];
-          norm += s[i] * s[i];
-        }
-        return norm == 0 ? 0 : corr / norm;
-      }
-
-      final c0 = corrAt(bestLag - 1);
-      final c1 = bestCorr;
-      final c2 = corrAt(bestLag + 1);
-      final denom = (c0 - 2 * c1 + c2);
-      if (denom.abs() > 1e-9) refined += 0.5 * (c0 - c2) / denom;
-    }
-    return sampleRate / refined;
   }
 
   Future<void> _playTone(int midi) async {
@@ -299,6 +286,20 @@ class _TunerScreenState extends State<TunerScreen> {
                   ),
                 ],
               ),
+              if (_denied) ...[
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: _openSettings,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: kAccent,
+                    side: const BorderSide(color: kAccent, width: 1.2),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
+                  ),
+                  child: const Text('افتح إعدادات التطبيق',
+                      style: TextStyle(fontFamily: 'PlexArabic', fontSize: 13)),
+                ),
+              ],
               const SizedBox(height: 18),
             ],
           ),

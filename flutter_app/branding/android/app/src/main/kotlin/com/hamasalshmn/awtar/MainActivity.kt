@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -79,6 +80,19 @@ class MainActivity : FlutterActivity() {
                             } catch (e: Exception) {
                                 main.post { result.error("describe_failed", e.message ?: "describe failed", null) }
                             }
+                        }
+                    }
+                    "openSettings" -> {
+                        // the tuner's refusal sentence offers this: the only way back once the
+                        // microphone has been denied for good
+                        try {
+                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                            intent.data = Uri.parse("package:$packageName")
+                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("no_settings", e.message ?: "cannot open settings", null)
                         }
                     }
                     else -> result.notImplemented()

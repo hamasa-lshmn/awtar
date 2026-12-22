@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theory/keys.dart';
+import '../theory/scales.dart' show noteNamesAr;
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
 /// Ear training in five levels, each one kind of question, answered on the instrument.
@@ -16,13 +17,17 @@ import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 /// so the record is per level and it persists. Nothing is timed, every question replays for free,
 /// and a wrong answer is kept so it can be heard again rather than just counted.
 class EarScreen extends StatefulWidget {
-  const EarScreen({super.key, this.startLevel = 1, this.debugMisses});
+  const EarScreen({super.key, this.startLevel = 1, this.debugMisses, this.debugAnswered});
 
   final int startLevel;
 
   /// A still cannot tap a wrong answer, so a capture can start with a record of misses already in
   /// hand: --dart-define=AWTAR_START=earmiss. The phone build never passes this.
   final Map<String, int>? debugMisses;
+
+  /// Screenshot hook (AWTAR_START=earanswered): open with a wrong answer already on the neck, so
+  /// a still shows where the tap landed and what the screen offers next.
+  final bool? debugAnswered;
 
   @override
   State<EarScreen> createState() => _EarScreenState();
@@ -121,6 +126,11 @@ class _EarScreenState extends State<EarScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.debugAnswered == true) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _answerAtNeck(3, 5);
+      });
+    }
     final seed = widget.debugMisses;
     if (seed != null) _missByLevel[_level - 1]!.addAll(seed);
     _restore();
@@ -292,6 +302,10 @@ class _EarScreenState extends State<EarScreen> {
   //// reads as a bug even when the answer was right.
   String? _lastSig;
 
+  /// Where he pressed on the neck, so the tap lands visibly instead of vanishing.
+  int? _tapString;
+  int? _tapFret;
+
   String _sig(_Question q) => '${q.kind}:${q.midis.join(",")}:${q.answer}';
 
   void _next() {
@@ -303,6 +317,8 @@ class _EarScreenState extends State<EarScreen> {
       _lastSig = _sig(q);
       _q = q;
       _picked = null;
+      _tapString = null;
+      _tapFret = null;
       _showReview = false;
     });
   }
@@ -420,6 +436,10 @@ class _EarScreenState extends State<EarScreen> {
   void _answerAtNeck(int string, int fret) {
     final q = _q;
     if (q == null || _picked != null) return;
+    setState(() {
+      _tapString = string;
+      _tapFret = fret;
+    });
     final midi = _openStrings[string] + fret;
     if (q.kind == _Kind.note) {
       _answer(_notes[midi % 12]);
@@ -457,7 +477,7 @@ class _EarScreenState extends State<EarScreen> {
                 const SizedBox(height: 16),
                 if (q != null &&
                     (q.kind == _Kind.note || q.kind == _Kind.interval))
-                  Expanded(child: _neck(q, answered))
+                  Expanded(child: _neck(q, answered, _picked))
                 else
                   Expanded(child: _options(q, answered)),
                 _feedback(q, answered),
@@ -581,19 +601,65 @@ class _EarScreenState extends State<EarScreen> {
   }
 
   Widget _playButton(bool answered) {
+    final q = _q;
+    if (answered) {
+      // the answer is in: the step he needs is the next question, and hearing it again is the
+      // second thing, not the only thing on screen
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 22),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 2,
+              child: GestureDetector(
+                onTap: _next,
+                child: Container(
+                  height: 66,
+                  alignment: Alignment.center,
+                  color: kInk,
+                  child: const Text('السؤال اللي بعده',
+                      style: TextStyle(
+                          fontFamily: 'PlexArabic',
+                          fontSize: 18,
+                          color: kPaper,
+                          fontWeight: FontWeight.w500)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: GestureDetector(
+                onTap: () {
+                  if (q != null) _play(q);
+                },
+                child: Container(
+                  height: 66,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(border: Border.all(color: kInk, width: 1.2)),
+                  child: Text('اسمعها تاني',
+                      style: TextStyle(
+                          fontFamily: 'PlexArabic',
+                          fontSize: 13,
+                          color: _playing ? kInkSoft : kInk)),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 22),
       child: GestureDetector(
         onTap: () {
-          final q = _q;
           if (q != null) _play(q);
         },
         child: Container(
           height: 74,
           alignment: Alignment.center,
           color: _playing ? kInk.withValues(alpha: 0.85) : kInk,
-          child: Text(answered ? 'اسمعها تاني' : 'اسمع',
-              style: const TextStyle(
+          child: const Text('اسمع',
+              style: TextStyle(
                   fontFamily: 'PlexArabic',
                   fontSize: 19,
                   color: kPaper,
@@ -605,11 +671,25 @@ class _EarScreenState extends State<EarScreen> {
 
   /// The neck, six strings by five frets, is the answer sheet for the first two levels: a player
   /// answers where on the instrument the note is, not which letter looks familiar.
-  Widget _neck(_Question q, bool answered) {
+  Widget _neck(_Question q, bool answered, String? picked) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(22, 2, 22, 2),
       child: Column(
         children: [
+          Text(
+            answered
+                ? (picked == q.answer
+                    ? 'صح. السلسلة بقت $_streak.'
+                    : 'غلط. مكانها الصح متعلّم، والغلط بيصفّر السلسلة.')
+                : (q.kind == _Kind.interval
+                    ? 'دوس على المسافة من النغمة اللي سمعتها'
+                    : 'دوس على مكان النغمة على المدرج'),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                fontFamily: 'PlexArabic',
+                fontSize: 11.5,
+                color: answered && picked != q.answer ? kAccent : kInk),
+          ),
           if (q.hint.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -640,7 +720,11 @@ class _EarScreenState extends State<EarScreen> {
                       child: CustomPaint(
                         size: Size(c.maxWidth, h),
                         painter: _NeckPainter(
-                            q: q, answered: answered, picked: _picked),
+                            q: q,
+                            answered: answered,
+                            picked: _picked,
+                            tapString: _tapString,
+                            tapFret: _tapFret),
                       ),
                     ),
                   ),
@@ -732,6 +816,14 @@ class _EarScreenState extends State<EarScreen> {
     );
   }
 
+  /// The answer as he says it: the same Arabic note names the reference screen uses, so a wrong
+  /// answer does not switch to Latin letters in the middle of an Arabic sentence.
+  String _answerAr(String value) {
+    final i = _notes.indexOf(value);
+    if (i >= 0) return noteNamesAr[i];
+    return value;
+  }
+
   Widget _feedback(_Question? q, bool answered) {
     if (!answered || q == null) return const SizedBox(height: 6);
     final right = _picked == q.answer;
@@ -740,7 +832,7 @@ class _EarScreenState extends State<EarScreen> {
       child: Row(
         children: [
           Text(
-            right ? 'صح' : 'لأ، دي ${q.answer}',
+            right ? 'صح' : 'لأ، دي ${_answerAr(q.answer)}',
             style: TextStyle(
                 fontFamily: 'PlexArabic',
                 fontSize: 13,
@@ -764,7 +856,7 @@ class _EarScreenState extends State<EarScreen> {
       child: Text(
         _unlocked(_level) && _level < 5
             ? 'المستوى اللي بعده بيفتح لما تجيب 7 من 10 هنا'
-            : 'من غير مؤقت. اسمع براحتك، والغلط بيتحفظ عشان ترجع له.',
+            : 'من غير مؤقت. اسمع براحتك، والغلط بيصفّر السلسلة وبيتحفظ عشان ترجع له.',
         style: const TextStyle(
             fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft),
       ),
@@ -799,11 +891,22 @@ class _EarScreenState extends State<EarScreen> {
 /// The neck as it is drawn on paper: six strings, five fret spaces, a heavier nut, the fret numbers
 /// along the top, the string names down the side. No boxes.
 class _NeckPainter extends CustomPainter {
-  _NeckPainter({required this.q, required this.answered, required this.picked});
+  _NeckPainter({
+    required this.q,
+    required this.answered,
+    required this.picked,
+    this.tapString,
+    this.tapFret,
+  });
 
   final _Question q;
   final bool answered;
   final String? picked;
+
+  /// Where he pressed: a ring on the spot, filled when it was right, so a tap is a thing he can
+  /// see rather than a silence.
+  final int? tapString;
+  final int? tapFret;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -869,7 +972,17 @@ class _NeckPainter extends CustomPainter {
         final midi = _openStrings[s] + f;
         final x = (f + 0.5) * step;
         final y = s * gap;
-        if (anchor != null && midi == anchor) {
+        if (tapFret != null && tapString == s && f == tapFret) {
+      final x = (f + 0.5) * step;
+      canvas.drawCircle(
+          Offset(x, y),
+          6,
+          Paint()
+            ..color = kAccent
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2);
+    }
+    if (anchor != null && midi == anchor) {
           canvas.drawCircle(Offset(x, y), 5, Paint()..color = kAccent);
         } else if (answered && midi % 12 == target % 12) {
           canvas.drawCircle(
@@ -885,5 +998,9 @@ class _NeckPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _NeckPainter old) =>
-      old.answered != answered || old.q != q || old.picked != picked;
+      old.answered != answered ||
+      old.q != q ||
+      old.picked != picked ||
+      old.tapString != tapString ||
+      old.tapFret != tapFret;
 }

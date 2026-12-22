@@ -34,10 +34,11 @@ void main() {
 
     // the selected scale is spelled out for the selected root: C major by default
     expect(find.text('ماچور من دو'), findsOneWidget);
-    // the pattern in tones and semitones, in both notations, on the selected scale
+    // the pattern is still there under the chips, and the chips carry the note names with the
+    // step that leads to each one
     expect(find.textContaining('ك · ك · ن · ك · ك · ك · ن'), findsWidgets);
-    // the key that says what the letters mean
-    expect(find.textContaining('ك كاملة، ن نص'), findsOneWidget);
+    expect(find.textContaining('نغمات السلم'), findsOneWidget);
+    expect(find.text('كاملة'), findsWidgets);
     for (final note in ['دو', 'ري', 'مي', 'فا', 'صول', 'لا', 'سي']) {
       expect(find.text(note), findsWidgets);
     }

@@ -1102,7 +1102,8 @@ class _Notebook extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(22, 4, 22, 0),
             child: Text(
-              'التسجيل ده مش سطر واحد، فمفيش تاب. الأكوردات والوزن زي ما هما.',
+              'التسجيل ده فيه أكوردات مش سطر واحد، والتاب بيتقرا من سطر واحد بس. '
+              'الأكوردات والوزن زي ما هما تحت.',
               style: TextStyle(
                   fontFamily: 'PlexArabic',
                   fontSize: 10.5,

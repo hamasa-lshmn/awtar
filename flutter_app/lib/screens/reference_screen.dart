@@ -408,6 +408,27 @@ class _ReferenceScreenState extends State<ReferenceScreen>
     _seq.play(freqs);
   }
 
+  /// The step from one degree to the next, in the words a player uses, with the size so a "نص"
+  /// is never a guess.
+  String _stepWord(int semitones) {
+    switch (semitones) {
+      case 1:
+        return 'نص';
+      case 2:
+        return 'كاملة';
+      case 3:
+        return 'كاملة ونص';
+      default:
+        return '$semitones';
+    }
+  }
+
+  /// The scale's own notes from the chosen root, the way he would say them.
+  String _scaleNotes(Scale s) {
+    final pcs = s.pitchClassesFrom(_root);
+    return pcs.map((pc) => noteNamesAr[pc]).join(' · ');
+  }
+
   Widget _scalesTab() {
     final scale = _scale;
     final pcs = scale.pitchClassesFrom(_root);
@@ -454,7 +475,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
         // the scale list
         const Padding(
           padding: EdgeInsets.only(bottom: 8),
-          child: Text('كل سطر: خطوات السلم · ك كاملة، ن نص',
+          child: Text('كل سطر: نغمات السلم. والخطوة بين كل نغمة مكتوبة جنبها: كاملة أو نص',
               style: TextStyle(
                   fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
         ),
@@ -485,7 +506,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                           fontSize: 10,
                           color: kInkSoft)),
                   const Spacer(),
-                  Text(s.patternAr,
+                  Text(_scaleNotes(s),
                       style: const TextStyle(
                           fontFamily: 'PlexArabic',
                           fontSize: 10.5,
@@ -545,11 +566,27 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                     border: Border.all(color: _litIndex == i ? kAccent : kRule),
                     borderRadius: BorderRadius.circular(3),
                   ),
-                  child: Text(noteNamesAr[pcs[i]],
-                      style: TextStyle(
-                          fontFamily: 'PlexArabic',
-                          fontSize: 12,
-                          color: _litIndex == i ? kAccent : kInk)),
+                  // the note he would say, and the step that got there, together: "كاملة" on its
+                  // own is a word about intervals, not a note he can play
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(noteNamesAr[pcs[i]],
+                          style: TextStyle(
+                              fontFamily: 'PlexArabic',
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: _litIndex == i ? kAccent : kInk)),
+                      if (i > 0) ...[
+                        const SizedBox(width: 4),
+                        Text(_stepWord(scale.steps[i - 1]),
+                            style: const TextStyle(
+                                fontFamily: 'PlexArabic',
+                                fontSize: 9.5,
+                                color: kInkSoft)),
+                      ],
+                    ],
+                  ),
                 ),
               ),
           ],
