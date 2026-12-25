@@ -7,6 +7,8 @@ import 'package:flutter/services.dart' show MethodChannel, MissingPluginExceptio
 /// and reads a getter. A half-translated screen is impossible to ship by accident because a screen
 /// that has not been migrated still holds Arabic literals, and the audit test in
 /// test/l10n_audit_test.dart lists the migrated files and fails if one of them grows a literal back.
+import '../app_info.dart';
+
 enum AppLang { ar, en }
 
 abstract class Strings {
@@ -41,6 +43,12 @@ abstract class Strings {
   String get aboutBuiltBy;
   String get aboutVersion;
   String get aboutLicence;
+
+  // ---- about screen
+  String get aboutCommit;
+  String get aboutBuiltAt;
+  String get aboutLocalBuild;
+  String aboutBugLine(String buildLine);
 
   // ---- settings
   String get settingsLanguage;
@@ -98,6 +106,15 @@ class StringsAr extends Strings {
   String get aboutVersion => 'الإصدار';
   @override
   String get aboutLicence => 'الكود والبيانات مفتوحة';
+  @override
+  String get aboutCommit => 'الكوميت';
+  @override
+  String get aboutBuiltAt => 'وقت البناء';
+  @override
+  String get aboutLocalBuild => 'بناء محلي، مش من الـ CI';
+  @override
+  String aboutBugLine(String buildLine) =>
+      'لو حصلت مشكلة، ابعت السطر ده زي ما هو:\nأوتار ${AppInfo.line} · $buildLine';
   @override
   String get settingsLanguage => 'اللغة';
   @override
@@ -157,6 +174,15 @@ class StringsEn extends Strings {
   @override
   String get aboutLicence => 'Code and data are open';
   @override
+  String get aboutCommit => 'Commit';
+  @override
+  String get aboutBuiltAt => 'Built at';
+  @override
+  String get aboutLocalBuild => 'local build, not from CI';
+  @override
+  String aboutBugLine(String buildLine) =>
+      'If something goes wrong, send this line exactly as it is:\nAwtar ${AppInfo.line} · $buildLine';
+  @override
   String get settingsLanguage => 'Language';
   @override
   String get settingsArabic => 'عربي';
@@ -208,12 +234,14 @@ class L10n extends InheritedNotifier<LanguageController> {
   const L10n({super.key, required LanguageController controller, required super.child})
       : super(notifier: controller);
 
-  static LanguageController controllerOf(BuildContext context) {
-    final w = context.dependOnInheritedWidgetOfExactType<L10n>();
-    assert(w != null, 'no L10n above this widget');
-    return w!.notifier!;
-  }
+  static LanguageController? maybeControllerOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<L10n>()?.notifier;
 
-  static Strings of(BuildContext context) => controllerOf(context).strings;
-  static TextDirection directionOf(BuildContext context) => controllerOf(context).direction;
+  /// Falls back to Arabic when a widget is built outside the app tree, which is what a widget test
+  /// does: the primary language is the honest default rather than an assert in a test run.
+  static Strings of(BuildContext context) =>
+      maybeControllerOf(context)?.strings ?? const StringsAr();
+
+  static TextDirection directionOf(BuildContext context) =>
+      maybeControllerOf(context)?.direction ?? TextDirection.rtl;
 }

@@ -13,8 +13,11 @@ class AppInfo {
   /// Seven characters is what a person can read out over a message.
   static String get shortCommit => commit.length > 7 ? commit.substring(0, 7) : commit;
 
-  static String get builtLabel => builtAt.isEmpty ? 'بناء محلي، مش من الـ CI' : builtAt;
+  /// The build time, or empty when this binary was built locally rather than by CI. The words for
+  /// that case belong to the screen, not here: this file has no language.
+  static String get builtLabel => builtAt;
+  static bool get isLocalBuild => builtAt.isEmpty;
 
   /// One line to quote in a bug report.
-  static String get line => '$version+$shortCommit · $builtLabel';
+  static String get line => '$version+$shortCommit';
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_info.dart';
+import '../l10n/strings.dart';
 import 'song_screen.dart' show kInk, kInkSoft, kPaper, kRule;
 
 /// Which build he is holding: the one screen that answers "what am I running" without a round trip.
@@ -9,36 +10,41 @@ class AboutScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = L10n.of(context);
     return Scaffold(
       backgroundColor: kPaper,
       appBar: AppBar(
         backgroundColor: kPaper,
         elevation: 0,
         foregroundColor: kInk,
-        title: const Text('عن أوتار',
-            style: TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 20)),
+        title: Text(s.aboutTitle,
+            style: const TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 20)),
       ),
       body: Directionality(
-        textDirection: TextDirection.rtl,
+        textDirection: L10n.directionOf(context),
         child: ListView(
           padding: const EdgeInsets.fromLTRB(22, 10, 22, 30),
           children: [
-            _Row(label: 'الإصدار', value: AppInfo.version),
-            _Row(label: 'الكوميت', value: AppInfo.shortCommit, mono: true),
-            _Row(label: 'وقت البناء', value: AppInfo.builtLabel, mono: true),
+            _Row(label: s.aboutVersion, value: AppInfo.version),
+            _Row(label: s.aboutCommit, value: AppInfo.shortCommit, mono: true),
+            _Row(
+                label: s.aboutBuiltAt,
+                value: AppInfo.isLocalBuild ? s.aboutLocalBuild : AppInfo.builtLabel,
+                mono: true),
             const SizedBox(height: 18),
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(border: Border.all(color: kRule)),
               child: Text(
-                'لو حصلت مشكلة، ابعت السطر ده زي ما هو:\nأوتار ${AppInfo.line}',
+                s.aboutBugLine(
+                    AppInfo.isLocalBuild ? s.aboutLocalBuild : AppInfo.builtLabel),
                 style: const TextStyle(
                     fontFamily: 'PlexArabic', fontSize: 11, color: kInk, height: 1.6),
               ),
             ),
             const SizedBox(height: 16),
-            const Text('كل حاجة بتتحسب على الموبايل. مفيش حساب ولا إنترنت.',
-                style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
+            Text(s.homeOffline,
+                style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
           ],
         ),
       ),

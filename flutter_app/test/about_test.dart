@@ -7,10 +7,12 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   testWidgets('the about screen prints the version, the commit and the build time', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: AboutScreen()));
-    expect(find.text('عن أوتار'), findsOneWidget);
+    expect(find.text('عن التطبيق'), findsOneWidget);
     expect(find.text(AppInfo.version), findsOneWidget);
     expect(find.text(AppInfo.shortCommit), findsOneWidget);
-    expect(find.text(AppInfo.builtLabel), findsOneWidget);
+    // the build time, or the words for a build that did not come from CI
+    expect(find.text(AppInfo.isLocalBuild ? 'بناء محلي، مش من الـ CI' : AppInfo.builtLabel),
+        findsOneWidget);
     // the line he can copy into a message
     expect(find.textContaining('أوتار ${AppInfo.version}+${AppInfo.shortCommit}'), findsOneWidget);
   });
