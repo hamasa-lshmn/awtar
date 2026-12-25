@@ -10,6 +10,7 @@ const _migrated = <String>[
   'lib/screens/home_screen.dart',
   'lib/screens/about_screen.dart',
   'lib/screens/tuner_screen.dart',
+  'lib/screens/pdf_preview_screen.dart',
 ];
 
 final _arabic = RegExp(r'[\u0600-\u06FF]');
@@ -60,6 +61,11 @@ List<String> _all(Strings s) => [
       s.tunerMicError('e'),
       s.tunerMicCannotOpen('e'),
       s.tunerCents(110, -12),
+      s.pdfBack,
+      s.pdfPages(2),
+      s.pdfSaving,
+      s.pdfSave,
+      s.pdfSavedOnPhone,
       s.settingsLanguage,
       s.settingsArabic,
       s.settingsEnglish,
@@ -81,7 +87,7 @@ void main() {
   test('both languages answer every string', () {
     for (final s in <Strings>[const StringsAr(), const StringsEn()]) {
       final all = _all(s);
-      expect(all.length, 45);
+      expect(all.length, 50);
       for (final value in all) {
         expect(value.trim(), isNotEmpty, reason: s.runtimeType.toString());
       }

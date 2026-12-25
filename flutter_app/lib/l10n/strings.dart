@@ -66,6 +66,13 @@ abstract class Strings {
   String tunerMicCannotOpen(String error);
   String tunerCents(double hz, int cents);
 
+  // ---- pdf preview
+  String get pdfBack;
+  String pdfPages(int count);
+  String get pdfSaving;
+  String get pdfSave;
+  String get pdfSavedOnPhone;
+
   // ---- settings
   String get settingsLanguage;
   String get settingsArabic;
@@ -122,6 +129,16 @@ class StringsAr extends Strings {
   String get aboutVersion => 'الإصدار';
   @override
   String get aboutLicence => 'الكود والبيانات مفتوحة';
+  @override
+  String get pdfBack => 'رجوع';
+  @override
+  String pdfPages(int count) => '$count صفحات · A4';
+  @override
+  String get pdfSaving => 'بيحفظ…';
+  @override
+  String get pdfSave => 'حفظ PDF';
+  @override
+  String get pdfSavedOnPhone => 'الـ PDF اتعمل، بس الحفظ على التليفون';
   @override
   String get tunerTitle => 'الموالف';
   @override
@@ -218,6 +235,16 @@ class StringsEn extends Strings {
   String get aboutVersion => 'Version';
   @override
   String get aboutLicence => 'Code and data are open';
+  @override
+  String get pdfBack => 'Back';
+  @override
+  String pdfPages(int count) => count == 1 ? '1 page · A4' : '$count pages · A4';
+  @override
+  String get pdfSaving => 'Saving…';
+  @override
+  String get pdfSave => 'Save PDF';
+  @override
+  String get pdfSavedOnPhone => 'The PDF was made, but the file was saved on the phone';
   @override
   String get tunerTitle => 'Tuner';
   @override

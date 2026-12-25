@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../export/pdf.dart';
+import '../l10n/strings.dart';
 import '../storage/image_export.dart';
 import 'song_screen.dart' show kInk, kInkSoft, kPaper, kRule;
 
@@ -60,7 +61,7 @@ class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
     if (!mounted) return;
     setState(() => _saving = false);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(where ?? 'الـ PDF اتعمل، بس الحفظ على التليفون',
+      content: Text(where ?? L10n.of(context).pdfSavedOnPhone,
           style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12)),
       backgroundColor: kInk,
       duration: const Duration(seconds: 4),
@@ -69,12 +70,13 @@ class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = L10n.of(context);
     final pages = widget.pages;
     return Scaffold(
       backgroundColor: kPaper,
       body: SafeArea(
         child: Directionality(
-          textDirection: TextDirection.rtl,
+          textDirection: L10n.directionOf(context),
           child: Column(
             children: [
               Padding(
@@ -86,12 +88,12 @@ class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                         decoration: BoxDecoration(border: Border.all(color: kRule)),
-                        child: const Text('رجوع',
-                            style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
+                        child: Text(s.pdfBack,
+                            style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
                       ),
                     ),
                     const SizedBox(width: 10),
-                    Text('${pages.length} صفحات · A4',
+                    Text(s.pdfPages(pages.length),
                         style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
                     const Spacer(),
                     GestureDetector(
@@ -99,7 +101,7 @@ class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
                         decoration: BoxDecoration(border: Border.all(color: kInk)),
-                        child: Text(_saving ? 'بيحفظ…' : 'حفظ PDF',
+                        child: Text(_saving ? s.pdfSaving : s.pdfSave,
                             style: const TextStyle(
                                 fontFamily: 'PlexArabic', fontSize: 12.5, color: kInk)),
                       ),
