@@ -1,0 +1,82 @@
+import 'dart:io';
+
+import 'package:awtar/l10n/strings.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Screens that have been moved to the strings file. A file on this list must not hold an Arabic
+/// literal any more: that is what "no half-translated screens" means as a check rather than a
+/// promise. When a screen is migrated, add it here and the test keeps it honest.
+const _migrated = <String>[
+  'lib/screens/home_screen.dart',
+];
+
+final _arabic = RegExp(r'[\u0600-\u06FF]');
+final _literal = RegExp(r"'([^'\\]*(?:\\.[^'\\]*)*)'");
+
+/// Every getter, read out of both implementations, so a new string cannot ship empty in one
+/// language: an empty label is the half-translated screen in its most common form.
+List<String> _all(Strings s) => [
+      s.languageName,
+      s.appName,
+      s.appTagline,
+      s.homeQuestion,
+      s.homeAnalyseTitle,
+      s.homeAnalyseSubtitle,
+      s.homeTunerTitle,
+      s.homeTunerSubtitle,
+      s.homeTabTitle,
+      s.homeTabSubtitle,
+      s.homeEarTitle,
+      s.homeEarSubtitle,
+      s.homeBandTitle,
+      s.homeBandSubtitle,
+      s.homeReferenceTitle,
+      s.homeReferenceSubtitle,
+      s.homeOr,
+      s.homeTryDemo,
+      s.homeTryDemoSubtitle,
+      s.homeOffline,
+      s.aboutTitle,
+      s.aboutBuiltBy,
+      s.aboutVersion,
+      s.aboutLicence,
+      s.settingsLanguage,
+      s.settingsArabic,
+      s.settingsEnglish,
+    ];
+
+void main() {
+  test('migrated screens hold no Arabic text', () {
+    for (final path in _migrated) {
+      final src = File(path).readAsStringSync();
+      final offenders = _literal
+          .allMatches(src)
+          .map((m) => m.group(1)!)
+          .where(_arabic.hasMatch)
+          .toList();
+      expect(offenders, isEmpty, reason: '$path still holds: $offenders');
+    }
+  });
+
+  test('both languages answer every string', () {
+    for (final s in <Strings>[const StringsAr(), const StringsEn()]) {
+      final all = _all(s);
+      expect(all.length, 27);
+      for (final value in all) {
+        expect(value.trim(), isNotEmpty, reason: s.runtimeType.toString());
+      }
+    }
+  });
+
+  test('English is actually English and Arabic is actually Arabic', () {
+    final ar = _all(const StringsAr()).join(' ');
+    final en = _all(const StringsEn()).join(' ');
+    expect(_arabic.hasMatch(ar), isTrue);
+    // the two labels that must stay in their own script are the language names themselves
+    expect(_arabic.hasMatch(en), isTrue); // only "عربي" in the language switch
+    final enWithoutSwitch = _all(const StringsEn())
+        .where((v) => v != const StringsEn().settingsArabic)
+        .join(' ');
+    expect(_arabic.hasMatch(enWithoutSwitch), isFalse);
+  });
+}

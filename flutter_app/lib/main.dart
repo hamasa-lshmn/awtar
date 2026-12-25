@@ -6,6 +6,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'analysis/analyse_with_tab.dart';
 import 'analysis/pipeline.dart' show decodeWav;
 import 'analysis/to_song.dart';
+import 'l10n/strings.dart';
 import 'screens/launch_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/reference_screen.dart';
@@ -24,18 +25,76 @@ import 'theory/keys.dart';
 // Awtar: the musician notebook. Paper, ink, one pencil red.
 void main() => runApp(const AwtarApp());
 
-class AwtarApp extends StatelessWidget {
+class AwtarApp extends StatefulWidget {
   const AwtarApp({super.key});
 
   @override
+  State<AwtarApp> createState() => _AwtarAppState();
+}
+
+class _AwtarAppState extends State<AwtarApp> {
+  LanguageController? _language;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    // the language is read before the first screen: a switch that changes on the second frame
+    // would show the app in one language and then flip it
+    final controller = await LanguageController.load();
+    // a still of the English tree before the switch is in the app: AWTAR_LANG=en
+    const forced = String.fromEnvironment('AWTAR_LANG');
+    if (forced == 'en') await controller.set(AppLang.en);
+    if (!mounted) return;
+    setState(() => _language = controller);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final language = _language;
+    if (language == null) {
+      return const MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: ColoredBox(color: Color(0xFFF7F2E7)),
+      );
+    }
+    return L10n(
+      controller: language,
+      child: Builder(builder: (context) => _buildApp(context)),
+    );
+  }
+
+  Widget _buildApp(BuildContext context) {
+    final strings = L10n.of(context);
     return MaterialApp(
-      title: 'أوتار',
+      title: strings.appName,
+      // the whole tree turns with the language, not one screen at a time
+      builder: (context, child) => Directionality(
+        textDirection: L10n.directionOf(context),
+        child: child ?? const SizedBox.shrink(),
+      ),
       debugShowCheckedModeBanner: false,
+      // The Arabic face is the app's default, not a per-widget choice: any Text that does not name
+      // a family used to fall through to Roboto, which has no Arabic, so Android substituted its
+      // own Naskh and the screen carried two Arabic typefaces at two weights.
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFC0412B)),
         useMaterial3: true,
         scaffoldBackgroundColor: const Color(0xFFF7F2E7),
+        fontFamily: 'PlexArabic',
+        // Arabic sits lower than Latin at the same size and its diacritics need room above and
+        // below: 1.6 opens the line without opening the layout.
+        textTheme: const TextTheme(
+          bodyLarge: TextStyle(height: 1.6, letterSpacing: 0),
+          bodyMedium: TextStyle(height: 1.6, letterSpacing: 0),
+          bodySmall: TextStyle(height: 1.55, letterSpacing: 0),
+          titleLarge: TextStyle(height: 1.4, letterSpacing: 0),
+          titleMedium: TextStyle(height: 1.45, letterSpacing: 0),
+          labelLarge: TextStyle(height: 1.4, letterSpacing: 0),
+        ),
       ),
       home: const _Root(),
     );

@@ -1,0 +1,219 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodChannel, MissingPluginException, PlatformException;
+
+/// Every word the app says, in one place, in both languages.
+///
+/// One interface, two implementations, and no string in a screen: a screen asks for `L10n.of(context)`
+/// and reads a getter. A half-translated screen is impossible to ship by accident because a screen
+/// that has not been migrated still holds Arabic literals, and the audit test in
+/// test/l10n_audit_test.dart lists the migrated files and fails if one of them grows a literal back.
+enum AppLang { ar, en }
+
+abstract class Strings {
+  const Strings();
+
+  /// The name of the language, in that language, for the switch.
+  String get languageName;
+  String get appName;
+  String get appTagline;
+
+  // ---- home
+  String get homeQuestion;
+  String get homeAnalyseTitle;
+  String get homeAnalyseSubtitle;
+  String get homeTunerTitle;
+  String get homeTunerSubtitle;
+  String get homeTabTitle;
+  String get homeTabSubtitle;
+  String get homeEarTitle;
+  String get homeEarSubtitle;
+  String get homeBandTitle;
+  String get homeBandSubtitle;
+  String get homeReferenceTitle;
+  String get homeReferenceSubtitle;
+  String get homeOr;
+  String get homeTryDemo;
+  String get homeTryDemoSubtitle;
+  String get homeOffline;
+
+  // ---- about
+  String get aboutTitle;
+  String get aboutBuiltBy;
+  String get aboutVersion;
+  String get aboutLicence;
+
+  // ---- settings
+  String get settingsLanguage;
+  String get settingsArabic;
+  String get settingsEnglish;
+}
+
+class StringsAr extends Strings {
+  const StringsAr();
+  @override
+  String get languageName => 'العربي';
+  @override
+  String get appName => 'أوتار';
+  @override
+  String get appTagline => 'دفتر العزف';
+  @override
+  String get homeQuestion => 'إيه اللي هتعمله النهاردة؟';
+  @override
+  String get homeAnalyseTitle => 'حلّل أغنية';
+  @override
+  String get homeAnalyseSubtitle => 'اختار ملف من الموبايل وشوف النبض والأكوردات';
+  @override
+  String get homeTunerTitle => 'الموالف';
+  @override
+  String get homeTunerSubtitle => 'دَوِّر أوتارك بالميكروفون';
+  @override
+  String get homeTabTitle => 'تاب من نوتة';
+  @override
+  String get homeTabSubtitle => 'MusicXML أو MIDI، بستاندرد أو دروب D أو باص أو عود';
+  @override
+  String get homeEarTitle => 'تدريب الأذن';
+  @override
+  String get homeEarSubtitle => 'خمسة مستويات، من نغمة على المدرج لحد المقام';
+  @override
+  String get homeBandTitle => 'الفرقة';
+  @override
+  String get homeBandSubtitle => 'مين ياخد إيه من الشارت: اقتراح جزء لكل عازف';
+  @override
+  String get homeReferenceTitle => 'المرجع';
+  @override
+  String get homeReferenceSubtitle => 'المقامات والسكيلز، مع الفريتبورد';
+  @override
+  String get homeOr => 'أو';
+  @override
+  String get homeTryDemo => 'جرّب المثال';
+  @override
+  String get homeTryDemoSubtitle => 'أغنية قصيرة محلّلة جاهزة، من غير ما تختار ملف';
+  @override
+  String get homeOffline => 'كل حاجة بتتحسب على الموبايل. مفيش حساب ولا إنترنت.';
+  @override
+  String get aboutTitle => 'عن التطبيق';
+  @override
+  String get aboutBuiltBy => 'اتعمل بـFlutter، من غير أي مكتبة صوت مدفوعة';
+  @override
+  String get aboutVersion => 'الإصدار';
+  @override
+  String get aboutLicence => 'الكود والبيانات مفتوحة';
+  @override
+  String get settingsLanguage => 'اللغة';
+  @override
+  String get settingsArabic => 'عربي';
+  @override
+  String get settingsEnglish => 'English';
+}
+
+class StringsEn extends Strings {
+  const StringsEn();
+  @override
+  String get languageName => 'English';
+  @override
+  String get appName => 'Awtar';
+  @override
+  String get appTagline => 'A practice notebook';
+  @override
+  String get homeQuestion => 'What are you working on tonight?';
+  @override
+  String get homeAnalyseTitle => 'Analyse a recording';
+  @override
+  String get homeAnalyseSubtitle => 'Pick a file and see its beat and its chords';
+  @override
+  String get homeTunerTitle => 'Tuner';
+  @override
+  String get homeTunerSubtitle => 'Tune by microphone';
+  @override
+  String get homeTabTitle => 'Tab from a score';
+  @override
+  String get homeTabSubtitle => 'MusicXML or MIDI, standard or drop D, bass or oud';
+  @override
+  String get homeEarTitle => 'Ear training';
+  @override
+  String get homeEarSubtitle => 'Five levels, from a note on the neck to a maqam';
+  @override
+  String get homeBandTitle => 'The band';
+  @override
+  String get homeBandSubtitle => 'Who plays what: a suggested part per player';
+  @override
+  String get homeReferenceTitle => 'Reference';
+  @override
+  String get homeReferenceSubtitle => 'Maqamat and scales, with the fretboard';
+  @override
+  String get homeOr => 'or';
+  @override
+  String get homeTryDemo => 'Try the example';
+  @override
+  String get homeTryDemoSubtitle => 'A short song already analysed, no file to pick';
+  @override
+  String get homeOffline => 'Everything is computed on the phone. No account, no internet.';
+  @override
+  String get aboutTitle => 'About';
+  @override
+  String get aboutBuiltBy => 'Built with Flutter, with no paid audio library';
+  @override
+  String get aboutVersion => 'Version';
+  @override
+  String get aboutLicence => 'Code and data are open';
+  @override
+  String get settingsLanguage => 'Language';
+  @override
+  String get settingsArabic => 'عربي';
+  @override
+  String get settingsEnglish => 'English';
+}
+
+/// The chosen language, held for the whole app and written to the same small JSON file the key
+/// override and the chord corrections use.
+class LanguageController extends ChangeNotifier {
+  LanguageController(this._lang);
+
+  AppLang _lang;
+  AppLang get lang => _lang;
+  Strings get strings => _lang == AppLang.ar ? const StringsAr() : const StringsEn();
+  TextDirection get direction =>
+      _lang == AppLang.ar ? TextDirection.rtl : TextDirection.ltr;
+
+  static const _channel = MethodChannel('awtar/state');
+  static const _key = 'language';
+
+  static Future<LanguageController> load() async {
+    String? raw;
+    try {
+      raw = await _channel.invokeMethod<String>('load', {'key': _key});
+    } catch (_) {
+      raw = null;
+    }
+    return LanguageController(raw == 'en' ? AppLang.en : AppLang.ar);
+  }
+
+  Future<void> set(AppLang lang) async {
+    if (lang == _lang) return;
+    _lang = lang;
+    notifyListeners();
+    try {
+      await _channel.invokeMethod<dynamic>(
+          'save', {'key': _key, 'value': lang == AppLang.en ? 'en' : 'ar'});
+    } on MissingPluginException {
+      // no platform side (web, tests): the choice lasts for the session
+    } on PlatformException {
+      // a read-only store must not take the screen down
+    }
+  }
+}
+
+/// Reads the strings and the direction for the current language.
+class L10n extends InheritedNotifier<LanguageController> {
+  const L10n({super.key, required LanguageController controller, required super.child})
+      : super(notifier: controller);
+
+  static LanguageController controllerOf(BuildContext context) {
+    final w = context.dependOnInheritedWidgetOfExactType<L10n>();
+    assert(w != null, 'no L10n above this widget');
+    return w!.notifier!;
+  }
+
+  static Strings of(BuildContext context) => controllerOf(context).strings;
+  static TextDirection directionOf(BuildContext context) => controllerOf(context).direction;
+}
