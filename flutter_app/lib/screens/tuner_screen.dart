@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show MethodChannel;
 import 'package:record/record.dart';
 
 import '../audio/chord_synth.dart';
+import '../l10n/strings.dart';
 import '../audio/pitch_window.dart';
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
@@ -43,7 +44,10 @@ class _TunerScreenState extends State<TunerScreen> {
   final AudioPlayer _tone = AudioPlayer();
   StreamSubscription<Uint8List>? _sub;
 
-  String _status = 'اضغط عشان تبدأ';
+  /// The status line as a function of the strings, so a language change re-words the line that is
+  /// already on screen instead of leaving a stale Arabic sentence in an English screen.
+  String Function(Strings)? _status;
+  String _statusText(Strings s) => (_status ?? (s) => s.tunerPressToStart)(s);
   bool _listening = false;
   bool _denied = false;
 
@@ -65,7 +69,7 @@ class _TunerScreenState extends State<TunerScreen> {
     final hz = widget.debugHz;
     if (hz != null) {
       _listening = true;
-      _status = 'بسمع…';
+      _status = (s) => s.tunerListening;
       _hz = hz;
       final midi = (69 + 12 * (math.log(hz / 440) / math.ln2)).round();
       _note = '${_noteNames[midi % 12]}${midi ~/ 12 - 1}';
@@ -118,7 +122,7 @@ class _TunerScreenState extends State<TunerScreen> {
       if (!ok) {
         setState(() {
           _denied = true;
-          _status = 'محتاج الميكروفون عشان أسمع الوتر. من إعدادات التطبيق، فعّل الميكروفون وجرّب تاني.';
+          _status = (s) => s.tunerMicNeeded;
         });
         return;
       }
@@ -129,13 +133,13 @@ class _TunerScreenState extends State<TunerScreen> {
       ));
       setState(() {
         _listening = true;
-        _status = 'بستمع…';
+        _status = (s) => s.tunerListening;
       });
       _sub = stream.listen(_onAudio, onError: (Object e) {
-        setState(() => _status = 'خطأ في الميكروفون: $e');
+        setState(() => _status = (s) => s.tunerMicError('$e'));
       });
     } catch (e) {
-      setState(() => _status = 'مش قادر أفتح الميكروفون: $e');
+      setState(() => _status = (s) => s.tunerMicCannotOpen('$e'));
     }
   }
 
@@ -146,7 +150,7 @@ class _TunerScreenState extends State<TunerScreen> {
     if (!mounted) return;
     setState(() {
       _listening = false;
-      _status = 'متوقف';
+      _status = (s) => s.tunerStopped;
       _hz = null;
       _note = null;
       _level = 0;
@@ -162,7 +166,7 @@ class _TunerScreenState extends State<TunerScreen> {
       // still filling: say how much of a window there is, so a mic that hands over nothing at all
       // does not look like a mic that is working
       if (mounted && _chunks % 8 == 0) {
-        setState(() => _status = 'بستمع… (${_capture.pending} من 4096)');
+        setState(() => _status = (s) => s.tunerFilling(_capture.pending, 4096));
       }
       return;
     }
@@ -180,9 +184,7 @@ class _TunerScreenState extends State<TunerScreen> {
       if (hz == null || rms < 0.004) {
         _hz = null;
         _note = null;
-        _status = rms < 0.004
-            ? 'مفيش صوت — قرّب الميكروفون من الوتر'
-            : 'بسمع صوت، بس مش نغمة واضحة — اعزف وتر واحد وسيبه يرن';
+        _status = rms < 0.004 ? (s) => s.tunerNoSound : (s) => s.tunerNoPitch;
         return;
       }
       _hz = hz;
@@ -213,6 +215,7 @@ class _TunerScreenState extends State<TunerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = L10n.of(context);
     final hz = _hz;
     return Scaffold(
       backgroundColor: kPaper,
@@ -220,17 +223,19 @@ class _TunerScreenState extends State<TunerScreen> {
         backgroundColor: kPaper,
         elevation: 0,
         foregroundColor: kInk,
-        title: const Text('الموالف', style: TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 22)),
+        title: Text(s.tunerTitle,
+            style: const TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 22)),
       ),
       body: Directionality(
-        textDirection: TextDirection.rtl,
+        textDirection: L10n.directionOf(context),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 22),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 6),
-              Text(_status, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
+              Text(_statusText(s),
+                  style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
               const SizedBox(height: 18),
               Expanded(
                 child: _TunerInstrument(
@@ -280,7 +285,7 @@ class _TunerScreenState extends State<TunerScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
                       ),
-                      child: Text(_listening ? 'إيقاف' : 'ابدأ الاستماع',
+                      child: Text(_listening ? s.tunerStop : s.tunerStart,
                           style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 14)),
                     ),
                   ),
@@ -296,8 +301,8 @@ class _TunerScreenState extends State<TunerScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
                   ),
-                  child: const Text('افتح إعدادات التطبيق',
-                      style: TextStyle(fontFamily: 'PlexArabic', fontSize: 13)),
+                  child: Text(s.tunerOpenSettings,
+                      style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 13)),
                 ),
               ],
               const SizedBox(height: 18),
@@ -330,7 +335,13 @@ class _TunerInstrument extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox.expand(
       child: CustomPaint(
-        painter: _InstrumentPainter(note: note, hz: hz, cents: cents, active: active, level: level),
+        painter: _InstrumentPainter(
+            note: note,
+            hz: hz,
+            cents: cents,
+            active: active,
+            level: level,
+            reading: hz == null ? '' : L10n.of(context).tunerCents(hz!, cents)),
       ),
     );
   }
@@ -343,7 +354,12 @@ class _InstrumentPainter extends CustomPainter {
     required this.cents,
     required this.active,
     required this.level,
+    required this.reading,
   });
+
+  /// "‑12 cents · 110.0 Hz" in the language on screen: a painter has no BuildContext to read it
+  /// from, so the widget hands it over.
+  final String reading;
 
   final String? note;
   final double? hz;
@@ -423,7 +439,7 @@ class _InstrumentPainter extends CustomPainter {
       );
       _text(
         canvas,
-        '${cents > 0 ? '+' : ''}$cents سنت · ${hz!.toStringAsFixed(1)} هرتز',
+        reading,
         const TextStyle(fontFamily: 'TabMono', fontSize: 12, color: kInkSoft),
         Offset(cx, rulerY + 34),
       );
@@ -432,5 +448,10 @@ class _InstrumentPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _InstrumentPainter old) =>
-      old.note != note || old.hz != hz || old.cents != cents || old.active != active || old.level != level;
+      old.note != note ||
+      old.hz != hz ||
+      old.cents != cents ||
+      old.active != active ||
+      old.level != level ||
+      old.reading != reading;
 }

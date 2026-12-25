@@ -50,6 +50,22 @@ abstract class Strings {
   String get aboutLocalBuild;
   String aboutBugLine(String buildLine);
 
+  // ---- tuner
+  String get tunerTitle;
+  String get tunerPressToStart;
+  String get tunerListening;
+  String get tunerMicNeeded;
+  String get tunerStopped;
+  String tunerFilling(int have, int of);
+  String get tunerNoSound;
+  String get tunerNoPitch;
+  String get tunerStop;
+  String get tunerStart;
+  String get tunerOpenSettings;
+  String tunerMicError(String error);
+  String tunerMicCannotOpen(String error);
+  String tunerCents(double hz, int cents);
+
   // ---- settings
   String get settingsLanguage;
   String get settingsArabic;
@@ -106,6 +122,35 @@ class StringsAr extends Strings {
   String get aboutVersion => 'الإصدار';
   @override
   String get aboutLicence => 'الكود والبيانات مفتوحة';
+  @override
+  String get tunerTitle => 'الموالف';
+  @override
+  String get tunerPressToStart => 'اضغط عشان تبدأ';
+  @override
+  String get tunerListening => 'بسمع…';
+  @override
+  String get tunerMicNeeded =>
+      'محتاج الميكروفون عشان أسمع الوتر. من إعدادات التطبيق، فعّل الميكروفون وجرّب تاني.';
+  @override
+  String get tunerStopped => 'متوقف';
+  @override
+  String tunerFilling(int have, int of) => 'بستمع… ($have من $of)';
+  @override
+  String get tunerNoSound => 'مفيش صوت — قرّب الميكروفون من الوتر';
+  @override
+  String get tunerNoPitch => 'بسمع صوت، بس مش نغمة واضحة — اعزف وتر واحد وسيبه يرن';
+  @override
+  String get tunerStop => 'إيقاف';
+  @override
+  String get tunerStart => 'ابدأ الاستماع';
+  @override
+  String get tunerOpenSettings => 'افتح إعدادات التطبيق';
+  @override
+  String tunerMicError(String error) => 'خطأ في الميكروفون: $error';
+  @override
+  String tunerMicCannotOpen(String error) => 'مش قادر أفتح الميكروفون: $error';
+  @override
+  String tunerCents(double hz, int cents) => '$cents سنت · ${hz.toStringAsFixed(1)} هرتز';
   @override
   String get aboutCommit => 'الكوميت';
   @override
@@ -173,6 +218,35 @@ class StringsEn extends Strings {
   String get aboutVersion => 'Version';
   @override
   String get aboutLicence => 'Code and data are open';
+  @override
+  String get tunerTitle => 'Tuner';
+  @override
+  String get tunerPressToStart => 'Press to start';
+  @override
+  String get tunerListening => 'Listening…';
+  @override
+  String get tunerMicNeeded =>
+      'The tuner needs the microphone to hear the string. Turn the microphone on in the app settings and try again.';
+  @override
+  String get tunerStopped => 'Stopped';
+  @override
+  String tunerFilling(int have, int of) => 'Listening… ($have of $of)';
+  @override
+  String get tunerNoSound => 'No sound. Bring the phone closer to the string.';
+  @override
+  String get tunerNoPitch => 'Something is there but not a clear note. Play one string and let it ring.';
+  @override
+  String get tunerStop => 'Stop';
+  @override
+  String get tunerStart => 'Start listening';
+  @override
+  String get tunerOpenSettings => 'Open app settings';
+  @override
+  String tunerMicError(String error) => 'Microphone error: $error';
+  @override
+  String tunerMicCannotOpen(String error) => 'Cannot open the microphone: $error';
+  @override
+  String tunerCents(double hz, int cents) => '$cents cents · ${hz.toStringAsFixed(1)} Hz';
   @override
   String get aboutCommit => 'Commit';
   @override

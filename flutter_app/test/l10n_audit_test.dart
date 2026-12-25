@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 const _migrated = <String>[
   'lib/screens/home_screen.dart',
   'lib/screens/about_screen.dart',
+  'lib/screens/tuner_screen.dart',
 ];
 
 final _arabic = RegExp(r'[\u0600-\u06FF]');
@@ -45,6 +46,20 @@ List<String> _all(Strings s) => [
       s.aboutBuiltAt,
       s.aboutLocalBuild,
       s.aboutBugLine('build'),
+      s.tunerTitle,
+      s.tunerPressToStart,
+      s.tunerListening,
+      s.tunerMicNeeded,
+      s.tunerStopped,
+      s.tunerFilling(1, 2),
+      s.tunerNoSound,
+      s.tunerNoPitch,
+      s.tunerStop,
+      s.tunerStart,
+      s.tunerOpenSettings,
+      s.tunerMicError('e'),
+      s.tunerMicCannotOpen('e'),
+      s.tunerCents(110, -12),
       s.settingsLanguage,
       s.settingsArabic,
       s.settingsEnglish,
@@ -66,7 +81,7 @@ void main() {
   test('both languages answer every string', () {
     for (final s in <Strings>[const StringsAr(), const StringsEn()]) {
       final all = _all(s);
-      expect(all.length, 31);
+      expect(all.length, 45);
       for (final value in all) {
         expect(value.trim(), isNotEmpty, reason: s.runtimeType.toString());
       }
