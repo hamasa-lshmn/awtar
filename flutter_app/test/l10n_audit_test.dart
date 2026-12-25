@@ -11,6 +11,7 @@ const _migrated = <String>[
   'lib/screens/about_screen.dart',
   'lib/screens/tuner_screen.dart',
   'lib/screens/pdf_preview_screen.dart',
+  'lib/screens/key_sheet.dart',
 ];
 
 final _arabic = RegExp(r'[\u0600-\u06FF]');
@@ -66,6 +67,24 @@ List<String> _all(Strings s) => [
       s.pdfSaving,
       s.pdfSave,
       s.pdfSavedOnPhone,
+      s.keySheetTitle,
+      s.keyMinor,
+      s.keyMajor,
+      s.keyDetectedSaid('C', 'major'),
+      s.keyBarCount(4),
+      s.keyInMode(2, 4),
+      s.keyChordsOfKey,
+      s.keyChordsChanged(2),
+      s.keyChordsUnchanged,
+      s.keyMaqamExplains,
+      s.keyFixChordsOutside,
+      s.keyTonic,
+      s.keyScale,
+      s.keyMaqamat,
+      s.keyTransposeNote,
+      s.keyBackToAnalysis,
+      s.keyAsAnalysed,
+      s.keyApply,
       s.settingsLanguage,
       s.settingsArabic,
       s.settingsEnglish,
@@ -87,7 +106,7 @@ void main() {
   test('both languages answer every string', () {
     for (final s in <Strings>[const StringsAr(), const StringsEn()]) {
       final all = _all(s);
-      expect(all.length, 50);
+      expect(all.length, 68);
       for (final value in all) {
         expect(value.trim(), isNotEmpty, reason: s.runtimeType.toString());
       }

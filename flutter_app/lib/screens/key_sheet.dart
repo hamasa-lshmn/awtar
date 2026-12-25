@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../theory/keys.dart';
 import '../theory/scales.dart';
+import '../l10n/strings.dart';
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
 /// What the player chose: a new key/maqam, or a reset back to what the analysis said.
@@ -83,6 +84,7 @@ class _KeySheetState extends State<_KeySheet> {
 
   @override
   Widget build(BuildContext context) {
+    final s = L10n.of(context);
     final mode = _mode;
     final canCorrect = mode.canCorrect;
     final correct = _correct && canCorrect;
@@ -91,7 +93,7 @@ class _KeySheetState extends State<_KeySheet> {
       for (final b in keyed.bars)
         if (b.changed) '${b.detected}→${b.chord}',
     ];
-    final detectedMode = widget.detected.modeId == 'minor' ? 'ماينور' : 'ماچور';
+    final detectedMode = widget.detected.modeId == 'minor' ? s.keyMinor : s.keyMajor;
     final isDefault = _root == widget.detected.root &&
         _modeId == widget.detected.modeId &&
         correct == false;
@@ -120,16 +122,16 @@ class _KeySheetState extends State<_KeySheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('المفتاح والمقام',
-                        style: TextStyle(
+                    Text(s.keySheetTitle,
+                        style: const TextStyle(
                             fontFamily: 'Amiri',
                             fontWeight: FontWeight.w700,
                             fontSize: 24,
                             color: kInk)),
                     const SizedBox(height: 2),
                     Text(
-                      'التحليل قال ${_rootName(widget.detected.root)} $detectedMode · '
-                      '${widget.chords.length} بار',
+                      '${s.keyDetectedSaid(_rootName(widget.detected.root), detectedMode)}'
+                      '${s.keyBarCount(widget.chords.length)}',
                       style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft),
                     ),
                   ],
@@ -155,8 +157,8 @@ class _KeySheetState extends State<_KeySheet> {
                             color: kInk)),
                     const SizedBox(height: 3),
                     Text(
-                      '${keyed.inModeCount} من ${keyed.bars.length} بار جوه المقام'
-                      '${keyed.changedCount > 0 ? ' · ${keyed.changedCount} كورد هيتغيّر' : ' · الكوردات زي ما هي'}',
+                      '${s.keyInMode(keyed.inModeCount, keyed.bars.length)}'
+                      '${keyed.changedCount > 0 ? s.keyChordsChanged(keyed.changedCount) : s.keyChordsUnchanged}',
                       style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft),
                     ),
                     if (changes.isNotEmpty) ...[
@@ -168,7 +170,7 @@ class _KeySheetState extends State<_KeySheet> {
                     ],
                     if (keyed.keyChords.isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      const Text('كوردات المفتاح ده',
+                      Text(s.keyChordsOfKey,
                           style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
                       const SizedBox(height: 4),
                       Wrap(
@@ -198,9 +200,9 @@ class _KeySheetState extends State<_KeySheet> {
                     ],
                     if (mode.isMaqam) ...[
                       const SizedBox(height: 6),
-                      const Text(
-                        'المقام بيغيّر السكيل والدرجات اللي كل بار واقف عليها. أرباع النغمة مالهاش كوردات متساوية، فالأسماء بتفضل زي ما التحليل سمّعها.',
-                        style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft, height: 1.5),
+                      Text(
+                        s.keyMaqamExplains,
+                        style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft, height: 1.5),
                       ),
                     ] else ...[
                       const SizedBox(height: 6),
@@ -221,10 +223,10 @@ class _KeySheetState extends State<_KeySheet> {
                                   : null,
                             ),
                             const SizedBox(width: 7),
-                            const Expanded(
+                            Expanded(
                               child: Text(
-                                'صحّح كوردات مش من السكيل',
-                                style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInk),
+                                s.keyFixChordsOutside,
+                                style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInk),
                               ),
                             ),
                           ],
@@ -239,7 +241,7 @@ class _KeySheetState extends State<_KeySheet> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
                   children: [
-                    const Text('القرار',
+                    Text(s.keyTonic,
                         style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
                     const SizedBox(height: 6),
                     Wrap(
@@ -255,7 +257,7 @@ class _KeySheetState extends State<_KeySheet> {
                       ],
                     ),
                     const SizedBox(height: 14),
-                    const Text('السكيل',
+                    Text(s.keyScale,
                         style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
                     const SizedBox(height: 6),
                     Wrap(
@@ -271,7 +273,7 @@ class _KeySheetState extends State<_KeySheet> {
                       ],
                     ),
                     const SizedBox(height: 14),
-                    const Text('المقامات',
+                    Text(s.keyMaqamat,
                         style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
                     const SizedBox(height: 6),
                     if (_maqamat == null)
@@ -297,9 +299,9 @@ class _KeySheetState extends State<_KeySheet> {
                         ],
                       ),
                     const SizedBox(height: 16),
-                    const Text(
-                      'المفتاح بيفسّر اللي اتسمع: نفس الكوردات، بس سكيل ودرجات تانية. الترانسبوز شغل الكابو، تحت.',
-                      style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft, height: 1.6),
+                    Text(
+                      s.keyTransposeNote,
+                      style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft, height: 1.6),
                     ),
                   ],
                 ),
@@ -315,7 +317,7 @@ class _KeySheetState extends State<_KeySheet> {
                     if (widget.current != null)
                       TextButton(
                         onPressed: () => Navigator.of(context).pop(const KeyChoice(null)),
-                        child: const Text('رجّع زي التحليل',
+                        child: Text(s.keyBackToAnalysis,
                             style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kAccent)),
                       ),
                     const Spacer(),
@@ -332,7 +334,7 @@ class _KeySheetState extends State<_KeySheet> {
                         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
                       ),
-                      child: Text(isDefault ? 'زي التحليل' : 'طبّق',
+                      child: Text(isDefault ? s.keyAsAnalysed : s.keyApply,
                           style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 13)),
                     ),
                   ],

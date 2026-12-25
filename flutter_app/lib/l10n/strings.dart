@@ -73,6 +73,26 @@ abstract class Strings {
   String get pdfSave;
   String get pdfSavedOnPhone;
 
+  // ---- key sheet
+  String get keySheetTitle;
+  String get keyMinor;
+  String get keyMajor;
+  String keyDetectedSaid(String root, String mode);
+  String keyBarCount(int bars);
+  String keyInMode(int inMode, int bars);
+  String get keyChordsOfKey;
+  String keyChordsChanged(int count);
+  String get keyChordsUnchanged;
+  String get keyMaqamExplains;
+  String get keyFixChordsOutside;
+  String get keyTonic;
+  String get keyScale;
+  String get keyMaqamat;
+  String get keyTransposeNote;
+  String get keyBackToAnalysis;
+  String get keyAsAnalysed;
+  String get keyApply;
+
   // ---- settings
   String get settingsLanguage;
   String get settingsArabic;
@@ -129,6 +149,44 @@ class StringsAr extends Strings {
   String get aboutVersion => 'الإصدار';
   @override
   String get aboutLicence => 'الكود والبيانات مفتوحة';
+  @override
+  String get keySheetTitle => 'المفتاح والمقام';
+  @override
+  String get keyMinor => 'ماينور';
+  @override
+  String get keyMajor => 'ماچور';
+  @override
+  String keyDetectedSaid(String root, String mode) => 'التحليل قال $root $mode · ';
+  @override
+  String keyBarCount(int bars) => '$bars بار';
+  @override
+  String keyInMode(int inMode, int bars) => '$inMode من $bars بار جوه المقام';
+  @override
+  String get keyChordsOfKey => 'كوردات المفتاح ده';
+  @override
+  String keyChordsChanged(int count) => ' · $count كورد هيتغيّر';
+  @override
+  String get keyChordsUnchanged => ' · الكوردات زي ما هي';
+  @override
+  String get keyMaqamExplains =>
+      'المقام بيغيّر السكيل والدرجات اللي كل بار واقف عليها. أرباع النغمة مالهاش كوردات متساوية، فالأسماء بتفضل زي ما التحليل سمّعها.';
+  @override
+  String get keyFixChordsOutside => 'صحّح كوردات مش من السكيل';
+  @override
+  String get keyTonic => 'القرار';
+  @override
+  String get keyScale => 'السكيل';
+  @override
+  String get keyMaqamat => 'المقامات';
+  @override
+  String get keyTransposeNote =>
+      'المفتاح بيفسّر اللي اتسمع: نفس الكوردات، بس سكيل ودرجات تانية. الترانسبوز شغل الكابو، تحت.';
+  @override
+  String get keyBackToAnalysis => 'رجّع زي التحليل';
+  @override
+  String get keyAsAnalysed => 'زي التحليل';
+  @override
+  String get keyApply => 'طبّق';
   @override
   String get pdfBack => 'رجوع';
   @override
@@ -235,6 +293,44 @@ class StringsEn extends Strings {
   String get aboutVersion => 'Version';
   @override
   String get aboutLicence => 'Code and data are open';
+  @override
+  String get keySheetTitle => 'Key and maqam';
+  @override
+  String get keyMinor => 'minor';
+  @override
+  String get keyMajor => 'major';
+  @override
+  String keyDetectedSaid(String root, String mode) => 'The analysis said $root $mode · ';
+  @override
+  String keyBarCount(int bars) => bars == 1 ? '1 bar' : '$bars bars';
+  @override
+  String keyInMode(int inMode, int bars) => '$inMode of $bars bars are inside the maqam';
+  @override
+  String get keyChordsOfKey => 'The chords of this key';
+  @override
+  String keyChordsChanged(int count) => count == 1 ? ' · 1 chord will change' : ' · $count chords will change';
+  @override
+  String get keyChordsUnchanged => ' · the chords stay as they are';
+  @override
+  String get keyMaqamExplains =>
+      'The maqam changes the scale and the degree each bar rests on. Quarter tones have no equal-tempered chords, so the names stay as the analysis heard them.';
+  @override
+  String get keyFixChordsOutside => 'Fix chords outside the scale';
+  @override
+  String get keyTonic => 'Tonic';
+  @override
+  String get keyScale => 'Scale';
+  @override
+  String get keyMaqamat => 'Maqamat';
+  @override
+  String get keyTransposeNote =>
+      'The key explains what was heard: the same chords, with a different scale and different degrees. Transposing is the capo, below.';
+  @override
+  String get keyBackToAnalysis => 'Back to the analysis';
+  @override
+  String get keyAsAnalysed => 'As analysed';
+  @override
+  String get keyApply => 'Apply';
   @override
   String get pdfBack => 'Back';
   @override
