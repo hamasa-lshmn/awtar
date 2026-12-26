@@ -44,7 +44,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(width: 8),
                   Container(width: 3, height: 3, decoration: const BoxDecoration(color: kInkSoft, shape: BoxShape.circle)),
                   const SizedBox(width: 8),
-                  Text(s.appTagline, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
+                  Expanded(
+                    child: Text(s.appTagline,
+                        style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
+                  ),
+                  const SizedBox(width: 8),
+                  // the switch sits in the masthead, where it is on the first screen and needs no scroll
+                  _LanguageRow(s: s),
                 ],
               ),
               const SizedBox(height: 14),
@@ -189,4 +195,41 @@ class _Entry extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The language switch, in the app and not only in a build flag. Each chip is the language's own
+/// name in its own script, because that is the one label a person can read whichever language the
+/// app is in right now.
+class _LanguageRow extends StatelessWidget {
+  const _LanguageRow({required this.s});
+
+  final Strings s;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = L10n.maybeControllerOf(context);
+    final current = L10n.langOf(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _chip(s.settingsArabic, current == AppLang.ar, () => controller?.set(AppLang.ar)),
+        const SizedBox(width: 5),
+        _chip(s.settingsEnglish, current == AppLang.en, () => controller?.set(AppLang.en)),
+      ],
+    );
+  }
+
+  Widget _chip(String label, bool active, VoidCallback onTap) => GestureDetector(
+        onTap: active ? null : onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          decoration: BoxDecoration(
+            border: Border.all(color: active ? kAccent : kRule, width: active ? 1.4 : 1),
+            borderRadius: BorderRadius.circular(3),
+          ),
+          child: Text(label,
+              style: TextStyle(
+                  fontFamily: 'PlexArabic', fontSize: 10.5, color: active ? kAccent : kInkSoft)),
+        ),
+      );
 }
