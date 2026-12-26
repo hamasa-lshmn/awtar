@@ -138,6 +138,26 @@ abstract class Strings {
   String get decodeShortTitle;
   String decodeShortHint(double seconds);
 
+  // ---- the sheet
+  String sheetBarChord(int bar);
+  String sheetAnalysisSaid(String said);
+  String get sheetBackToAnalysis;
+  String sheetLoadFailed(String error);
+  String sheetBars(int beats);
+  String get sheetCapo;
+  String sheetCapoShape(String shape, String heard);
+  String get sheetConfident;
+  String get sheetMedium;
+  String get sheetUnsure;
+  String get sheetPractice;
+  String sheetLoop(int from, int to);
+  String get sheetFrom;
+  String get sheetTo;
+  String get sheetLoopHint;
+  String sheetBar(int bar);
+  String sheetCapoShapeSounding(String sounding);
+  String get sheetChordUnderCursor;
+
   // ---- settings
   String get settingsLanguage;
   String get settingsArabic;
@@ -194,6 +214,43 @@ class StringsAr extends Strings {
   String get aboutVersion => 'الإصدار';
   @override
   String get aboutLicence => 'الكود والبيانات مفتوحة';
+  @override
+  String sheetBarChord(int bar) => 'كورد بار $bar';
+  @override
+  String sheetAnalysisSaid(String said) => 'التحليل قال $said. اختار اللي بيتعزف فعلًا.';
+  @override
+  String get sheetBackToAnalysis => 'رجوع للي التحليل قاله';
+  @override
+  String sheetLoadFailed(String error) => 'مش قادر أحمّل التحليل: $error';
+  @override
+  String sheetBars(int beats) => 'بار $beats';
+  @override
+  String get sheetCapo => 'كابو';
+  @override
+  String sheetCapoShape(String shape, String heard) => 'الشكل $shape · بيسمع $heard';
+  @override
+  String get sheetConfident => 'واثق';
+  @override
+  String get sheetMedium => 'متوسط';
+  @override
+  String get sheetUnsure => 'مش واثق';
+  @override
+  String get sheetPractice => 'تمرين';
+  @override
+  String sheetLoop(int from, int to) => 'بار $from–$to';
+  @override
+  String get sheetFrom => 'من';
+  @override
+  String get sheetTo => 'إلى';
+  @override
+  String get sheetLoopHint =>
+      'اللوب بيرجع لأول بار في المدى. اضغط مطوّل على كورد عشان تصحّحه.';
+  @override
+  String sheetBar(int bar) => 'بار $bar';
+  @override
+  String sheetCapoShapeSounding(String sounding) => 'شكل الكابو · بيطلع $sounding';
+  @override
+  String get sheetChordUnderCursor => 'شكل الكورد اللي تحت المؤشر';
   @override
   String get analyseTitle => 'حلّل أغنية';
   @override
@@ -430,6 +487,43 @@ class StringsEn extends Strings {
   String get aboutVersion => 'Version';
   @override
   String get aboutLicence => 'Code and data are open';
+  @override
+  String sheetBarChord(int bar) => 'Bar $bar chord';
+  @override
+  String sheetAnalysisSaid(String said) => 'The analysis said $said. Pick what is actually played.';
+  @override
+  String get sheetBackToAnalysis => 'Back to what the analysis said';
+  @override
+  String sheetLoadFailed(String error) => 'Cannot load the analysis: $error';
+  @override
+  String sheetBars(int beats) => '$beats beats';
+  @override
+  String get sheetCapo => 'Capo';
+  @override
+  String sheetCapoShape(String shape, String heard) => 'Shape $shape · sounds as $heard';
+  @override
+  String get sheetConfident => 'confident';
+  @override
+  String get sheetMedium => 'fairly sure';
+  @override
+  String get sheetUnsure => 'not sure';
+  @override
+  String get sheetPractice => 'Practice';
+  @override
+  String sheetLoop(int from, int to) => 'bars $from–$to';
+  @override
+  String get sheetFrom => 'from';
+  @override
+  String get sheetTo => 'to';
+  @override
+  String get sheetLoopHint =>
+      'The loop returns to the first bar in the range. Long-press a chord to correct it.';
+  @override
+  String sheetBar(int bar) => 'Bar $bar';
+  @override
+  String sheetCapoShapeSounding(String sounding) => 'Capo shape · sounds as $sounding';
+  @override
+  String get sheetChordUnderCursor => 'The chord shape under the cursor';
   @override
   String get analyseTitle => 'Analyse a recording';
   @override

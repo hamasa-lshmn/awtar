@@ -13,6 +13,7 @@ import 'analyse_screen.dart';
 import 'tuner_screen.dart';
 import '../models/chord_corrections.dart';
 import '../models/envelope.dart';
+import '../l10n/strings.dart';
 import '../models/melody_tab.dart';
 import '../models/song_analysis.dart';
 import '../storage/chord_correction_store.dart';
@@ -317,19 +318,21 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
       context: context,
       backgroundColor: kPaper,
       shape: const RoundedRectangleBorder(),
-      builder: (sheetContext) => Directionality(
-        textDirection: TextDirection.rtl,
+      builder: (sheetContext) {
+        final s = L10n.of(sheetContext);
+        return Directionality(
+        textDirection: L10n.directionOf(sheetContext),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('كورد بار ${bar.index}',
+              Text(s.sheetBarChord(bar.index),
                   style: const TextStyle(
                       fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 20, color: kInk)),
               const SizedBox(height: 2),
-              Text('التحليل قال $analysed. اختار اللي بيتعزف فعلًا.',
+              Text(s.sheetAnalysisSaid(analysed),
                   style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
               const SizedBox(height: 12),
               Wrap(
@@ -370,7 +373,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                     decoration: BoxDecoration(border: Border.all(color: kRule)),
-                    child: const Text('رجوع للي التحليل قاله',
+                    child: Text(s.sheetBackToAnalysis,
                         style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInk)),
                   ),
                 ),
@@ -378,7 +381,8 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
             ],
           ),
         ),
-      ),
+        );
+      },
     );
   }
 
@@ -612,6 +616,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    final s = L10n.of(context);
     final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final base = _display ?? _song;
     final song = base == null
@@ -625,10 +630,10 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
       backgroundColor: kPaper,
       body: SafeArea(
         child: Directionality(
-          textDirection: TextDirection.rtl,
+          textDirection: L10n.directionOf(context),
           child: _error != null
               ? Center(
-                  child: Text('مش قادر أحمّل التحليل: $_error',
+                  child: Text(s.sheetLoadFailed('$_error'),
                       style: const TextStyle(color: kInkSoft)))
               : song == null || env == null
                   ? const Center(child: CircularProgressIndicator(color: kInk))
@@ -674,7 +679,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
                           overrideActive: _keyOverride != null,
                           onKey: _chooseKey,
                           onKeyReset: _keyOverride == null ? null : _chooseKey,
-                          gridLabel: 'بار $_beatsPerBar',
+                          gridLabel: s.sheetBars(_beatsPerBar),
                           gridUnsure: (widget.gridConfidenceOverride ??
                                   song.tempoConfidence) <
                               0.45,
@@ -882,6 +887,7 @@ class _Notebook extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = L10n.of(context);
     final bar = song.barAt(position);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1252,7 +1258,7 @@ class _Notebook extends StatelessWidget {
               // capo: the shapes change, the sounding chord does not
               Row(
                 children: [
-                  Text('كابو',
+                  Text(s.sheetCapo,
                       style: TextStyle(
                           fontFamily: 'PlexArabic',
                           fontSize: 10,
@@ -1282,7 +1288,7 @@ class _Notebook extends StatelessWidget {
                   if (capo > 0)
                     Flexible(
                       child: Text(
-                        'الشكل ${shapeFor(song.bars.isEmpty ? "C" : song.bars.first.chord, capo)} · بيسمع ${song.bars.isEmpty ? "" : song.bars.first.chord}',
+                        s.sheetCapoShape(shapeFor(song.bars.isEmpty ? 'C' : song.bars.first.chord, capo), song.bars.isEmpty ? '' : song.bars.first.chord),
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                             fontFamily: 'PlexArabic',
@@ -1295,11 +1301,11 @@ class _Notebook extends StatelessWidget {
               const SizedBox(height: 4),
               Row(
                 children: [
-                  _LegendMark(kind: 0, label: 'واثق'),
+                  _LegendMark(kind: 0, label: s.sheetConfident),
                   const SizedBox(width: 14),
-                  _LegendMark(kind: 1, label: 'متوسط'),
+                  _LegendMark(kind: 1, label: s.sheetMedium),
                   const SizedBox(width: 14),
-                  _LegendMark(kind: 2, label: 'مش واثق'),
+                  _LegendMark(kind: 2, label: s.sheetUnsure),
                   const Spacer(),
                   Text('fps $fps',
                       style: const TextStyle(
@@ -1319,7 +1325,7 @@ class _Notebook extends StatelessWidget {
                         border: Border.all(color: practice ? kAccent : kRule, width: practice ? 1.4 : 1),
                         borderRadius: BorderRadius.circular(2),
                       ),
-                      child: Text('تمرين',
+                      child: Text(s.sheetPractice,
                           style: TextStyle(
                               fontFamily: 'PlexArabic',
                               fontSize: 10,
@@ -1346,7 +1352,7 @@ class _Notebook extends StatelessWidget {
                     ),
                   const Spacer(),
                   if (practice)
-                    Text('بار ${loopFrom + 1}–${loopTo + 1}',
+                    Text(s.sheetLoop(loopFrom + 1, loopTo + 1),
                         style: const TextStyle(
                             fontFamily: 'PlexArabic', fontSize: 10, color: kAccent)),
                 ],
@@ -1357,14 +1363,14 @@ class _Notebook extends StatelessWidget {
                   child: Row(
                     children: [
                       _LoopStep(
-                        label: 'من',
+                        label: s.sheetFrom,
                         value: loopFrom + 1,
                         onMinus: loopFrom > 0 ? () => onLoop(loopFrom - 1, loopTo) : null,
                         onPlus: loopFrom < loopTo ? () => onLoop(loopFrom + 1, loopTo) : null,
                       ),
                       const SizedBox(width: 14),
                       _LoopStep(
-                        label: 'إلى',
+                        label: s.sheetTo,
                         value: loopTo + 1,
                         onMinus: loopTo > loopFrom ? () => onLoop(loopFrom, loopTo - 1) : null,
                         onPlus: loopTo < song.bars.length - 1
@@ -1372,11 +1378,11 @@ class _Notebook extends StatelessWidget {
                             : null,
                       ),
                       const SizedBox(width: 10),
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'اللوب بيرجع لأول بار في المدى. اضغط مطوّل على كورد عشان تصحّحه.',
+                          s.sheetLoopHint,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
+                          style: const TextStyle(
                               fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft),
                         ),
                       ),
@@ -1406,7 +1412,7 @@ class _Notebook extends StatelessWidget {
                           fontSize: 12,
                           color: kInkSoft)),
                   const Spacer(),
-                  Text('بار ${bar?.index ?? 0}',
+                  Text(s.sheetBar(bar?.index ?? 0),
                       style: const TextStyle(
                           fontFamily: 'PlexArabic',
                           fontSize: 11,
@@ -2381,6 +2387,7 @@ class _NeckPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = L10n.of(context);
     return Container(
       decoration: const BoxDecoration(
         border: Border(top: BorderSide(color: kRule, width: 1)),
@@ -2402,8 +2409,8 @@ class _NeckPanel extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   capo > 0
-                      ? 'شكل الكابو · بيطلع $sounding'
-                      : 'شكل الكورد اللي تحت المؤشر',
+                      ? s.sheetCapoShapeSounding(sounding)
+                      : s.sheetChordUnderCursor,
                   style: const TextStyle(
                       fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft),
                 ),
