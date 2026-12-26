@@ -307,6 +307,14 @@ abstract class Strings {
   /// What each part is called on its card and on its printed page.
   String instrumentName(String id);
 
+  // ---- the tab's caveat line
+  String tabCaveatLine(bool tempoUncertain, int uncertainCount);
+
+  // ---- note and mode names, which live in the theory tables in both scripts
+  List<String> get noteNames;
+  String modeName(String ar, String en);
+  String modeOnTonic(String modeAr, String modeEn, String tonic, bool isMaqam);
+
   // ---- the piano line's chord labels
   String get pianoRoot;
   String get pianoInv1;
@@ -858,6 +866,30 @@ class StringsAr extends Strings {
         'rhythmGuitar' => 'جيتار إيقاع',
         _ => id,
       };
+
+  // ---- the tab's caveat line
+  @override
+  String tabCaveatLine(bool tempoUncertain, int uncertainCount) {
+    final base = tempoUncertain
+        ? 'نغمة ورا نغمة من التسجيل، مش نسخة من التوزيع · الوزن مش متأكد'
+        : 'نغمة ورا نغمة من التسجيل، مش نسخة من التوزيع';
+    if (uncertainCount == 0) return base;
+    final word = uncertainCount == 1
+        ? 'نغمة واحدة مش متأكدين من بدايتها'
+        : uncertainCount == 2
+            ? 'نغمتين مش متأكدين من بدايتهم'
+            : '$uncertainCount نغمات مش متأكدين من بدايتهم';
+    return '$base · $word';
+  }
+
+  // ---- note and mode names, which live in the theory tables in both scripts
+  @override
+  List<String> get noteNames => const ['دو', 'دو♯', 'ري', 'ري♯', 'مي', 'فا', 'فا♯', 'صول', 'صول♯', 'لا', 'لا♯', 'سي'];
+  @override
+  String modeName(String ar, String en) => ar;
+  @override
+  String modeOnTonic(String modeAr, String modeEn, String tonic, bool isMaqam) =>
+      isMaqam ? 'مقام $modeAr على $tonic' : '$tonic $modeAr';
 
   // ---- the piano line's chord labels
   @override
@@ -1483,6 +1515,28 @@ class StringsEn extends Strings {
         'rhythmGuitar' => 'Rhythm guitar',
         _ => id,
       };
+
+  // ---- the tab's caveat line
+  @override
+  String tabCaveatLine(bool tempoUncertain, int uncertainCount) {
+    final base = tempoUncertain
+        ? 'Note by note from the recording, not a copy of the arrangement · tempo not certain'
+        : 'Note by note from the recording, not a copy of the arrangement';
+    if (uncertainCount == 0) return base;
+    final word = uncertainCount == 1
+        ? '1 note has no attack where it starts'
+        : '$uncertainCount notes have no attack where they start';
+    return '$base · $word';
+  }
+
+  // ---- note and mode names, which live in the theory tables in both scripts
+  @override
+  List<String> get noteNames => const ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  @override
+  String modeName(String ar, String en) => en;
+  @override
+  String modeOnTonic(String modeAr, String modeEn, String tonic, bool isMaqam) =>
+      isMaqam ? '$modeEn maqam on $tonic' : '$tonic $modeEn';
 
   // ---- the piano line's chord labels
   @override

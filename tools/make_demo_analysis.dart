@@ -22,7 +22,9 @@ Future<void> main(List<String> args) async {
 
   final analysisJson = _songJson(result,
       id: 'demo-band-clip',
-      title: 'ديمو — كليب الفرقة',
+      // a language-neutral title: the demo is the app's own clip, and a title in one script would
+      // print in the other language's build
+      title: 'Awtar demo',
       keyConfidence: 'medium',
       note: 'التحليل جاي من نفس الپايبلاين اللي في التطبيق، على نفس الكليب.');
   final envelopeJson = _envelopeJson(result);

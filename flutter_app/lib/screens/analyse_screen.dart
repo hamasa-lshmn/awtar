@@ -383,7 +383,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                   fontSize: 22)),
         ),
         body: Directionality(
-          textDirection: TextDirection.rtl,
+          textDirection: L10n.directionOf(context),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 22),
             child: ListView(

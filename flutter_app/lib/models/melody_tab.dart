@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../l10n/strings.dart';
+
 import 'package:flutter/services.dart' show rootBundle;
 
 /// One fret number from the audio: where on the neck, and when.
@@ -81,19 +83,8 @@ class MelodyTab {
 
 /// The line under the tab that says what the reading is, and how many of its notes have no attack
 /// where they start. Kept here so the screen and the tests read the same sentence.
-String tabCaveat(MelodyTab tab) {
-  final base = tab.tempoUncertain
-      ? 'نغمة ورا نغمة من التسجيل، مش نسخة من التوزيع · الوزن مش متأكد'
-      : 'نغمة ورا نغمة من التسجيل، مش نسخة من التوزيع';
-  final uncertain = tab.uncertainCount;
-  if (uncertain == 0) return base;
-  final count = _arabicNumber(uncertain);
-  final word = uncertain == 1
-      ? 'نغمة واحدة مش متأكدين من بدايتها'
-      : uncertain == 2
-          ? 'نغمتين مش متأكدين من بدايتهم'
-          : '$count نغمات مش متأكدين من بدايتهم';
-  return '$base · $word';
+String tabCaveat(MelodyTab tab, [Strings s = const StringsAr()]) {
+  return s.tabCaveatLine(tab.tempoUncertain, tab.uncertainCount);
 }
 
 /// One numeral convention in the whole app: Latin digits. The tab, the tempo, the bar numbers and

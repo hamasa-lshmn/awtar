@@ -125,7 +125,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
         ),
       ),
       body: Directionality(
-        textDirection: TextDirection.rtl,
+        textDirection: L10n.directionOf(context),
         child: TabBarView(
           controller: _tabs,
           children: [
@@ -266,7 +266,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
       if ((d['cents'] as num).abs() >= 25) quarter.add(pc);
     }
     final rootPc = pcs.first;
-    final tonic = noteNamesAr[rootPc];
+    final tonic = L10n.of(context).noteNames[rootPc];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -502,7 +502,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                   Row(
                     children: [
                       Flexible(
-                        child: Text(scaleRow.nameAr,
+                        child: Text(L10n.of(context).modeName(scaleRow.nameAr, scaleRow.nameEn),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -546,7 +546,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
           ),
         const SizedBox(height: 14),
         // the selected scale, spelled out
-        Text(s.referenceScaleOf(scale.nameAr, noteNamesAr[_root]),
+        Text(s.referenceScaleOf(s.modeName(scale.nameAr, scale.nameEn), s.noteNames[_root]),
             style: const TextStyle(
                 fontFamily: 'Amiri',
                 fontWeight: FontWeight.w700,

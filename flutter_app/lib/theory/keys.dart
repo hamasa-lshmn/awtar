@@ -15,6 +15,7 @@
 library;
 
 import '../models/song_analysis.dart';
+import '../l10n/strings.dart';
 import 'scales.dart';
 
 const _sharpNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -287,7 +288,8 @@ class KeyChord {
 /// The tonic is a lens, not a transpose: the chords keep the pitches that were played. What the
 /// override changes is the degree each bar sits on, the scale the app works from, and — only when
 /// the player asked for it — a chord's quality where the mode reads that root differently.
-KeyedSong applyKey(List<String> detectedChords, Mode mode, int root, {bool correct = false}) {
+KeyedSong applyKey(List<String> detectedChords, Mode mode, int root,
+    {bool correct = false, Strings s = const StringsAr()}) {
   final bars = <KeyedBar>[];
   for (final raw in detectedChords) {
     final sym = ChordSymbol.parse(raw);
@@ -300,9 +302,7 @@ KeyedSong applyKey(List<String> detectedChords, Mode mode, int root, {bool corre
     }
     bars.add(KeyedBar(chord: name, detected: raw, degree: degree));
   }
-  final label = mode.isMaqam
-      ? 'مقام ${mode.nameAr} على ${noteNamesAr[root]}'
-      : '${noteNamesAr[root]} ${mode.nameAr}';
+  final label = s.modeOnTonic(mode.nameAr, mode.nameEn, s.noteNames[root], mode.isMaqam);
   return KeyedSong(
     bars: bars,
     label: label,

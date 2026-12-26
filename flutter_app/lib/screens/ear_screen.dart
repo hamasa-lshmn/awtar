@@ -455,7 +455,7 @@ class _EarScreenState extends State<EarScreen> {
       backgroundColor: kPaper,
       body: SafeArea(
         child: Directionality(
-          textDirection: TextDirection.rtl,
+          textDirection: L10n.directionOf(context),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

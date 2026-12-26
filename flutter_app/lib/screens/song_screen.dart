@@ -1130,7 +1130,7 @@ class _Notebook extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    tabCaveat(tab!),
+                    tabCaveat(tab!, s),
                     textAlign: TextAlign.left,
                     style: TextStyle(
                         fontFamily: 'PlexArabic',

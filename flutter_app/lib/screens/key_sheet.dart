@@ -88,7 +88,7 @@ class _KeySheetState extends State<_KeySheet> {
     final mode = _mode;
     final canCorrect = mode.canCorrect;
     final correct = _correct && canCorrect;
-    final keyed = applyKey(widget.chords, mode, _root, correct: correct);
+    final keyed = applyKey(widget.chords, mode, _root, correct: correct, s: s);
     final changes = <String>[
       for (final b in keyed.bars)
         if (b.changed) '${b.detected}→${b.chord}',
@@ -99,7 +99,7 @@ class _KeySheetState extends State<_KeySheet> {
         correct == false;
 
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: L10n.directionOf(context),
       child: SafeArea(
         top: false,
         child: ConstrainedBox(
@@ -130,7 +130,7 @@ class _KeySheetState extends State<_KeySheet> {
                             color: kInk)),
                     const SizedBox(height: 2),
                     Text(
-                      '${s.keyDetectedSaid(_rootName(widget.detected.root), detectedMode)}'
+                      '${s.keyDetectedSaid(_rootName(s, widget.detected.root), detectedMode)}'
                       '${s.keyBarCount(widget.chords.length)}',
                       style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft),
                     ),
@@ -250,7 +250,7 @@ class _KeySheetState extends State<_KeySheet> {
                       children: [
                         for (var pc = 0; pc < 12; pc++)
                           _Chip(
-                            label: noteNamesAr[pc],
+                            label: s.noteNames[pc],
                             selected: _root == pc,
                             onTap: () => setState(() => _root = pc),
                           ),
@@ -264,11 +264,11 @@ class _KeySheetState extends State<_KeySheet> {
                       spacing: 6,
                       runSpacing: 6,
                       children: [
-                        for (final s in scales)
+                        for (final sc in scales)
                           _Chip(
-                            label: s.nameAr,
-                            selected: _modeId == s.id,
-                            onTap: () => setState(() => _modeId = s.id),
+                            label: s.modeName(sc.nameAr, sc.nameEn),
+                            selected: _modeId == sc.id,
+                            onTap: () => setState(() => _modeId = sc.id),
                           ),
                       ],
                     ),
@@ -292,7 +292,7 @@ class _KeySheetState extends State<_KeySheet> {
                         children: [
                           for (final m in _maqamat!)
                             _Chip(
-                              label: m['ar'] as String,
+                              label: s.modeName(m['ar'] as String, (m['en'] ?? m['ar']) as String),
                               selected: _modeId == m['id'],
                               onTap: () => setState(() => _modeId = m['id'] as String),
                             ),
@@ -347,7 +347,7 @@ class _KeySheetState extends State<_KeySheet> {
     );
   }
 
-  String _rootName(int pc) => noteNamesAr[pc];
+  String _rootName(Strings s, int pc) => s.noteNames[pc];
 }
 
 class _Chip extends StatelessWidget {

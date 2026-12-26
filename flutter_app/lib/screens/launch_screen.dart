@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
+import '../l10n/strings.dart';
+
 import '../screens/song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
 /// Launch: the paper starts empty, six strings draw themselves one at a time like a guitar
@@ -125,7 +127,7 @@ class _LaunchScreenState extends State<LaunchScreen> with SingleTickerProviderSt
         builder: (context, _) {
           final t = reduce ? 1.0 : _c.value;
           return Directionality(
-            textDirection: TextDirection.rtl,
+            textDirection: L10n.directionOf(context),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 40),
               child: Column(
