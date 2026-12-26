@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../audio/melody.dart';
+import '../l10n/strings.dart';
 import '../models/envelope.dart';
 import '../models/song_analysis.dart';
 import '../export/pdf.dart' show rgbaToRgb;
@@ -73,10 +74,10 @@ class _BandScreenState extends State<BandScreen> {
   /// Which voice range the voice card uses. His own measured range first, because a part he cannot
   /// sing is a part he will not use; the written range and an octave down are one tap away.
   int _voiceRange = 0;
-  static const _voiceOptions = <(String, (int, int))>[
-    ('مداك المقاس D3–A#3', (50, 58)),
-    ('مكتوب A3–E5', (57, 76)),
-    ('أوكتاف لتحت C3–C4', (48, 60)),
+  static const _voiceRanges = <(String, (int, int))>[
+    ('measured', (50, 58)),
+    ('written', (57, 76)),
+    ('down', (48, 60)),
   ];
 
   @override
@@ -134,10 +135,10 @@ class _BandScreenState extends State<BandScreen> {
   /// What each instrument can actually play, in MIDI numbers. The voice range is the one measured
   /// from his own recordings: D3 to A#3 comfortable, B2 to D#4 at the edges.
   static const _ranges = <String, (int, int)>{
-    'فلوت': (60, 96), // C4-C7
-    'غنا': (50, 58), // his own measured range, D3-A#3
-    'جيتار': (40, 88), // E2-E6
-    'بيانو': (21, 108), // A0-C8
+    'flute': (60, 96), // C4-C7
+    'voice': (50, 58), // his own measured range, D3-A#3
+    'guitar': (40, 88), // E2-E6
+    'piano': (21, 108), // A0-C8
   };
 
   /// The line moved into the instrument's range by whole octaves.
@@ -185,26 +186,21 @@ class _BandScreenState extends State<BandScreen> {
   String _lineText(List<int> notes) =>
       notes.take(16).map((n) => '${_noteNames[n % 12]}${n ~/ 12 - 1}').join(' ');
 
-  String _rangeNote(String instrument,
+  String _rangeNote(Strings s, String id,
       ({List<int> notes, int shift, int span, int outside, bool tooWide, int outliers}) fit) {
-    final range = instrument == 'غنا' ? _voiceOptions[_voiceRange].$2 : _ranges[instrument]!;
+    final range = id == 'voice' ? _voiceRanges[_voiceRange].$2 : _ranges[id]!;
     final low = '${_noteNames[range.$1 % 12]}${range.$1 ~/ 12 - 1}';
     final high = '${_noteNames[range.$2 % 12]}${range.$2 ~/ 12 - 1}';
-    final head = 'مدى $instrument $low–$high.';
-    final spread = 'عرض السطر ${fit.span} نصف تون'
-        '${fit.outliers > 0 ? '، و${fit.outliers} نغمة شاذة بره النطاق' : ''}.';
-    if (fit.tooWide) {
-      return '$head $spread أوسع من المدى، فمحتاج تغيير المقام.';
-    }
-    if (fit.shift == 0) {
-      return fit.outside == 0
-          ? '$head $spread والسطر جواه زي ما هو.'
-          : '$head $spread وفيه ${fit.outside} نغمة بره المدى.';
-    }
-    final dir = fit.shift > 0 ? 'أوكتاف لفوق' : 'أوكتاف لتحت';
-    final times = fit.shift.abs() > 1 ? ' ×${fit.shift.abs()}' : '';
-    final tail = fit.outside == 0 ? '' : ' وفيه ${fit.outside} نغمة بره المدى.';
-    return '$head $spread السطر اتنقل $dir$times.$tail';
+    return s.bandRangeNote(
+      instrument: s.instrumentName(id),
+      low: low,
+      high: high,
+      span: fit.span,
+      outliers: fit.outliers,
+      tooWide: fit.tooWide,
+      shift: fit.shift,
+      outside: fit.outside,
+    );
   }
 
   /// The notes of the line that fall inside these bars, as MIDI, so each card can move them.
@@ -282,50 +278,50 @@ class _BandScreenState extends State<BandScreen> {
     return out;
   }
 
-  List<PartSheet> _parts(List<Bar> bars) {
+  List<PartSheet> _parts(Strings s, List<Bar> bars) {
     final chords = chartLine(bars);
     final first = bars.isEmpty ? '—' : bars.first.parts.first.chord;
     final rawNotes = _lineMidis(bars);
-    final fluteFit = _fit(rawNotes, _ranges['فلوت']!);
-    final voiceFit = _fit(rawNotes, _voiceOptions[_voiceRange].$2);
+    final fluteFit = _fit(rawNotes, _ranges['flute']!);
+    final voiceFit = _fit(rawNotes, _voiceRanges[_voiceRange].$2);
     final fluteLine = notesLine(fluteFit.notes);
     final voiceLine = notesLine(voiceFit.notes);
     return [
       PartSheet(
-        name: 'فلوت',
-        role: 'اللحن',
+        id: 'flute',
+        name: s.instrumentName('flute'),
+        role: s.roleMelody,
         line: fluteLine.isEmpty ? chords : fluteLine,
         chartOnly: fluteLine.isEmpty,
         note: fluteLine.isEmpty
-            ? 'التحليل مالقاش سطر أعلى واضح في المقاطع دي، فاللي تحت هو الشارت نفسه، مش بارت فلوت.'
-            : 'السطر الأعلى من نفس التسجيل. ${_rangeNote('فلوت', fluteFit)} أول كورد $first.',
+            ? s.bandFluteChartOnly
+            : s.bandFluteFromTake(_rangeNote(s, 'flute', fluteFit), first),
       ),
       PartSheet(
-        name: 'بيانو',
-        role: 'الكوردات والقاع',
-        line: pianoLine(bars),
-        note: 'كل كورد بنغماته مكتوبة: إيد شمال عند الجذر وإيد يمين حوالين C4. '
-            'الانقلاب بيتكتب لما الشارت نفسه يقول باص تاني.',
+        id: 'piano',
+        name: s.instrumentName('piano'),
+        role: s.roleChordsBass,
+        line: pianoLine(bars, s: s),
+        note: s.bandPianoNote,
       ),
       PartSheet(
-        name: 'جيتار',
-        role: 'الإيقاع',
+        id: 'guitar',
+        name: s.instrumentName('guitar'),
+        role: s.roleRhythm,
         line: shapesLine(bars),
-        note: 'الأشكال المفتوحة اللي بتتعزف: من الوتر التخين للأرفع، x يعني وتر مش بيتضرب. '
-            'والسهام تحت هي اللي التحليل سمعه في التسجيل.',
+        note: s.bandGuitarNote,
         strokes: _strokes(bars),
         strokeBars: bars,
       ),
       PartSheet(
-        name: 'غنا',
-        role: 'اللحن والكلام',
+        id: 'voice',
+        name: s.instrumentName('voice'),
+        role: s.roleMelodyWords,
         line: voiceLine.isEmpty ? chords : voiceLine,
         chartOnly: voiceLine.isEmpty,
         note: voiceLine.isEmpty
-            ? (_melodyLoading
-                ? 'بيحمّل سطر اللحن من التسجيل… لحد ما يوصل، اللي تحت هو الشارت نفسه.'
-                : 'مالقاش سطر لحن واضح في التسجيل ده، فاللي تحت هو الشارت نفسه. الكورد بيتغير تحت الكلمة مش فوقها.')
-            : '${_rangeNote('غنا', voiceFit)} والكورد بيتغير تحت الكلمة.',
+            ? (_melodyLoading ? s.bandVoiceLoading : s.bandVoiceChartOnly)
+            : s.bandVoiceFromTake(_rangeNote(s, 'voice', voiceFit)),
       ),
     ];
   }
@@ -337,22 +333,24 @@ class _BandScreenState extends State<BandScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = L10n.of(context);
     final song = _song;
     return Scaffold(
       backgroundColor: kPaper,
       body: SafeArea(
         child: Directionality(
-          textDirection: TextDirection.rtl,
+          textDirection: L10n.directionOf(context),
           child: song == null
-              ? const Center(
-                  child: Text('بيحمّل…', style: TextStyle(fontFamily: 'PlexArabic', color: kInkSoft)))
+              ? Center(
+                  child: Text(s.bandLoading,
+                      style: const TextStyle(fontFamily: 'PlexArabic', color: kInkSoft)))
               : ListView(
                   padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
                   children: [
                     Row(
                       children: [
-                        const Text('أوتار',
-                            style: TextStyle(
+                        Text(s.appName,
+                            style: const TextStyle(
                                 fontFamily: 'PlexArabic',
                                 fontSize: 12,
                                 letterSpacing: 1.2,
@@ -361,39 +359,39 @@ class _BandScreenState extends State<BandScreen> {
                         const SizedBox(width: 8),
                         Container(width: 3, height: 3, decoration: const BoxDecoration(color: kInkSoft, shape: BoxShape.circle)),
                         const SizedBox(width: 8),
-                        const Text('الفرقة', style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
+                        Text(s.bandHeader, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
                       ],
                     ),
                     const SizedBox(height: 10),
-                    Text('مين ياخد إيه',
+                    Text(s.bandTitle,
                         style: const TextStyle(
                             fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 28, color: kInk, height: 1.2)),
                     const SizedBox(height: 4),
-                    Text('اقتراح توزيع من الشارت، مش توزيع نهائي. البارات ${_from + 1}–${_from + _window.length} من ${song.bars.length}.',
+                    Text(s.bandSubtitle(_from + 1, _from + _window.length, song.bars.length),
                         style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        _nav('قبل', _from > 0 ? () => setState(() => _from = (_from - 8).clamp(0, song.bars.length - 1)) : null),
+                        _nav(s.bandPrev, _from > 0 ? () => setState(() => _from = (_from - 8).clamp(0, song.bars.length - 1)) : null),
                         const SizedBox(width: 8),
-                        _nav('بعد',
+                        _nav(s.bandNext,
                             _from + 8 < song.bars.length ? () => setState(() => _from = (_from + 8).clamp(0, song.bars.length - 1)) : null),
                         const SizedBox(width: 8),
                         _nav('PDF', _openPdf),
                         const Spacer(),
-                        Text('${song.bpm.round()} نبضة · ${song.key}',
+                        Text(s.bandBeats(song.bpm.round(), song.key),
                             style: const TextStyle(fontFamily: 'TabMono', fontSize: 10, color: kInkSoft)),
                       ],
                     ),
                     const SizedBox(height: 14),
-                    for (final part in _parts(_window)) ...[
+                    for (final part in _parts(s, _window)) ...[
                       RepaintBoundary(
-                        key: _cardKeys.putIfAbsent(part.name, () => GlobalKey()),
-                        child: ColoredBox(color: kPaper, child: _card(part)),
+                        key: _cardKeys.putIfAbsent(part.id, () => GlobalKey()),
+                        child: ColoredBox(color: kPaper, child: _card(s, part)),
                       ),
                     ],
                     const SizedBox(height: 6),
-                    Text('الاقتراحات دي مبنية على الكوردات اللي التحليل طلعها. لو الكورد غلط، الجزء كله يبقى غلط، فالتصحيح بيبدأ من الشارت.',
+                    Text(s.bandFooter,
                         style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft, height: 1.5)),
                   ],
                 ),
@@ -404,7 +402,7 @@ class _BandScreenState extends State<BandScreen> {
 
   /// One player's part on its own piece of paper. The card is what gets exported, so the paper
   /// colour sits inside the boundary: the picture is a sheet, not a transparent rectangle.
-  Widget _card(PartSheet part) {
+  Widget _card(Strings s, PartSheet part) {
     final strokes = _strokes(_window);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -422,7 +420,7 @@ class _BandScreenState extends State<BandScreen> {
               Text(part.role,
                   style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kAccent)),
               const Spacer(),
-              _saveButton(part),
+              _saveButton(s, part),
             ],
           ),
           const SizedBox(height: 6),
@@ -430,7 +428,7 @@ class _BandScreenState extends State<BandScreen> {
               style: const TextStyle(
                   fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 19, color: kInk, height: 1.5)),
           const SizedBox(height: 6),
-          if (part.name == 'جيتار' && strokes.isNotEmpty)
+          if (part.id == 'guitar' && strokes.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: SizedBox(
@@ -440,35 +438,35 @@ class _BandScreenState extends State<BandScreen> {
               ),
             ),
           GestureDetector(
-            onTap: part.name == 'غنا'
-                ? () => setState(() => _voiceRange = (_voiceRange + 1) % _voiceOptions.length)
+            onTap: part.id == 'voice'
+                ? () => setState(() => _voiceRange = (_voiceRange + 1) % _voiceRanges.length)
                 : null,
             child: Text(part.note,
                 style: TextStyle(
                     fontFamily: 'PlexArabic',
                     fontSize: 10.5,
-                    color: part.name == 'غنا' ? kInk : kInkSoft)),
+                    color: part.id == 'voice' ? kInk : kInkSoft)),
           ),
         ],
       ),
     );
   }
 
-  Widget _saveButton(PartSheet part) => _capturing
+  Widget _saveButton(Strings s, PartSheet part) => _capturing
       ? const SizedBox.shrink()
       : GestureDetector(
-        onTap: () => _savePart(part),
+        onTap: () => _savePart(s, part),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
           decoration: BoxDecoration(border: Border.all(color: kRule)),
-          child: const Text('صورة',
-              style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
+          child: Text(s.bandSave,
+              style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
         ),
       );
 
   /// Paints the card into a PNG with the framework's own renderer and puts it in the gallery.
-  Future<void> _savePart(PartSheet part) async {
-    final object = _cardKeys[part.name]?.currentContext?.findRenderObject();
+  Future<void> _savePart(Strings s, PartSheet part) async {
+    final object = _cardKeys[part.id]?.currentContext?.findRenderObject();
     if (object is! RenderRepaintBoundary) return;
     setState(() => _capturing = true);
     await WidgetsBinding.instance.endOfFrame;
@@ -477,11 +475,11 @@ class _BandScreenState extends State<BandScreen> {
     image.dispose();
     if (mounted) setState(() => _capturing = false);
     if (data == null) return;
-    final name = 'awtar-${_slug(part.name)}-bars-${_from + 1}-${_from + _window.length}.png';
+    final name = 'awtar-${part.id}-bars-${_from + 1}-${_from + _window.length}.png';
     final where = await ImageExport.savePng(data.buffer.asUint8List(), name);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(where ?? 'الصورة اتعملت، بس الحفظ على التليفون',
+      content: Text(where ?? s.bandSavedNoPath,
           style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12)),
       backgroundColor: kInk,
       duration: const Duration(seconds: 3),
@@ -493,13 +491,15 @@ class _BandScreenState extends State<BandScreen> {
     final song = _song;
     if (song == null) return;
     final bars = _window;
-    final sheets = _parts(bars);
+    final s = L10n.of(context);
+    final sheets = _parts(s, bars);
     final pages = <PdfPreviewPage>[];
     for (var i = 0; i < sheets.length; i++) {
       final image = await paintPartPage(
-        songTitle: pageTitle(song),
-        meta: pageMeta(song, bars),
+        songTitle: pageTitle(song, s),
+        meta: pageMeta(song, bars, s),
         sheet: sheets[i],
+        s: s,
         bars: bars,
         pageNumber: i + 1,
         pageCount: sheets.length,
@@ -526,14 +526,6 @@ class _BandScreenState extends State<BandScreen> {
       ),
     ));
   }
-
-  static const _partSlugs = <String, String>{
-    'جيتار': 'guitar',
-    'فلوت': 'flute',
-    'غنا': 'voice',
-    'بيانو': 'piano',
-  };
-  static String _slug(String part) => _partSlugs[part] ?? 'part';
 
   Widget _nav(String label, VoidCallback? onTap) {
     return GestureDetector(

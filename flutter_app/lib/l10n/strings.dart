@@ -252,6 +252,76 @@ abstract class Strings {
   /// The sentence for a score that could not be read.
   String tabParseError(ParseErrorKindForUi kind, String value);
 
+  // ---- the arrangement notes
+  String get arrangeProposal;
+  String arrangeCapoOn(int capo);
+  String get arrangeCapoOff;
+  String get arrangeKeyboardRegister;
+  String get arrangeMelodyFromTake;
+  String get arrangeLeadNoMelody;
+  String get arrangeBassPattern;
+  String get arrangeOudTuning;
+  String get arrangeOudMelodyMoved;
+  String get arrangeOudApprox;
+  String get arrangeOudChordOnly;
+  String get arrangePadRegister;
+  String get arrangeDrumPattern;
+  String get arrangeVoiceFits;
+  String arrangeVoiceShift(int semis, bool up);
+  String get arrangeVoiceNoMelody;
+
+  // ---- the band
+  String get bandHeader;
+  String get bandTitle;
+  String bandSubtitle(int from, int to, int total);
+  String get bandLoading;
+  String get bandPrev;
+  String get bandNext;
+  String bandBeats(int bpm, String key);
+  String get bandFooter;
+  String get bandSave;
+  String get bandSavedNoPath;
+  String get roleMelody;
+  String get roleChordsBass;
+  String get roleRhythm;
+  String get roleMelodyWords;
+  String get bandFluteChartOnly;
+  String bandFluteFromTake(String range, String firstChord);
+  String get bandPianoNote;
+  String get bandGuitarNote;
+  String get bandVoiceLoading;
+  String get bandVoiceChartOnly;
+  String bandVoiceFromTake(String range);
+  /// The one sentence under a card about the line's range: built here because the two languages
+  /// order its parts differently.
+  String bandRangeNote({
+    required String instrument,
+    required String low,
+    required String high,
+    required int span,
+    required int outliers,
+    required bool tooWide,
+    required int shift,
+    required int outside,
+  });
+  /// What each part is called on its card and on its printed page.
+  String instrumentName(String id);
+
+  // ---- the piano line's chord labels
+  String get pianoRoot;
+  String get pianoInv1;
+  String get pianoInv2;
+  String get pianoInv3;
+  String pianoBass(String note);
+
+  // ---- the printed part page
+  String get printHeader;
+  String get printChart;
+  String get printNotAPart;
+  String get printFooter;
+  String get printNoName;
+  String printMeta(String key, int bpm, int from, int to, int total);
+
   // ---- settings
   String get settingsLanguage;
   String get settingsArabic;
@@ -660,6 +730,162 @@ class StringsAr extends Strings {
         return tabError;
     }
   }
+  // ---- the band
+  // ---- the arrangement notes
+  @override
+  String get arrangeProposal => 'اقتراح توزيع، مش البارت الأصلي.';
+  @override
+  String arrangeCapoOn(int capo) => 'كابو $capo يخلي الشكلات مفتوحة أكتر.';
+  @override
+  String get arrangeCapoOff => 'من غير كابو: الشكلات المفتوحة متاحة.';
+  @override
+  String get arrangeKeyboardRegister => 'بيتجنب نفس طبقة الكيبورد (الكيبورد بياخد من C4 لفوق).';
+  @override
+  String get arrangeMelodyFromTake => 'اللحن من التسجيل نفسه، منقول لمكان مريح على الزند.';
+  @override
+  String get arrangeLeadNoMelody =>
+      'اللحن مش معروف للتسجيل ده، فالجيتار الليد بيعزف نغمات الكورد والسلم بس — مش لحن مخترع.';
+  @override
+  String get arrangeBassPattern =>
+      'أساس النغمة على أول البار، الخامسة على التالتة، واقتراب نص-درجة قبل تغيير الكورد.';
+  @override
+  String get arrangeOudTuning => 'ضبط العود: C2 F2 A2 D3 G3 C4.';
+  @override
+  String get arrangeOudMelodyMoved => 'اللحن منقول داخل مدى العود.';
+  @override
+  String get arrangeOudApprox =>
+      'اللحن مش معروف، فالعود بيعزف نغمات الكورد جوه المقام الأقرب — تقريبي، مش لحن.';
+  @override
+  String get arrangeOudChordOnly => 'اللحن مش معروف، فالعود بيعزف نغمات الكورد بس جوه مداه.';
+  @override
+  String get arrangePadRegister =>
+      'باد في طبقة C4–C5، فوق الجيتار، عشان ميتخانقوش على نفس الطبقة.';
+  @override
+  String get arrangeDrumPattern =>
+      'نمط 4/4: كيك على 1 و3، سنير على 2 و4، هات على الأثمن. الأقسام اللي بعد الأول بتزيد سنير في آخر البار.';
+  @override
+  String get arrangeVoiceFits => 'المدى الحالي مريح للغنا (D3–A4) — مفيش نقل مقترح.';
+  @override
+  String arrangeVoiceShift(int semis, bool up) =>
+      'مقترح تنقل الأغنية ${up ? 'فوق' : 'تحت'} $semis نص-درجة عشان تبقى مريحة للصوت.';
+  @override
+  String get arrangeVoiceNoMelody => 'اللحن مش معروف، فمفيش اقتراح طبقة صوت — محتاجين اللحن الأول.';
+
+  @override
+  String get bandHeader => 'الفرقة';
+  @override
+  String get bandTitle => 'مين ياخد إيه';
+  @override
+  String bandSubtitle(int from, int to, int total) =>
+      'اقتراح توزيع من الشارت، مش توزيع نهائي. البارات $from–$to من $total.';
+  @override
+  String get bandLoading => 'بيحمّل…';
+  @override
+  String get bandPrev => 'قبل';
+  @override
+  String get bandNext => 'بعد';
+  @override
+  String bandBeats(int bpm, String key) => '$bpm نبضة · $key';
+  @override
+  String get bandFooter =>
+      'الاقتراحات دي مبنية على الكوردات اللي التحليل طلعها. لو الكورد غلط، الجزء كله يبقى غلط، فالتصحيح بيبدأ من الشارت.';
+  @override
+  String get bandSave => 'صورة';
+  @override
+  String get bandSavedNoPath => 'الصورة اتعملت، بس الحفظ على التليفون';
+  @override
+  String get roleMelody => 'اللحن';
+  @override
+  String get roleChordsBass => 'الكوردات والقاع';
+  @override
+  String get roleRhythm => 'الإيقاع';
+  @override
+  String get roleMelodyWords => 'اللحن والكلام';
+  @override
+  String get bandFluteChartOnly =>
+      'التحليل مالقاش سطر أعلى واضح في المقاطع دي، فاللي تحت هو الشارت نفسه، مش بارت فلوت.';
+  @override
+  String bandFluteFromTake(String range, String firstChord) =>
+      'السطر الأعلى من نفس التسجيل. $range أول كورد $firstChord.';
+  @override
+  String get bandPianoNote =>
+      'كل كورد بنغماته مكتوبة: إيد شمال عند الجذر وإيد يمين حوالين C4. الانقلاب بيتكتب لما الشارت نفسه يقول باص تاني.';
+  @override
+  String get bandGuitarNote =>
+      'الأشكال المفتوحة اللي بتتعزف: من الوتر التخين للأرفع، x يعني وتر مش بيتضرب. والسهام تحت هي اللي التحليل سمعه في التسجيل.';
+  @override
+  String get bandVoiceLoading =>
+      'بيحمّل سطر اللحن من التسجيل… لحد ما يوصل، اللي تحت هو الشارت نفسه.';
+  @override
+  String get bandVoiceChartOnly =>
+      'مالقاش سطر لحن واضح في التسجيل ده، فاللي تحت هو الشارت نفسه. الكورد بيتغير تحت الكلمة مش فوقها.';
+  @override
+  String bandVoiceFromTake(String range) => '$range والكورد بيتغير تحت الكلمة.';
+  @override
+  String bandRangeNote({
+    required String instrument,
+    required String low,
+    required String high,
+    required int span,
+    required int outliers,
+    required bool tooWide,
+    required int shift,
+    required int outside,
+  }) {
+    final head = 'مدى $instrument $low–$high.';
+    final spread = 'عرض السطر $span نصف تون${outliers > 0 ? '، و$outliers نغمة شاذة بره النطاق' : ''}.';
+    if (tooWide) return '$head $spread أوسع من المدى، فمحتاج تغيير المقام.';
+    if (shift == 0) {
+      return outside == 0 ? '$head $spread والسطر جواه زي ما هو.' : '$head $spread وفيه $outside نغمة بره المدى.';
+    }
+    final dir = shift > 0 ? 'أوكتاف لفوق' : 'أوكتاف لتحت';
+    final times = shift.abs() > 1 ? ' ×${shift.abs()}' : '';
+    final tail = outside == 0 ? '' : ' وفيه $outside نغمة بره المدى.';
+    return '$head $spread السطر اتنقل $dir$times.$tail';
+  }
+
+  @override
+  String instrumentName(String id) => switch (id) {
+        'flute' => 'فلوت',
+        'piano' => 'بيانو',
+        'guitar' => 'جيتار',
+        'voice' => 'غنا',
+        'bass' => 'باص',
+        'oud' => 'عود',
+        'keyboard' => 'كيبورد',
+        'percussion' => 'إيقاع',
+        'leadGuitar' => 'جيتار ليد',
+        'rhythmGuitar' => 'جيتار إيقاع',
+        _ => id,
+      };
+
+  // ---- the piano line's chord labels
+  @override
+  String get pianoRoot => 'أساس';
+  @override
+  String get pianoInv1 => 'انقلاب أول';
+  @override
+  String get pianoInv2 => 'انقلاب تاني';
+  @override
+  String get pianoInv3 => 'انقلاب تالت';
+  @override
+  String pianoBass(String note) => 'باص $note';
+
+  // ---- the printed part page
+  @override
+  String get printHeader => 'أوتار · الفرقة';
+  @override
+  String get printChart => 'الشارت';
+  @override
+  String get printNotAPart => 'مش بارت';
+  @override
+  String get printFooter => 'اقتراح توزيع من الشارت، مش توزيع نهائي · أوتار';
+  @override
+  String get printNoName => 'بدون اسم';
+  @override
+  String printMeta(String key, int bpm, int from, int to, int total) =>
+      '$key · $bpm نبضة · البارات $from–$to من $total';
+
   @override
   String get earAppName => 'أوتار';
   @override
@@ -1125,6 +1351,166 @@ class StringsEn extends Strings {
         return tabError;
     }
   }
+  // ---- the band
+  // ---- the arrangement notes
+  @override
+  String get arrangeProposal => 'A suggested arrangement, not the original part.';
+  @override
+  String arrangeCapoOn(int capo) => 'Capo $capo keeps more of the shapes open.';
+  @override
+  String get arrangeCapoOff => 'No capo: the open shapes are available.';
+  @override
+  String get arrangeKeyboardRegister =>
+      'Stays out of the keyboard register (the keyboard takes C4 and up).';
+  @override
+  String get arrangeMelodyFromTake =>
+      'The melody comes from the recording itself, moved to a comfortable place on the neck.';
+  @override
+  String get arrangeLeadNoMelody =>
+      'The melody is not known for this recording, so the lead guitar plays only chord and scale notes. No invented line.';
+  @override
+  String get arrangeBassPattern =>
+      'Root on the first beat, the fifth on the third, and a half-step approach before the chord changes.';
+  @override
+  String get arrangeOudTuning => 'Oud tuning: C2 F2 A2 D3 G3 C4.';
+  @override
+  String get arrangeOudMelodyMoved => 'The melody is moved inside the oud range.';
+  @override
+  String get arrangeOudApprox =>
+      'The melody is not known, so the oud plays chord notes inside the nearest maqam. Approximate, not a line.';
+  @override
+  String get arrangeOudChordOnly =>
+      'The melody is not known, so the oud plays chord notes only, inside its range.';
+  @override
+  String get arrangePadRegister =>
+      'A pad in C4–C5, above the guitar, so the two do not fight over the same register.';
+  @override
+  String get arrangeDrumPattern =>
+      '4/4 pattern: kick on 1 and 3, snare on 2 and 4, hat on the eighths. Sections after the first add a snare at the end of the bar.';
+  @override
+  String get arrangeVoiceFits => 'The current range suits the voice (D3–A4). No transposition suggested.';
+  @override
+  String arrangeVoiceShift(int semis, bool up) =>
+      'Suggest moving the song ${up ? 'up' : 'down'} $semis semitones so it sits comfortably for the voice.';
+  @override
+  String get arrangeVoiceNoMelody =>
+      'The melody is not known, so there is no register suggestion. The melody comes first.';
+
+  @override
+  String get bandHeader => 'The band';
+  @override
+  String get bandTitle => 'Who takes what';
+  @override
+  String bandSubtitle(int from, int to, int total) =>
+      'A suggested arrangement from the chart, not a final one. Bars $from–$to of $total.';
+  @override
+  String get bandLoading => 'Loading…';
+  @override
+  String get bandPrev => 'Back';
+  @override
+  String get bandNext => 'Next';
+  @override
+  String bandBeats(int bpm, String key) => '$bpm bpm · $key';
+  @override
+  String get bandFooter =>
+      'These suggestions are built on the chords the analysis produced. If a chord is wrong, that whole part is wrong, so fixing it starts on the chart.';
+  @override
+  String get bandSave => 'Picture';
+  @override
+  String get bandSavedNoPath => 'The picture was made, but the phone would not save it';
+  @override
+  String get roleMelody => 'Melody';
+  @override
+  String get roleChordsBass => 'Chords and bass';
+  @override
+  String get roleRhythm => 'Rhythm';
+  @override
+  String get roleMelodyWords => 'Melody and words';
+  @override
+  String get bandFluteChartOnly =>
+      'The analysis found no clear top line in these bars, so what is below is the chart itself, not a flute part.';
+  @override
+  String bandFluteFromTake(String range, String firstChord) =>
+      'The top line of the same recording. $range First chord $firstChord.';
+  @override
+  String get bandPianoNote =>
+      'Each chord with its notes written out: left hand at the root, right hand around C4. The inversion is written when the chart itself calls a different bass.';
+  @override
+  String get bandGuitarNote =>
+      'The open shapes that get played: thickest string first, x means a string that is not struck. The arrows below are what the analysis heard in the recording.';
+  @override
+  String get bandVoiceLoading =>
+      'Reading the melody line from the recording… until it lands, what is below is the chart itself.';
+  @override
+  String get bandVoiceChartOnly =>
+      'It found no clear melody line in this recording, so what is below is the chart itself. The chord changes under the word, not above it.';
+  @override
+  String bandVoiceFromTake(String range) => '$range The chord changes under the word.';
+  @override
+  String bandRangeNote({
+    required String instrument,
+    required String low,
+    required String high,
+    required int span,
+    required int outliers,
+    required bool tooWide,
+    required int shift,
+    required int outside,
+  }) {
+    final head = '$instrument range $low–$high.';
+    final spread = 'The line spans $span semitones${outliers > 0 ? ', with $outliers outlier notes outside it' : ''}.';
+    if (tooWide) return '$head $spread That is wider than the range, so the key has to change.';
+    if (shift == 0) {
+      return outside == 0 ? '$head $spread The line sits inside it as it is.' : '$head $spread $outside notes fall outside it.';
+    }
+    final dir = shift > 0 ? 'up an octave' : 'down an octave';
+    final times = shift.abs() > 1 ? ' ×${shift.abs()}' : '';
+    final tail = outside == 0 ? '' : ' $outside notes still fall outside it.';
+    return '$head $spread The line moved $dir$times.$tail';
+  }
+
+  @override
+  String instrumentName(String id) => switch (id) {
+        'flute' => 'Flute',
+        'piano' => 'Piano',
+        'guitar' => 'Guitar',
+        'voice' => 'Voice',
+        'bass' => 'Bass',
+        'oud' => 'Oud',
+        'keyboard' => 'Keyboard',
+        'percussion' => 'Percussion',
+        'leadGuitar' => 'Lead guitar',
+        'rhythmGuitar' => 'Rhythm guitar',
+        _ => id,
+      };
+
+  // ---- the piano line's chord labels
+  @override
+  String get pianoRoot => 'root';
+  @override
+  String get pianoInv1 => '1st inversion';
+  @override
+  String get pianoInv2 => '2nd inversion';
+  @override
+  String get pianoInv3 => '3rd inversion';
+  @override
+  String pianoBass(String note) => 'bass $note';
+
+  // ---- the printed part page
+  @override
+  String get printHeader => 'Awtar · The band';
+  @override
+  String get printChart => 'Chart';
+  @override
+  String get printNotAPart => 'Not a part';
+  @override
+  String get printFooter => 'A suggested arrangement from the chart, not a final one · Awtar';
+  @override
+  String get printNoName => 'Untitled';
+  @override
+  String printMeta(String key, int bpm, int from, int to, int total) =>
+      '$key · $bpm bpm · bars $from–$to of $total';
+
   @override
   String get earAppName => 'Awtar';
   @override

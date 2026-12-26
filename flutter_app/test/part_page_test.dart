@@ -46,6 +46,7 @@ void main() {
   test('a slash bass is printed as an inversion', () async {
     final song = await SongAnalysis.loadAsset('assets/demo/band_analysis.json');
     final sheet = PartSheet(
+      id: 'x',
       name: 'بيانو',
       role: 'الكوردات والقاع',
       line: pianoLine(song.bars.take(2).toList()),
@@ -67,12 +68,14 @@ void main() {
 
     final sheets = [
       PartSheet(
+        id: 'x',
         name: 'بيانو',
         role: 'الكوردات والقاع',
         line: pianoLine(bars),
         note: 'كل كورد بنغماته مكتوبة.',
       ),
       PartSheet(
+        id: 'x',
         name: 'جيتار',
         role: 'الإيقاع',
         line: shapesLine(bars),

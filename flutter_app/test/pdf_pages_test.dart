@@ -12,10 +12,10 @@ void main() {
 
   test('four parts make four different pages, each with ink', () async {
     const sheets = [
-      PartSheet(name: 'فلوت', role: 'اللحن', line: 'A5 B5 C6 D6', note: 'السطر الأعلى.'),
-      PartSheet(name: 'بيانو', role: 'الكوردات والقاع', line: 'Am A3 C4 E4 · G G3 B3 D4', note: 'الكوردات.'),
-      PartSheet(name: 'جيتار', role: 'الإيقاع', line: 'Am x02210 · G 320003 · F 133211', note: 'الأشكال.'),
-      PartSheet(name: 'غنا', role: 'اللحن والكلام', line: 'Am G F E Am G F E', note: 'الغنا.'),
+      PartSheet(id: 'x', name: 'فلوت', role: 'اللحن', line: 'A5 B5 C6 D6', note: 'السطر الأعلى.'),
+      PartSheet(id: 'x', name: 'بيانو', role: 'الكوردات والقاع', line: 'Am A3 C4 E4 · G G3 B3 D4', note: 'الكوردات.'),
+      PartSheet(id: 'x', name: 'جيتار', role: 'الإيقاع', line: 'Am x02210 · G 320003 · F 133211', note: 'الأشكال.'),
+      PartSheet(id: 'x', name: 'غنا', role: 'اللحن والكلام', line: 'Am G F E Am G F E', note: 'الغنا.'),
     ];
 
     final fingerprints = <int>{};

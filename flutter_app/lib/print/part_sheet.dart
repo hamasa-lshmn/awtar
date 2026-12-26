@@ -1,4 +1,5 @@
 import '../arrange/arrangement.dart' show chordTones, nearestPitch, pitchClass;
+import '../l10n/strings.dart';
 import '../models/song_analysis.dart';
 import '../widgets/fretboard.dart' show voicingFor;
 
@@ -11,6 +12,7 @@ String noteName(int midi) => '${_names[midi % 12]}${midi ~/ 12 - 1}';
 /// says what it is and what it is not.
 class PartSheet {
   const PartSheet({
+    required this.id,
     required this.name,
     required this.role,
     required this.line,
@@ -19,6 +21,9 @@ class PartSheet {
     this.strokes = const [],
     this.strokeBars = const [],
   });
+
+  /// 'flute', 'piano', 'guitar', 'voice': what the part is, independent of the language on screen.
+  final String id;
 
   final String name;
   final String role;
@@ -48,17 +53,17 @@ String chartLine(List<Bar> bars) {
 /// The piano part: each chord with its voicing spelled out in note names, one chord a line, and the
 /// inversion named where the chart itself carries a slash bass. Nothing is invented: the pitches
 /// come from the chord's own tones, placed above the left hand's register.
-String pianoLine(List<Bar> bars, {int max = 6}) {
+String pianoLine(List<Bar> bars, {int max = 6, Strings s = const StringsAr()}) {
   final seen = <String>[];
   for (final b in bars) {
     for (final p in b.parts) {
       if (!seen.contains(p.chord)) seen.add(p.chord);
     }
   }
-  return seen.take(max).map(_pianoRow).join('\n');
+  return seen.take(max).map((c) => _pianoRow(c, s)).join('\n');
 }
 
-String _pianoRow(String chord) {
+String _pianoRow(String chord, Strings s) {
   final slash = chord.split('/');
   final symbol = slash.first;
   final bassPc = slash.length > 1 ? pitchClass(slash[1]) : null;
@@ -71,19 +76,19 @@ String _pianoRow(String chord) {
   pitches.addAll(upper);
 
   final spelled = pitches.map(noteName).join(' ');
-  final inversion = bassPc == null ? '' : ' · ${_inversionName(symbol, bassPc)}';
+  final inversion = bassPc == null ? '' : ' · ${_inversionName(symbol, bassPc, s)}';
   return '$chord  $spelled$inversion';
 }
 
-String _inversionName(String chord, int bassPc) {
+String _inversionName(String chord, int bassPc, Strings s) {
   final root = pitchClass(chord);
   final interval = (bassPc - root + 12) % 12;
-  if (interval == root % 12 && interval == 0) return 'أساس';
+  if (interval == root % 12 && interval == 0) return s.pianoRoot;
   return switch (interval) {
-    3 || 4 => 'انقلاب أول',
-    7 => 'انقلاب تاني',
-    10 || 11 => 'انقلاب تالت',
-    _ => 'باص ${_names[bassPc]}',
+    3 || 4 => s.pianoInv1,
+    7 => s.pianoInv2,
+    10 || 11 => s.pianoInv3,
+    _ => s.pianoBass(_names[bassPc]),
   };
 }
 

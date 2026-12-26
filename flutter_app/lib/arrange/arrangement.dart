@@ -1,3 +1,4 @@
+import '../l10n/strings.dart';
 import '../models/song_analysis.dart';
 import '../widgets/fretboard.dart' show kVoiceings;
 
@@ -10,15 +11,18 @@ import '../widgets/fretboard.dart' show kVoiceings;
 enum Instrument { rhythmGuitar, leadGuitar, bass, oud, keyboard, percussion, vocals }
 
 extension InstrumentLabel on Instrument {
-  String get labelAr => switch (this) {
-        Instrument.rhythmGuitar => 'جيتار إيقاع',
-        Instrument.leadGuitar => 'جيتار ليد',
-        Instrument.bass => 'باص',
-        Instrument.oud => 'عود',
-        Instrument.keyboard => 'كيبورد',
-        Instrument.percussion => 'إيقاع',
-        Instrument.vocals => 'غنا',
+  /// The id the language layer names this instrument by.
+  String get id => switch (this) {
+        Instrument.rhythmGuitar => 'rhythmGuitar',
+        Instrument.leadGuitar => 'leadGuitar',
+        Instrument.bass => 'bass',
+        Instrument.oud => 'oud',
+        Instrument.keyboard => 'keyboard',
+        Instrument.percussion => 'percussion',
+        Instrument.vocals => 'voice',
       };
+
+  String label(Strings s) => s.instrumentName(id);
 }
 
 class PartEvent {
@@ -160,9 +164,12 @@ String _transposeName(String chord, int semitones) {
 // ---------------------------------------------------------------- parts
 
 class ArrangementBuilder {
-  ArrangementBuilder({required this.song, this.melody});
+  ArrangementBuilder({required this.song, this.melody, this.s = const StringsAr()});
 
   final SongAnalysis song;
+
+  /// The words the parts are described in: the same builder serves both languages.
+  final Strings s;
 
   /// Transcribed melody, when the app has one. Null means "not known", and the parts that
   /// depend on it will say so.
@@ -211,16 +218,16 @@ class ArrangementBuilder {
       events: events,
       capo: capo,
       notes: [
-        'اقتراح توزيع، مش البارت الأصلي.',
-        capo > 0 ? 'كابو $capo يخلي الشكلات مفتوحة أكتر.' : 'من غير كابو: الشكلات المفتوحة متاحة.',
-        'بيتجنب نفس طبقة الكيبورد (الكيبورد بياخد من C4 لفوق).',
+        s.arrangeProposal,
+        capo > 0 ? s.arrangeCapoOn(capo) : s.arrangeCapoOff,
+        s.arrangeKeyboardRegister,
       ],
     );
   }
 
   Part _leadGuitar() {
     final events = <PartEvent>[];
-    final notes = <String>['اقتراح توزيع، مش البارت الأصلي.'];
+    final notes = <String>[s.arrangeProposal];
     final mel = melody;
     if (mel != null && mel.isNotEmpty) {
       for (final n in mel) {
@@ -235,9 +242,9 @@ class ArrangementBuilder {
         }
         events.add(PartEvent(start: n.start, dur: n.dur, midi: [midi], source: 'melody'));
       }
-      notes.add('اللحن من التسجيل نفسه، منقول لمكان مريح على الزند.');
+      notes.add(s.arrangeMelodyFromTake);
     } else {
-      notes.add('اللحن مش معروف للتسجيل ده، فالجيتار الليد بيعزف نغمات الكورد والسلم بس — مش لحن مخترع.');
+      notes.add(s.arrangeLeadNoMelody);
       final scale = scalePitchClasses(song.key);
       for (final b in song.bars) {
         final tones = chordTones(b.chord);
@@ -275,13 +282,13 @@ class ArrangementBuilder {
     return Part(
       instrument: Instrument.bass,
       events: events,
-      notes: ['اقتراح توزيع، مش البارت الأصلي.', 'أساس النغمة على أول البار، الخامسة على التالتة، واقتراب نص-درجة قبل تغيير الكورد.'],
+      notes: [s.arrangeProposal, s.arrangeBassPattern],
     );
   }
 
   Part _oud() {
     final events = <PartEvent>[];
-    final notes = <String>['اقتراح توزيع، مش البارت الأصلي.', 'ضبط العود: C2 F2 A2 D3 G3 C4.'];
+    final notes = <String>[s.arrangeProposal, s.arrangeOudTuning];
     final mel = melody;
     if (mel != null && mel.isNotEmpty) {
       for (final n in mel) {
@@ -294,12 +301,11 @@ class ArrangementBuilder {
         }
         events.add(PartEvent(start: n.start, dur: n.dur, midi: [midi], source: 'melody'));
       }
-      notes.add('اللحن منقول داخل مدى العود.');
+      notes.add(s.arrangeOudMelodyMoved);
     } else {
-      final maqamPcs = song.maqam.isNotEmpty ? _maqamPitchClasses(song.maqam.first.ar) : <int>[];
-      notes.add(maqamPcs.isNotEmpty
-          ? 'اللحن مش معروف، فالعود بيعزف نغمات الكورد جوه المقام الأقرب — تقريبي، مش لحن.'
-          : 'اللحن مش معروف، فالعود بيعزف نغمات الكورد بس جوه مداه.');
+      // the key analysis names a maqam only when the shipped data has one, so a name here means known
+      final hasMaqam = song.maqam.isNotEmpty;
+      notes.add(hasMaqam ? s.arrangeOudApprox : s.arrangeOudChordOnly);
       for (final b in song.bars) {
         final tones = chordTones(b.chord);
         for (var i = 0; i < 4; i++) {
@@ -314,25 +320,6 @@ class ArrangementBuilder {
     return Part(instrument: Instrument.oud, events: events, notes: notes);
   }
 
-  List<int> _maqamPitchClasses(String maqamAr) {
-    // the maqam's own degrees are shipped as note names in the reference data; here we only
-    // need the pitch classes of the closest maqam for the melody instrument's guidance
-    const map = {
-      'عجم': [0, 2, 4, 5, 7, 9, 11],
-      'بياتي': [2, 3, 5, 7, 9, 10, 0],
-      'حجاز': [2, 3, 6, 7, 9, 10, 0],
-      'صبا': [2, 3, 5, 6, 8, 9, 10],
-      'نهاوند': [0, 2, 3, 5, 7, 8, 10],
-      'كُرد': [0, 1, 3, 5, 7, 8, 10],
-      'راست': [0, 2, 4, 5, 7, 9, 10],
-      'سيكاه': [4, 5, 7, 9, 11, 0, 2],
-    };
-    for (final e in map.entries) {
-      if (maqamAr.contains(e.key)) return e.value;
-    }
-    return const [];
-  }
-
   Part _keyboard() {
     final events = <PartEvent>[];
     for (final b in song.bars) {
@@ -344,7 +331,7 @@ class ArrangementBuilder {
     return Part(
       instrument: Instrument.keyboard,
       events: events,
-      notes: ['اقتراح توزيع، مش البارت الأصلي.', 'باد في طبقة C4–C5، فوق الجيتار، عشان ميتخانقوش على نفس الطبقة.'],
+      notes: [s.arrangeProposal, s.arrangePadRegister],
     );
   }
 
@@ -372,12 +359,12 @@ class ArrangementBuilder {
     return Part(
       instrument: Instrument.percussion,
       events: events,
-      notes: ['اقتراح توزيع، مش البارت الأصلي.', 'نمط 4/4: كيك على 1 و3، سنير على 2 و4، هات على الأثمن. الأقسام اللي بعد الأول بتزيد سنير في آخر البار.'],
+      notes: [s.arrangeProposal, s.arrangeDrumPattern],
     );
   }
 
   Part _vocals() {
-    final notes = <String>['اقتراح توزيع، مش البارت الأصلي.'];
+    final notes = <String>[s.arrangeProposal];
     final events = <PartEvent>[];
     for (final s in song.sections) {
       events.add(PartEvent(start: s.start, dur: s.end - s.start, midi: const [], label: s.label, source: 'derived'));
@@ -391,11 +378,9 @@ class ArrangementBuilder {
       var shift = 0;
       if (lo < comfortableLo) shift = comfortableLo - lo;
       if (hi + shift > comfortableHi) shift = comfortableHi - hi;
-      notes.add(shift == 0
-          ? 'المدى الحالي مريح للغنا (D3–A4) — مفيش نقل مقترح.'
-          : 'مقترح تنقل الأغنية ${shift > 0 ? "فوق" : "تحت"} ${shift.abs()} نص-درجة عشان تبقى مريحة للصوت.');
+      notes.add(shift == 0 ? s.arrangeVoiceFits : s.arrangeVoiceShift(shift.abs(), shift > 0));
     } else {
-      notes.add('اللحن مش معروف، فمفيش اقتراح طبقة صوت — محتاجين اللحن الأول.');
+      notes.add(s.arrangeVoiceNoMelody);
     }
     return Part(instrument: Instrument.vocals, events: events, notes: notes);
   }

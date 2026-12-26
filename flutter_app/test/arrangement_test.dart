@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:awtar/arrange/arrangement.dart';
+import 'package:awtar/l10n/strings.dart';
 import 'package:awtar/models/song_analysis.dart';
 import 'package:awtar/widgets/fretboard.dart' show kVoiceings;
 import 'package:flutter_test/flutter_test.dart';
@@ -162,7 +163,7 @@ void main() {
     final buffer = StringBuffer();
     buffer.writeln('=== ${song.title} · ${song.bpm.toStringAsFixed(0)} BPM · ${song.key} ===');
     for (final p in arrangement.parts) {
-      buffer.writeln('\n-- ${p.instrument.name} (${p.instrument.labelAr}) capo=${p.capo ?? '-'} events=${p.events.length}');
+      buffer.writeln('\n-- ${p.instrument.name} (${p.instrument.label(const StringsAr())}) capo=${p.capo ?? '-'} events=${p.events.length}');
       for (final n in p.notes) {
         buffer.writeln('   · $n');
       }

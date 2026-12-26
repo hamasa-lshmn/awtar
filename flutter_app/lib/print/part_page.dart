@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../l10n/strings.dart';
 import '../models/song_analysis.dart';
 import '../screens/song_screen.dart' show kAccent, kInk, kInkSoft, kPaper, kRule;
 import 'part_sheet.dart';
@@ -22,6 +23,7 @@ Future<ui.Image> paintPartPage({
   List<Bar> bars = const [],
   int pageNumber = 1,
   int pageCount = 1,
+  Strings s = const StringsAr(),
   double width = kPageWidth,
   double height = kPageHeight,
 }) async {
@@ -57,7 +59,7 @@ Future<ui.Image> paintPartPage({
 
   var y = margin;
 
-  draw(text('أوتار · الفرقة', size: 26, family: 'PlexArabic', color: kInkSoft), y);
+  draw(text(s.printHeader, size: 26, family: 'PlexArabic', color: kInkSoft), y);
   y += 42;
 
   draw(text(songTitle, size: 62, family: 'Amiri', weight: FontWeight.w700, lineHeight: 1.2), y);
@@ -77,9 +79,9 @@ Future<ui.Image> paintPartPage({
 
   // the body: the part, its line, the strumming hand, and the sentence under it. Measured first,
   // then placed so the page is composed rather than filled from the top down.
-  final name = text(sheet.chartOnly ? 'الشارت' : sheet.name,
+  final name = text(sheet.chartOnly ? s.printChart : sheet.name,
       size: 52, family: 'Amiri', weight: FontWeight.w700, lineHeight: 1.2);
-  final role = text(sheet.chartOnly ? 'مش بارت' : sheet.role,
+  final role = text(sheet.chartOnly ? s.printNotAPart : sheet.role,
       size: 27, family: 'PlexArabic', color: kAccent, lineHeight: 1.2);
 
   final isArabic = RegExp(r'[\u0600-\u06FF]').hasMatch(sheet.line);
@@ -96,7 +98,7 @@ Future<ui.Image> paintPartPage({
 
   const strokeStrip = 108.0;
   final bodyHeight = name.height + 26 + line.height + (strokes ? strokeStrip + 26 : 0) + 44 + note.height;
-  final footer = text('اقتراح توزيع من الشارت، مش توزيع نهائي · أوتار',
+  final footer = text(s.printFooter,
       size: 24, family: 'PlexArabic', color: kInkSoft);
   final footerTop = height - margin - footer.height - 24;
   // the part sits under the header, the chart sits above the footer, and the air is between them
@@ -246,15 +248,15 @@ double _paintStrokes(Canvas canvas, PartSheet sheet, double left, double top, do
 
 /// The song title as a page header: the file's own name, without its extension or the analyser's
 /// numbering, so the page does not print "demo_analysis".
-String pageTitle(SongAnalysis song) {
+String pageTitle(SongAnalysis song, [Strings s = const StringsAr()]) {
   final title = song.title.trim();
-  if (title.isEmpty) return 'بدون اسم';
+  if (title.isEmpty) return s.printNoName;
   return title;
 }
 
 /// Key, tempo and the bars this page covers, in one line under the title.
-String pageMeta(SongAnalysis song, List<Bar> bars) {
+String pageMeta(SongAnalysis song, List<Bar> bars, [Strings s = const StringsAr()]) {
   final from = bars.isEmpty ? 0 : song.bars.indexOf(bars.first) + 1;
   final to = bars.isEmpty ? 0 : from + bars.length - 1;
-  return '${song.key} · ${song.bpm.round()} نبضة · البارات $from–$to من ${song.bars.length}';
+  return s.printMeta(song.key, song.bpm.round(), from, to, song.bars.length);
 }
