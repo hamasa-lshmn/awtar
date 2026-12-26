@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../audio/note_sequence.dart';
 import '../tab/tab.dart' show tunings;
+import '../l10n/strings.dart';
 import '../theory/scales.dart';
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
@@ -71,7 +72,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = 'مش قادر أقرا بيانات المقامات: $e');
+      if (mounted) setState(() => _error = '$e');
     }
   }
 
@@ -99,14 +100,15 @@ class _ReferenceScreenState extends State<ReferenceScreen>
 
   @override
   Widget build(BuildContext context) {
+    final s = L10n.of(context);
     return Scaffold(
       backgroundColor: kPaper,
       appBar: AppBar(
         backgroundColor: kPaper,
         elevation: 0,
         foregroundColor: kInk,
-        title: const Text('المرجع',
-            style: TextStyle(
+        title: Text(s.referenceTitle,
+            style: const TextStyle(
                 fontFamily: 'Amiri',
                 fontWeight: FontWeight.w700,
                 fontSize: 22)),
@@ -119,7 +121,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
               fontFamily: 'PlexArabic',
               fontSize: 13,
               fontWeight: FontWeight.w500),
-          tabs: const [Tab(text: 'المقامات'), Tab(text: 'السكيلز')],
+          tabs: [Tab(text: s.referenceMaqamat), Tab(text: s.referenceScales)],
         ),
       ),
       body: Directionality(
@@ -127,18 +129,18 @@ class _ReferenceScreenState extends State<ReferenceScreen>
         child: TabBarView(
           controller: _tabs,
           children: [
-            _maqamatTab(),
-            _scalesTab(),
+            _maqamatTab(context),
+            _scalesTab(context),
           ],
         ),
       ),
     );
   }
 
-  Widget _maqamatTab() {
+  Widget _maqamatTab(BuildContext context) {
     if (_error != null) {
       return Center(
-          child: Text(_error!,
+          child: Text(L10n.of(context).referenceLoadFailed(_error!),
               style:
                   const TextStyle(fontFamily: 'PlexArabic', color: kInkSoft)));
     }
@@ -149,7 +151,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
       controller: _maqScroll,
       padding: const EdgeInsets.fromLTRB(22, 10, 22, 40),
       children: [
-        if (chosen != null) _maqamPanel(chosen),
+        if (chosen != null) _maqamPanel(context, chosen),
         if (chosen != null) const SizedBox(height: 6),
         for (final m in _maqamat!)
           GestureDetector(
@@ -252,7 +254,8 @@ class _ReferenceScreenState extends State<ReferenceScreen>
   /// The chosen maqam on its own: the pitches it actually uses, each one playable, and the neck
   /// with its degrees marked. A degree that is not on a fret is drawn hollow, because a guitar
   /// cannot play it and the app should not pretend the nearest fret is the same note.
-  Widget _maqamPanel(Map<String, dynamic> m) {
+  Widget _maqamPanel(BuildContext context, Map<String, dynamic> m) {
+    final s = L10n.of(context);
     final degrees = (m['degrees'] as List).cast<Map<String, dynamic>>();
     final tonicHz = (degrees.first['hz'] as num).toDouble();
     final pcs = <int>[];
@@ -268,7 +271,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 16),
-        Text('${m['ar']} من $tonic',
+        Text(s.referenceMaqamOf('${m['ar']}', tonic),
             style: const TextStyle(
                 fontFamily: 'Amiri',
                 fontWeight: FontWeight.w700,
@@ -291,13 +294,13 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(3)),
               ),
-              child: const Text('اسمع المقام',
+              child: Text(s.referencePlayMaqam,
                   style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12)),
             ),
             const SizedBox(width: 8),
             TextButton(
               onPressed: _seq.playing ? _seq.stop : null,
-              child: const Text('إيقاف',
+              child: Text(s.referenceStop,
                   style: TextStyle(
                       fontFamily: 'PlexArabic', fontSize: 12, color: kAccent)),
             ),
@@ -340,9 +343,9 @@ class _ReferenceScreenState extends State<ReferenceScreen>
           ],
         ),
         const SizedBox(height: 6),
-        const Text(
-            'الرقم بالسنت جنب النغمة: نص بيمول أو نص دييز، مش نغمة غربية. الجيتار بيعزف أقرب فريت، والفريت ده مش هو النغمة.',
-            style: TextStyle(
+        Text(
+            s.referenceCentsLegend,
+            style: const TextStyle(
                 fontFamily: 'PlexArabic',
                 fontSize: 10,
                 color: kInkSoft,
@@ -410,14 +413,15 @@ class _ReferenceScreenState extends State<ReferenceScreen>
 
   /// The step from one degree to the next, in the words a player uses, with the size so a "نص"
   /// is never a guess.
-  String _stepWord(int semitones) {
+  String _stepWord(BuildContext context, int semitones) {
+    final s = L10n.of(context);
     switch (semitones) {
       case 1:
-        return 'نص';
+        return s.stepHalf;
       case 2:
-        return 'كاملة';
+        return s.stepWhole;
       case 3:
-        return 'كاملة ونص';
+        return s.stepWholeAndHalf;
       default:
         return '$semitones';
     }
@@ -426,7 +430,8 @@ class _ReferenceScreenState extends State<ReferenceScreen>
   /// The scale's own notes from the chosen root, the way he would say them.
   String _scaleNotes(Scale s) => spelledNotesAr(s, _root).join(' · ');
 
-  Widget _scalesTab() {
+  Widget _scalesTab(BuildContext context) {
+    final s = L10n.of(context);
     final scale = _scale;
     final pcs = scale.pitchClassesFrom(_root);
     final degrees = spelledDegrees(scale, _root);
@@ -434,7 +439,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
       padding: const EdgeInsets.fromLTRB(22, 12, 22, 40),
       children: [
         // root picker
-        const Text('النغمة الأساسية',
+        Text(s.referenceRootNote,
             style: TextStyle(
                 fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
         const SizedBox(height: 6),
@@ -471,22 +476,22 @@ class _ReferenceScreenState extends State<ReferenceScreen>
         ),
         const SizedBox(height: 14),
         // the scale list
-        const Padding(
-          padding: EdgeInsets.only(bottom: 8),
-          child: Text('كل سطر: نغمات السلم، وبعدها خطواته: ك كاملة، ن نص، والرقم خطوة أكبر من الكاملة',
-              style: TextStyle(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(s.referenceScalesLegend,
+              style: const TextStyle(
                   fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
         ),
-        for (final s in scales)
+        for (final scaleRow in scales)
           GestureDetector(
-            onTap: () => setState(() => _scaleId = s.id),
+            onTap: () => setState(() => _scaleId = scaleRow.id),
             child: Container(
               margin: const EdgeInsets.only(bottom: 6),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
               decoration: BoxDecoration(
                 border: Border.all(
-                    color: _scaleId == s.id ? kInk : kRule,
-                    width: _scaleId == s.id ? 1.4 : 1),
+                    color: _scaleId == scaleRow.id ? kInk : kRule,
+                    width: _scaleId == scaleRow.id ? 1.4 : 1),
                 borderRadius: BorderRadius.circular(3),
               ),
               // two short lines: the name gives way if it must, the notes never do, and the step
@@ -497,18 +502,18 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                   Row(
                     children: [
                       Flexible(
-                        child: Text(s.nameAr,
+                        child: Text(scaleRow.nameAr,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                                 fontFamily: 'Amiri',
                                 fontWeight: FontWeight.w700,
                                 fontSize: 18,
-                                color: _scaleId == s.id ? kInk : kInkSoft)),
+                                color: _scaleId == scaleRow.id ? kInk : kInkSoft)),
                       ),
                       const SizedBox(width: 8),
                       Flexible(
-                        child: Text(s.nameEn,
+                        child: Text(scaleRow.nameEn,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.left,
@@ -522,13 +527,13 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                   const SizedBox(height: 3),
                   Row(
                     children: [
-                      Text(_scaleNotes(s),
+                      Text(_scaleNotes(scaleRow),
                           style: const TextStyle(
                               fontFamily: 'PlexArabic',
                               fontSize: 11,
                               color: kInk)),
                       const Spacer(),
-                      Text(s.patternAr,
+                      Text(scaleRow.patternAr,
                           style: TextStyle(
                               fontFamily: 'PlexArabic',
                               fontSize: 10,
@@ -541,7 +546,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
           ),
         const SizedBox(height: 14),
         // the selected scale, spelled out
-        Text('${scale.nameAr} من ${noteNamesAr[_root]}',
+        Text(s.referenceScaleOf(scale.nameAr, noteNamesAr[_root]),
             style: const TextStyle(
                 fontFamily: 'Amiri',
                 fontWeight: FontWeight.w700,
@@ -560,13 +565,13 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(3)),
               ),
-              child: const Text('اسمع السكيل',
+              child: Text(s.referencePlayScale,
                   style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12)),
             ),
             const SizedBox(width: 8),
             TextButton(
               onPressed: _seq.playing ? _seq.stop : null,
-              child: const Text('إيقاف',
+              child: Text(s.referenceStop,
                   style: TextStyle(
                       fontFamily: 'PlexArabic', fontSize: 12, color: kAccent)),
             ),
@@ -605,7 +610,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                       // tonic has no step of its own and the last chip has none either
                       if (i < pcs.length - 1) ...[
                         const SizedBox(width: 4),
-                        Text(_stepWord(scale.steps[i]),
+                        Text(_stepWord(context, scale.steps[i]),
                             style: const TextStyle(
                                 fontFamily: 'PlexArabic',
                                 fontSize: 9.5,

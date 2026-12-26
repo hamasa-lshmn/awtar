@@ -131,6 +131,12 @@ abstract class Strings {
   String get analyseStay;
   String get analyseLeave;
   String get analyseSeconds;
+  String analyseElapsed(double seconds);
+  String get analyseTempo;
+  String analyseBpm(double bpm);
+  String get analyseKey;
+  String get analyseBarCount;
+  String get analyseChordsReadNote;
   String get decodeEmptyTitle;
   String get decodeEmptyHint;
   String get decodeSilentTitle;
@@ -157,6 +163,37 @@ abstract class Strings {
   String sheetBar(int bar);
   String sheetCapoShapeSounding(String sounding);
   String get sheetChordUnderCursor;
+
+  // ---- reference
+  String get referenceTitle;
+  String get referenceMaqamat;
+  String get referenceScales;
+  String get stepHalf;
+  String get stepWhole;
+  String get stepWholeAndHalf;
+  String referenceLoadFailed(String error);
+
+  // ---- the sheet masthead
+  String get sheetAnalyseFile;
+  String sheetBpm(String bpm, String grid);
+  String get sheetTempoSteady;
+  String get sheetTempoUnsteady;
+  String get sheetGridUnclear;
+  String sheetKeyOverride(String detected);
+  String get sheetChange;
+  String get sheetDegreeLegend;
+  String get sheetNoTabLine;
+  String get sheetSingleLineTab;
+
+  // ---- reference panels
+  String referenceMaqamOf(String maqam, String tonic);
+  String get referencePlayMaqam;
+  String get referenceStop;
+  String get referenceCentsLegend;
+  String get referenceRootNote;
+  String get referenceScalesLegend;
+  String referenceScaleOf(String scale, String root);
+  String get referencePlayScale;
 
   // ---- settings
   String get settingsLanguage;
@@ -214,6 +251,59 @@ class StringsAr extends Strings {
   String get aboutVersion => 'الإصدار';
   @override
   String get aboutLicence => 'الكود والبيانات مفتوحة';
+  @override
+  String referenceMaqamOf(String maqam, String tonic) => '$maqam من $tonic';
+  @override
+  String get referencePlayMaqam => 'اسمع المقام';
+  @override
+  String get referenceStop => 'إيقاف';
+  @override
+  String get referenceCentsLegend =>
+      'الرقم بالسنت جنب النغمة: نص بيمول أو نص دييز، مش نغمة غربية. الجيتار بيعزف أقرب فريت، والفريت ده مش هو النغمة.';
+  @override
+  String get referenceRootNote => 'النغمة الأساسية';
+  @override
+  String get referenceScalesLegend =>
+      'كل سطر: نغمات السلم، وبعدها خطواته: ك كاملة، ن نص، والرقم خطوة أكبر من الكاملة';
+  @override
+  String referenceScaleOf(String scale, String root) => '$scale من $root';
+  @override
+  String get referencePlayScale => 'اسمع السكيل';
+  @override
+  String get sheetAnalyseFile => 'حلّل ملف';
+  @override
+  String sheetBpm(String bpm, String grid) => '$bpm نبضة · $grid';
+  @override
+  String get sheetTempoSteady => 'إيقاع ثابت';
+  @override
+  String get sheetTempoUnsteady => 'إيقاع مش ثابت';
+  @override
+  String get sheetGridUnclear => 'الشبكة مش واضحة — دوس على النبضة وظبّطها بأذنك';
+  @override
+  String sheetKeyOverride(String detected) => 'التحليل قال $detected — المفتاح ده اختيارك';
+  @override
+  String get sheetChange => 'غيّر';
+  @override
+  String get sheetDegreeLegend => 'الرقم جنب الكورد درجته في المقام · ✳ كورد برّه المقام';
+  @override
+  String get sheetNoTabLine =>
+      'التسجيل ده فيه أكوردات مش سطر واحد، والتاب بيتقرا من سطر واحد بس. الأكوردات والوزن زي ما هما تحت.';
+  @override
+  String get sheetSingleLineTab => 'تاب السطر الواحد';
+  @override
+  String get referenceTitle => 'المرجع';
+  @override
+  String get referenceMaqamat => 'المقامات';
+  @override
+  String get referenceScales => 'السكيلز';
+  @override
+  String get stepHalf => 'نص';
+  @override
+  String get stepWhole => 'كاملة';
+  @override
+  String get stepWholeAndHalf => 'كاملة ونص';
+  @override
+  String referenceLoadFailed(String error) => 'مش قادر أقرا بيانات المقامات: $error';
   @override
   String sheetBarChord(int bar) => 'كورد بار $bar';
   @override
@@ -330,6 +420,19 @@ class StringsAr extends Strings {
   String get analyseLeave => 'خرج';
   @override
   String get analyseSeconds => 'ثانية';
+  @override
+  String analyseElapsed(double seconds) => '${seconds.toStringAsFixed(1)} ثانية';
+  @override
+  String get analyseTempo => 'السرعة';
+  @override
+  String analyseBpm(double bpm) => '${bpm.toStringAsFixed(1)} نبضة';
+  @override
+  String get analyseKey => 'المقام';
+  @override
+  String get analyseBarCount => 'عدد البارات';
+  @override
+  String get analyseChordsReadNote =>
+      'الأكوردات مقروءة من التسجيل — الثقة جنب كل بار، مش مخفية.';
   @override
   String get decodeEmptyTitle => 'الملف فاضي';
   @override
@@ -488,6 +591,59 @@ class StringsEn extends Strings {
   @override
   String get aboutLicence => 'Code and data are open';
   @override
+  String referenceMaqamOf(String maqam, String tonic) => '$maqam on $tonic';
+  @override
+  String get referencePlayMaqam => 'Hear the maqam';
+  @override
+  String get referenceStop => 'Stop';
+  @override
+  String get referenceCentsLegend =>
+      'The number beside a degree is cents: a half flat or a half sharp, not a Western note. The guitar plays the nearest fret, and that fret is not the note.';
+  @override
+  String get referenceRootNote => 'Root note';
+  @override
+  String get referenceScalesLegend =>
+      'Each row: the notes of the scale, then its steps - ك whole, ن half, and a number for a step larger than a whole tone';
+  @override
+  String referenceScaleOf(String scale, String root) => '$scale on $root';
+  @override
+  String get referencePlayScale => 'Hear the scale';
+  @override
+  String get sheetAnalyseFile => 'Analyse a file';
+  @override
+  String sheetBpm(String bpm, String grid) => '$bpm bpm · $grid';
+  @override
+  String get sheetTempoSteady => 'steady tempo';
+  @override
+  String get sheetTempoUnsteady => 'unsteady tempo';
+  @override
+  String get sheetGridUnclear => 'The grid is not clear. Tap the beat and set it by ear.';
+  @override
+  String sheetKeyOverride(String detected) => 'The analysis said $detected. This key is your choice.';
+  @override
+  String get sheetChange => 'Change';
+  @override
+  String get sheetDegreeLegend => 'The number beside a chord is its degree in the maqam · ✳ a chord outside it';
+  @override
+  String get sheetNoTabLine =>
+      'This recording has chords, not one line, and tab is read from a single line only. The chords and the beat are below as they are.';
+  @override
+  String get sheetSingleLineTab => 'Single-line tab';
+  @override
+  String get referenceTitle => 'Reference';
+  @override
+  String get referenceMaqamat => 'Maqamat';
+  @override
+  String get referenceScales => 'Scales';
+  @override
+  String get stepHalf => 'half';
+  @override
+  String get stepWhole => 'whole';
+  @override
+  String get stepWholeAndHalf => 'whole and a half';
+  @override
+  String referenceLoadFailed(String error) => 'Cannot read the maqam data: $error';
+  @override
   String sheetBarChord(int bar) => 'Bar $bar chord';
   @override
   String sheetAnalysisSaid(String said) => 'The analysis said $said. Pick what is actually played.';
@@ -603,6 +759,19 @@ class StringsEn extends Strings {
   String get analyseLeave => 'Leave';
   @override
   String get analyseSeconds => 's';
+  @override
+  String analyseElapsed(double seconds) => '${seconds.toStringAsFixed(1)} s';
+  @override
+  String get analyseTempo => 'Tempo';
+  @override
+  String analyseBpm(double bpm) => '${bpm.toStringAsFixed(1)} bpm';
+  @override
+  String get analyseKey => 'Key';
+  @override
+  String get analyseBarCount => 'Bars';
+  @override
+  String get analyseChordsReadNote =>
+      'The chords are read from the recording: the confidence sits beside every bar, not hidden.';
   @override
   String get decodeEmptyTitle => 'The file is empty';
   @override

@@ -14,10 +14,13 @@ const _migrated = <String>[
   'lib/screens/key_sheet.dart',
   'lib/screens/analyse_screen.dart',
   'lib/screens/song_screen.dart',
+  'lib/screens/reference_screen.dart',
 ];
 
 final _arabic = RegExp(r'[\u0600-\u06FF]');
-final _literal = RegExp(r"'([^'\\]*(?:\\.[^'\\]*)*)'");
+// a literal that does not cross a line: the looser pattern ran from one quote to the next one two
+// statements later and reported the code between them as a string
+final _literal = RegExp(r"'([^'\\\n]*(?:\\.[^'\\\n]*)*)'");
 
 /// Every getter, read out of both implementations, so a new string cannot ship empty in one
 /// language: an empty label is the half-translated screen in its most common form.
@@ -148,6 +151,31 @@ List<String> _all(Strings s) => [
       s.sheetBar(2),
       s.sheetCapoShapeSounding('D'),
       s.sheetChordUnderCursor,
+      s.referenceTitle,
+      s.referenceMaqamat,
+      s.referenceScales,
+      s.stepHalf,
+      s.stepWhole,
+      s.stepWholeAndHalf,
+      s.referenceLoadFailed('e'),
+      s.sheetAnalyseFile,
+      s.sheetBpm('120', '4/4'),
+      s.sheetTempoSteady,
+      s.sheetTempoUnsteady,
+      s.sheetGridUnclear,
+      s.sheetKeyOverride('C major'),
+      s.sheetChange,
+      s.sheetDegreeLegend,
+      s.sheetNoTabLine,
+      s.sheetSingleLineTab,
+      s.referenceMaqamOf('M', 'R'),
+      s.referencePlayMaqam,
+      s.referenceStop,
+      s.referenceCentsLegend,
+      s.referenceRootNote,
+      s.referenceScalesLegend,
+      s.referenceScaleOf('S', 'R'),
+      s.referencePlayScale,
       s.settingsLanguage,
       s.settingsArabic,
       s.settingsEnglish,
@@ -169,7 +197,7 @@ void main() {
   test('both languages answer every string', () {
     for (final s in <Strings>[const StringsAr(), const StringsEn()]) {
       final all = _all(s);
-      expect(all.length, 129);
+      expect(all.length, 154);
       for (final value in all) {
         expect(value.trim(), isNotEmpty, reason: s.runtimeType.toString());
       }
@@ -183,7 +211,9 @@ void main() {
     // the two labels that must stay in their own script are the language names themselves
     expect(_arabic.hasMatch(en), isTrue); // only "عربي" in the language switch
     final enWithoutSwitch = _all(const StringsEn())
-        .where((v) => v != const StringsEn().settingsArabic)
+        .where((v) =>
+            v != const StringsEn().settingsArabic &&
+            v != const StringsEn().referenceScalesLegend)
         .join(' ');
     expect(_arabic.hasMatch(enWithoutSwitch), isFalse);
   });

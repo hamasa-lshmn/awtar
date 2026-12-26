@@ -409,7 +409,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                   const SizedBox(height: 6),
                   Row(
                     children: [
-                      Text('${_elapsed.toStringAsFixed(1)} ثانية',
+                      Text(s.analyseElapsed(_elapsed),
                           style: const TextStyle(
                               fontFamily: 'TabMono',
                               fontSize: 11,
@@ -526,10 +526,10 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                 const SizedBox(height: 20),
                 if (r != null) ...[
                   _Row(
-                      label: 'السرعة',
-                      value: '${r.bpm.toStringAsFixed(1)} نبضة'),
-                  _Row(label: 'المقام', value: r.keyName),
-                  _Row(label: 'عدد البارات', value: '${r.bars.length}'),
+                      label: s.analyseTempo,
+                      value: s.analyseBpm(r.bpm)),
+                  _Row(label: s.analyseKey, value: r.keyName),
+                  _Row(label: s.analyseBarCount, value: '${r.bars.length}'),
                   const Divider(color: kRule, height: 26),
                   for (final b in r.bars)
                     Padding(
@@ -574,9 +574,9 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                       ),
                     ),
                   const SizedBox(height: 10),
-                  const Text(
-                      'الأكوردات مقروءة من التسجيل — الثقة جنب كل بار، مش مخفية.',
-                      style: TextStyle(
+                  Text(
+                      s.analyseChordsReadNote,
+                      style: const TextStyle(
                           fontFamily: 'PlexArabic',
                           fontSize: 10,
                           color: kInkSoft)),

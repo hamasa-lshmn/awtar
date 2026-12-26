@@ -900,7 +900,7 @@ class _Notebook extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Text('أوتار',
+                  Text(s.appName,
                       style: const TextStyle(
                           fontFamily: 'PlexArabic',
                           fontSize: 12,
@@ -914,7 +914,7 @@ class _Notebook extends StatelessWidget {
                       decoration: const BoxDecoration(
                           color: kInkSoft, shape: BoxShape.circle)),
                   const SizedBox(width: 8),
-                  const Text('دفتر العزف',
+                  Text(s.appTagline,
                       style: TextStyle(
                           fontFamily: 'PlexArabic',
                           fontSize: 12,
@@ -924,7 +924,7 @@ class _Notebook extends StatelessWidget {
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const AnalyseScreen()),
                     ),
-                    child: const Text('حلّل ملف',
+                    child: Text(s.sheetAnalyseFile,
                         style: TextStyle(
                             fontFamily: 'PlexArabic',
                             fontSize: 11,
@@ -935,7 +935,7 @@ class _Notebook extends StatelessWidget {
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const TunerScreen()),
                     ),
-                    child: const Text('الموالف',
+                    child: Text(s.tunerTitle,
                         style: TextStyle(
                             fontFamily: 'PlexArabic',
                             fontSize: 11,
@@ -969,7 +969,7 @@ class _Notebook extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Text(
-                          '${song.bpm.toStringAsFixed(0)} نبضة · $gridLabel',
+                          s.sheetBpm(song.bpm.toStringAsFixed(0), gridLabel),
                           style: const TextStyle(
                             fontFamily: 'PlexArabic',
                             fontSize: 11,
@@ -1031,7 +1031,7 @@ class _Notebook extends StatelessWidget {
                     ),
                   ),
                   Text(
-                      ' · ${song.tempoStable ? "إيقاع ثابت" : "إيقاع مش ثابت"}',
+                      ' · ${song.tempoStable ? s.sheetTempoSteady : s.sheetTempoUnsteady}',
                       style: const TextStyle(
                           fontFamily: 'PlexArabic',
                           fontSize: 11,
@@ -1048,7 +1048,7 @@ class _Notebook extends StatelessWidget {
                       const SizedBox(width: 4),
                       Flexible(
                         child: Text(
-                          'الشبكة مش واضحة — دوس على النبضة وظبّطها بأذنك',
+                          s.sheetGridUnclear,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                               fontFamily: 'PlexArabic', fontSize: 9.5, color: kAccent),
@@ -1064,7 +1064,7 @@ class _Notebook extends StatelessWidget {
                     children: [
                       Flexible(
                         child: Text(
-                          'التحليل قال $detectedLabel — المفتاح ده اختيارك',
+                          s.sheetKeyOverride(detectedLabel),
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                               fontFamily: 'PlexArabic',
@@ -1075,7 +1075,7 @@ class _Notebook extends StatelessWidget {
                       const SizedBox(width: 6),
                       GestureDetector(
                         onTap: onKeyReset,
-                        child: const Text('غيّر',
+                        child: Text(s.sheetChange,
                             style: TextStyle(
                                 fontFamily: 'PlexArabic',
                                 fontSize: 9.5,
@@ -1086,10 +1086,10 @@ class _Notebook extends StatelessWidget {
                 ),
               // what the marks beside the chords mean, said once, only when a key was chosen
               if (overrideActive)
-                const Padding(
-                  padding: EdgeInsets.only(top: 1),
-                  child: Text('الرقم جنب الكورد درجته في المقام · ✳ كورد برّه المقام',
-                      style: TextStyle(
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Text(s.sheetDegreeLegend,
+                      style: const TextStyle(
                           fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft)),
                 ),
               const SizedBox(height: 12),
@@ -1108,8 +1108,7 @@ class _Notebook extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(22, 4, 22, 0),
             child: Text(
-              'التسجيل ده فيه أكوردات مش سطر واحد، والتاب بيتقرا من سطر واحد بس. '
-              'الأكوردات والوزن زي ما هما تحت.',
+              s.sheetNoTabLine,
               style: TextStyle(
                   fontFamily: 'PlexArabic',
                   fontSize: 10.5,
@@ -1123,7 +1122,7 @@ class _Notebook extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(22, 4, 22, 0),
             child: Row(
               children: [
-                Text('تاب السطر الواحد',
+                Text(s.sheetSingleLineTab,
                     style: TextStyle(
                         fontFamily: 'PlexArabic',
                         fontSize: 11,
