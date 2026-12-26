@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/strings.dart';
 import '../models/song_analysis.dart';
-import '../screens/song_screen.dart' show kAccent, kInk, kInkSoft, kPaper, kRule;
+import '../theme/palette.dart' show Palette;
 import 'part_sheet.dart';
 
 /// A part laid out for a piece of paper, painted straight onto a canvas.
@@ -32,13 +32,13 @@ Future<ui.Image> paintPartPage({
   const margin = 96.0;
   final content = width - margin * 2;
 
-  canvas.drawRect(Rect.fromLTWH(0, 0, width, height), Paint()..color = kPaper);
+  canvas.drawRect(Rect.fromLTWH(0, 0, width, height), Paint()..color = Palette.lightPaper);
 
   TextPainter text(
     String value, {
     required double size,
     required String family,
-    Color color = kInk,
+    Color color = Palette.lightInk,
     FontWeight weight = FontWeight.w400,
     double lineHeight = 1.5,
     TextDirection direction = TextDirection.rtl,
@@ -59,20 +59,20 @@ Future<ui.Image> paintPartPage({
 
   var y = margin;
 
-  draw(text(s.printHeader, size: 26, family: 'PlexArabic', color: kInkSoft), y);
+  draw(text(s.printHeader, size: 26, family: 'PlexArabic', color: Palette.lightInkSoft), y);
   y += 42;
 
   draw(text(songTitle, size: 62, family: 'Amiri', weight: FontWeight.w700, lineHeight: 1.2), y);
   y += 92;
 
-  draw(text(meta, size: 29, family: 'PlexArabic', color: kInkSoft), y);
+  draw(text(meta, size: 29, family: 'PlexArabic', color: Palette.lightInkSoft), y);
   y += 52;
 
   canvas.drawLine(
     Offset(margin, y),
     Offset(width - margin, y),
     Paint()
-      ..color = kRule
+      ..color = Palette.lightRule
       ..strokeWidth = 1.6,
   );
   y += 56;
@@ -82,7 +82,7 @@ Future<ui.Image> paintPartPage({
   final name = text(sheet.chartOnly ? s.printChart : sheet.name,
       size: 52, family: 'Amiri', weight: FontWeight.w700, lineHeight: 1.2);
   final role = text(sheet.chartOnly ? s.printNotAPart : sheet.role,
-      size: 27, family: 'PlexArabic', color: kAccent, lineHeight: 1.2);
+      size: 27, family: 'PlexArabic', color: Palette.lightAccent, lineHeight: 1.2);
 
   final isArabic = RegExp(r'[\u0600-\u06FF]').hasMatch(sheet.line);
   final line = text(
@@ -93,13 +93,13 @@ Future<ui.Image> paintPartPage({
     lineHeight: 1.85,
     direction: isArabic ? TextDirection.rtl : TextDirection.ltr,
   );
-  final note = text(sheet.note, size: 28, family: 'PlexArabic', color: kInkSoft, lineHeight: 1.8);
+  final note = text(sheet.note, size: 28, family: 'PlexArabic', color: Palette.lightInkSoft, lineHeight: 1.8);
   final strokes = sheet.strokes.isNotEmpty && !sheet.chartOnly;
 
   const strokeStrip = 108.0;
   final bodyHeight = name.height + 26 + line.height + (strokes ? strokeStrip + 26 : 0) + 44 + note.height;
   final footer = text(s.printFooter,
-      size: 24, family: 'PlexArabic', color: kInkSoft);
+      size: 24, family: 'PlexArabic', color: Palette.lightInkSoft);
   final footerTop = height - margin - footer.height - 24;
   // the part sits under the header, the chart sits above the footer, and the air is between them
   var body = y + 56;
@@ -130,7 +130,7 @@ Future<ui.Image> paintPartPage({
     final number = TextPainter(
       text: TextSpan(
         text: '$pageNumber / $pageCount',
-        style: const TextStyle(fontFamily: 'TabMono', fontSize: 22, color: kInkSoft),
+        style: TextStyle(fontFamily: 'TabMono', fontSize: 22, color: Palette.lightInkSoft),
       ),
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: content);
@@ -160,7 +160,7 @@ double _paintChart(Canvas canvas, List<Bar> bars, double left, double top, doubl
   const gap = 12.0;
   final boxWidth = (width - gap * (perRow - 1)) / perRow;
   final rule = Paint()
-    ..color = kRule
+    ..color = Palette.lightRule
     ..strokeWidth = 1.2
     ..style = PaintingStyle.stroke;
 
@@ -175,7 +175,7 @@ double _paintChart(Canvas canvas, List<Bar> bars, double left, double top, doubl
       final number = TextPainter(
         text: TextSpan(
           text: '${bars.indexOf(bar) + 1}',
-          style: const TextStyle(fontFamily: 'TabMono', fontSize: 18, color: kInkSoft),
+          style: TextStyle(fontFamily: 'TabMono', fontSize: 18, color: Palette.lightInkSoft),
         ),
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: boxWidth - 16);
@@ -188,8 +188,8 @@ double _paintChart(Canvas canvas, List<Bar> bars, double left, double top, doubl
       final symbol = TextPainter(
         text: TextSpan(
           text: chords.join(' '),
-          style: const TextStyle(
-              fontFamily: 'Amiri', fontSize: 40, fontWeight: FontWeight.w700, color: kInk),
+          style: TextStyle(
+              fontFamily: 'Amiri', fontSize: 40, fontWeight: FontWeight.w700, color: Palette.lightInk),
         ),
         textDirection: TextDirection.ltr,
         textAlign: TextAlign.center,
@@ -212,14 +212,14 @@ double _paintStrokes(Canvas canvas, PartSheet sheet, double left, double top, do
   if (span <= 0) return top;
 
   final ink = Paint()
-    ..color = kInk
+    ..color = Palette.lightInk
     ..strokeWidth = 2.6
     ..strokeCap = StrokeCap.round;
-  final faint = Paint()..color = kInkSoft;
+  final faint = Paint()..color = Palette.lightInkSoft;
 
   // bar lines, so the hand can see where the bar turns
   final rule = Paint()
-    ..color = kRule
+    ..color = Palette.lightRule
     ..strokeWidth = 1.2;
   for (final bar in bars) {
     final x = left + width - (bar.start - start) / span * width;

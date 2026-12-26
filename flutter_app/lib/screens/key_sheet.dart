@@ -123,7 +123,7 @@ class _KeySheetState extends State<_KeySheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(s.keySheetTitle,
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontFamily: 'Amiri',
                             fontWeight: FontWeight.w700,
                             fontSize: 24,
@@ -132,7 +132,7 @@ class _KeySheetState extends State<_KeySheet> {
                     Text(
                       '${s.keyDetectedSaid(_rootName(s, widget.detected.root), detectedMode)}'
                       '${s.keyBarCount(widget.chords.length)}',
-                      style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft),
+                      style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft),
                     ),
                   ],
                 ),
@@ -150,7 +150,7 @@ class _KeySheetState extends State<_KeySheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(keyed.label,
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontFamily: 'Amiri',
                             fontWeight: FontWeight.w700,
                             fontSize: 21,
@@ -159,13 +159,13 @@ class _KeySheetState extends State<_KeySheet> {
                     Text(
                       '${s.keyInMode(keyed.inModeCount, keyed.bars.length)}'
                       '${keyed.changedCount > 0 ? s.keyChordsChanged(keyed.changedCount) : s.keyChordsUnchanged}',
-                      style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft),
+                      style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft),
                     ),
                     if (changes.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       Text(
                         changes.take(5).join('  '),
-                        style: const TextStyle(fontFamily: 'TabMono', fontSize: 11, color: kAccent),
+                        style: TextStyle(fontFamily: 'TabMono', fontSize: 11, color: kAccent),
                       ),
                     ],
                     if (keyed.keyChords.isNotEmpty) ...[
@@ -183,7 +183,7 @@ class _KeySheetState extends State<_KeySheet> {
                               children: [
                                 Text(c.chord,
                                     textDirection: TextDirection.ltr,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontFamily: 'Amiri',
                                         fontWeight: FontWeight.w700,
                                         fontSize: 15,
@@ -191,7 +191,7 @@ class _KeySheetState extends State<_KeySheet> {
                                 const SizedBox(width: 3),
                                 Text(c.numeral,
                                     textDirection: TextDirection.ltr,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontFamily: 'TabMono', fontSize: 9, color: kInkSoft)),
                               ],
                             ),
@@ -202,7 +202,7 @@ class _KeySheetState extends State<_KeySheet> {
                       const SizedBox(height: 6),
                       Text(
                         s.keyMaqamExplains,
-                        style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft, height: 1.5),
+                        style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft, height: 1.5),
                       ),
                     ] else ...[
                       const SizedBox(height: 6),
@@ -219,14 +219,14 @@ class _KeySheetState extends State<_KeySheet> {
                                 borderRadius: BorderRadius.circular(2),
                               ),
                               child: _correct
-                                  ? const Icon(Icons.check, size: 12, color: kAccent)
+                                  ? Icon(Icons.check, size: 12, color: kAccent)
                                   : null,
                             ),
                             const SizedBox(width: 7),
                             Expanded(
                               child: Text(
                                 s.keyFixChordsOutside,
-                                style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInk),
+                                style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInk),
                               ),
                             ),
                           ],
@@ -277,7 +277,7 @@ class _KeySheetState extends State<_KeySheet> {
                         style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
                     const SizedBox(height: 6),
                     if (_maqamat == null)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.symmetric(vertical: 8),
                         child: SizedBox(
                           height: 14,
@@ -301,7 +301,7 @@ class _KeySheetState extends State<_KeySheet> {
                     const SizedBox(height: 16),
                     Text(
                       s.keyTransposeNote,
-                      style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft, height: 1.6),
+                      style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft, height: 1.6),
                     ),
                   ],
                 ),
@@ -309,7 +309,7 @@ class _KeySheetState extends State<_KeySheet> {
               // actions
               Container(
                 padding: const EdgeInsets.fromLTRB(22, 8, 22, 12),
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   border: Border(top: BorderSide(color: kRule)),
                 ),
                 child: Row(

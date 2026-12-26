@@ -343,32 +343,32 @@ class _BandScreenState extends State<BandScreen> {
           child: song == null
               ? Center(
                   child: Text(s.bandLoading,
-                      style: const TextStyle(fontFamily: 'PlexArabic', color: kInkSoft)))
+                      style: TextStyle(fontFamily: 'PlexArabic', color: kInkSoft)))
               : ListView(
                   padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
                   children: [
                     Row(
                       children: [
                         Text(s.appName,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontFamily: 'PlexArabic',
                                 fontSize: 12,
                                 letterSpacing: 1.2,
                                 color: kInkSoft,
                                 fontWeight: FontWeight.w500)),
                         const SizedBox(width: 8),
-                        Container(width: 3, height: 3, decoration: const BoxDecoration(color: kInkSoft, shape: BoxShape.circle)),
+                        Container(width: 3, height: 3, decoration: BoxDecoration(color: kInkSoft, shape: BoxShape.circle)),
                         const SizedBox(width: 8),
-                        Text(s.bandHeader, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
+                        Text(s.bandHeader, style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
                       ],
                     ),
                     const SizedBox(height: 10),
                     Text(s.bandTitle,
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 28, color: kInk, height: 1.2)),
                     const SizedBox(height: 4),
                     Text(s.bandSubtitle(_from + 1, _from + _window.length, song.bars.length),
-                        style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
+                        style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
                     const SizedBox(height: 12),
                     Row(
                       children: [
@@ -380,7 +380,7 @@ class _BandScreenState extends State<BandScreen> {
                         _nav('PDF', _openPdf),
                         const Spacer(),
                         Text(s.bandBeats(song.bpm.round(), song.key),
-                            style: const TextStyle(fontFamily: 'TabMono', fontSize: 10, color: kInkSoft)),
+                            style: TextStyle(fontFamily: 'TabMono', fontSize: 10, color: kInkSoft)),
                       ],
                     ),
                     const SizedBox(height: 14),
@@ -392,7 +392,7 @@ class _BandScreenState extends State<BandScreen> {
                     ],
                     const SizedBox(height: 6),
                     Text(s.bandFooter,
-                        style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft, height: 1.5)),
+                        style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft, height: 1.5)),
                   ],
                 ),
         ),
@@ -414,18 +414,18 @@ class _BandScreenState extends State<BandScreen> {
           Row(
             children: [
               Text(part.name,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontFamily: 'PlexArabic', fontSize: 15, fontWeight: FontWeight.w500, color: kInk)),
               const SizedBox(width: 8),
               Text(part.role,
-                  style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kAccent)),
+                  style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kAccent)),
               const Spacer(),
               _saveButton(s, part),
             ],
           ),
           const SizedBox(height: 6),
           Text(part.line,
-              style: const TextStyle(
+              style: TextStyle(
                   fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 19, color: kInk, height: 1.5)),
           const SizedBox(height: 6),
           if (part.id == 'guitar' && strokes.isNotEmpty)
@@ -460,7 +460,7 @@ class _BandScreenState extends State<BandScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
           decoration: BoxDecoration(border: Border.all(color: kRule)),
           child: Text(s.bandSave,
-              style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
+              style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
         ),
       );
 

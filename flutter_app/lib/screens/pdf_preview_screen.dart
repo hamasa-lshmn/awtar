@@ -89,12 +89,12 @@ class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                         decoration: BoxDecoration(border: Border.all(color: kRule)),
                         child: Text(s.pdfBack,
-                            style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
+                            style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Text(s.pdfPages(pages.length),
-                        style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
+                        style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
                     const Spacer(),
                     GestureDetector(
                       onTap: _saving ? null : _save,
@@ -102,7 +102,7 @@ class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
                         decoration: BoxDecoration(border: Border.all(color: kInk)),
                         child: Text(_saving ? s.pdfSaving : s.pdfSave,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontFamily: 'PlexArabic', fontSize: 12.5, color: kInk)),
                       ),
                     ),
@@ -140,7 +140,7 @@ class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
                 child: Directionality(
                   textDirection: TextDirection.ltr,
                   child: Text('${_page + 1} / ${pages.length}',
-                      style: const TextStyle(fontFamily: 'TabMono', fontSize: 11, color: kInkSoft)),
+                      style: TextStyle(fontFamily: 'TabMono', fontSize: 11, color: kInkSoft)),
                 ),
               ),
             ],

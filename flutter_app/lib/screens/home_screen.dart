@@ -6,6 +6,7 @@ import 'band_screen.dart';
 import 'ear_screen.dart';
 import 'reference_screen.dart';
 import '../l10n/strings.dart';
+import '../theme/palette.dart';
 import 'song_screen.dart';
 import 'tab_screen.dart';
 import 'tuner_screen.dart';
@@ -39,23 +40,25 @@ class _HomeScreenState extends State<HomeScreen> {
               Row(
                 children: [
                   Text(s.appName,
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontFamily: 'PlexArabic', fontSize: 12, letterSpacing: 1.2, color: kInkSoft, fontWeight: FontWeight.w500)),
                   const SizedBox(width: 8),
-                  Container(width: 3, height: 3, decoration: const BoxDecoration(color: kInkSoft, shape: BoxShape.circle)),
+                  Container(width: 3, height: 3, decoration: BoxDecoration(color: kInkSoft, shape: BoxShape.circle)),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(s.appTagline,
-                        style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
+                        style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
                   ),
                   const SizedBox(width: 8),
-                  // the switch sits in the masthead, where it is on the first screen and needs no scroll
+                  // both switches sit in the masthead, where they are on the first screen
                   _LanguageRow(s: s),
+                  const SizedBox(width: 4),
+                  _ThemeButton(s: s),
                 ],
               ),
               const SizedBox(height: 14),
               Text(s.homeQuestion,
-                  style: const TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 30, color: kInk, height: 1.15)),
+                  style: TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 30, color: kInk, height: 1.15)),
               const SizedBox(height: 18),
               _Entry(
                 title: s.homeAnalyseTitle,
@@ -104,13 +107,13 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 26),
               Row(
                 children: [
-                  const Expanded(child: Divider(color: kRule)),
+                  Expanded(child: Divider(color: kRule)),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     child: Text(s.homeOr,
                         style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft.withValues(alpha: 0.8))),
                   ),
-                  const Expanded(child: Divider(color: kRule)),
+                  Expanded(child: Divider(color: kRule)),
                 ],
               ),
               const SizedBox(height: 14),
@@ -119,7 +122,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Text(s.homeTryDemo,
-                      style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk, decoration: TextDecoration.underline)),
+                      style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk, decoration: TextDecoration.underline)),
                 ),
               ),
               const SizedBox(height: 18),
@@ -137,7 +140,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 18),
               Text(s.homeOffline,
-                  style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
+                  style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
             ],
           ),
         ),
@@ -220,6 +223,7 @@ class _LanguageRow extends StatelessWidget {
   }
 
   Widget _chip(String label, bool active, VoidCallback onTap) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: active ? null : onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
@@ -232,4 +236,37 @@ class _LanguageRow extends StatelessWidget {
                   fontFamily: 'PlexArabic', fontSize: 10.5, color: active ? kAccent : kInkSoft)),
         ),
       );
+}
+
+/// One tap between paper and night. The icon shows the mode the app is in, not the one it would
+/// switch to, because a control that names the other state is read as the state.
+class _ThemeButton extends StatelessWidget {
+  const _ThemeButton({required this.s});
+
+  final Strings s;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = ThemeScope.maybeOf(context) ?? PaletteController.instance;
+    final dark = Palette.isDark;
+    return GestureDetector(
+      // opaque: an icon inside a sized box is not hit-tested everywhere inside it, and a tap that
+      // lands on the box but not the glyph would do nothing
+      behavior: HitTestBehavior.opaque,
+      onTap: () => controller?.set(dark ? AppBrightness.light : AppBrightness.dark),
+      child: Semantics(
+        label: dark ? s.settingsLight : s.settingsDark,
+        button: true,
+        // a 30-wide target: a 17 px icon is not something a thumb can be asked to hit
+        child: SizedBox(
+          width: 30,
+          height: 30,
+          child: Center(
+            child: Icon(dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                size: 17, color: kInkSoft),
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -334,6 +334,9 @@ abstract class Strings {
   String get settingsLanguage;
   String get settingsArabic;
   String get settingsEnglish;
+  /// The theme switch: what the button will do, read out for anyone who needs it named.
+  String get settingsDark;
+  String get settingsLight;
 }
 
 class StringsAr extends Strings {
@@ -673,6 +676,10 @@ class StringsAr extends Strings {
   String get settingsArabic => 'عربي';
   @override
   String get settingsEnglish => 'English';
+  @override
+  String get settingsDark => 'الوضع الداكن';
+  @override
+  String get settingsLight => 'الوضع الفاتح';
   @override
   String get tabTitle => 'تاب من نوتة';
   @override
@@ -1318,6 +1325,10 @@ class StringsEn extends Strings {
   String get settingsArabic => 'عربي';
   @override
   String get settingsEnglish => 'English';
+  @override
+  String get settingsDark => 'Dark mode';
+  @override
+  String get settingsLight => 'Light mode';
   @override
   String get tabTitle => 'Tab from a score';
   @override

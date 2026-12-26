@@ -333,22 +333,22 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
         return AlertDialog(
           backgroundColor: kPaper,
           title: Text(s.analyseLeaveTitle,
-              style: const TextStyle(
+              style: TextStyle(
                   fontFamily: 'Amiri',
                   fontWeight: FontWeight.w700,
                   fontSize: 20,
                   color: kInk)),
           content: Text(s.analyseLeaveBody,
-              style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
+              style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
           actions: [
             TextButton(
                 onPressed: () => Navigator.of(ctx).pop(false),
                 child: Text(s.analyseStay,
-                    style: const TextStyle(fontFamily: 'PlexArabic', color: kInk))),
+                    style: TextStyle(fontFamily: 'PlexArabic', color: kInk))),
             TextButton(
                 onPressed: () => Navigator.of(ctx).pop(true),
                 child: Text(s.analyseLeave,
-                    style: const TextStyle(fontFamily: 'PlexArabic', color: kAccent))),
+                    style: TextStyle(fontFamily: 'PlexArabic', color: kAccent))),
           ],
         );
       },
@@ -392,13 +392,13 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
                     child: Text(_fileName!,
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontFamily: 'PlexArabic',
                             fontSize: 12,
                             color: kInk)),
                   ),
                 Text(_detailText(s),
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontFamily: 'PlexArabic',
                         fontSize: 12,
                         color: kInkSoft)),
@@ -410,7 +410,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                   Row(
                     children: [
                       Text(s.analyseElapsed(_elapsed),
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontFamily: 'TabMono',
                               fontSize: 11,
                               color: kInkSoft)),
@@ -432,7 +432,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                     onPressed: _pick,
                     style: OutlinedButton.styleFrom(
                       foregroundColor: kInk,
-                      side: const BorderSide(color: kInk, width: 1.2),
+                      side: BorderSide(color: kInk, width: 1.2),
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(3)),
@@ -451,14 +451,14 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text((_errorTitle ?? (s) => s.analyseGenericError)(s),
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontFamily: 'Amiri',
                                 fontWeight: FontWeight.w700,
                                 fontSize: 20,
                                 color: kAccent)),
                         const SizedBox(height: 6),
                         Text(_errorHint == null ? '' : _errorHint!(s),
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontFamily: 'PlexArabic',
                                 fontSize: 12,
                                 color: kInk)),
@@ -466,7 +466,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                           Padding(
                             padding: const EdgeInsets.only(top: 8),
                             child: Text(s.analyseFileLabel(_fileName!),
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontFamily: 'PlexArabic',
                                     fontSize: 10,
                                     color: kInkSoft)),
@@ -530,7 +530,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                       value: s.analyseBpm(r.bpm)),
                   _Row(label: s.analyseKey, value: r.keyName),
                   _Row(label: s.analyseBarCount, value: '${r.bars.length}'),
-                  const Divider(color: kRule, height: 26),
+                  Divider(color: kRule, height: 26),
                   for (final b in r.bars)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 5),
@@ -539,7 +539,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                           SizedBox(
                             width: 34,
                             child: Text('${b.index}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontFamily: 'TabMono',
                                     fontSize: 10,
                                     color: kInkSoft)),
@@ -547,7 +547,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                           SizedBox(
                             width: 64,
                             child: Text(b.chord,
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontFamily: 'Amiri',
                                     fontWeight: FontWeight.w700,
                                     fontSize: 20,
@@ -565,7 +565,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                             width: 44,
                             child: Text('${(b.confidence * 100).round()}%',
                                 textAlign: TextAlign.left,
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontFamily: 'TabMono',
                                     fontSize: 10,
                                     color: kInkSoft)),
@@ -576,7 +576,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                   const SizedBox(height: 10),
                   Text(
                       s.analyseChordsReadNote,
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontFamily: 'PlexArabic',
                           fontSize: 10,
                           color: kInkSoft)),
@@ -603,11 +603,11 @@ class _Row extends StatelessWidget {
       child: Row(
         children: [
           Text(label,
-              style: const TextStyle(
+              style: TextStyle(
                   fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
           const Spacer(),
           Text(value,
-              style: const TextStyle(
+              style: TextStyle(
                   fontFamily: 'TabMono', fontSize: 13, color: kInk)),
         ],
       ),

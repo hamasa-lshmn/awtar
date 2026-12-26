@@ -38,13 +38,13 @@ class AboutScreen extends StatelessWidget {
               child: Text(
                 s.aboutBugLine(
                     AppInfo.isLocalBuild ? s.aboutLocalBuild : AppInfo.builtLabel),
-                style: const TextStyle(
+                style: TextStyle(
                     fontFamily: 'PlexArabic', fontSize: 11, color: kInk, height: 1.6),
               ),
             ),
             const SizedBox(height: 16),
             Text(s.homeOffline,
-                style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
+                style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
           ],
         ),
       ),
@@ -68,7 +68,7 @@ class _Row extends StatelessWidget {
           SizedBox(
             width: 92,
             child: Text(label,
-                style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
+                style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
           ),
           Expanded(
             child: Text(value,

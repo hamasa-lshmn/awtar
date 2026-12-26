@@ -235,7 +235,7 @@ class _TunerScreenState extends State<TunerScreen> {
             children: [
               const SizedBox(height: 6),
               Text(_statusText(s),
-                  style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
+                  style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
               const SizedBox(height: 18),
               Expanded(
                 child: _TunerInstrument(
@@ -297,7 +297,7 @@ class _TunerScreenState extends State<TunerScreen> {
                   onPressed: _openSettings,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: kAccent,
-                    side: const BorderSide(color: kAccent, width: 1.2),
+                    side: BorderSide(color: kAccent, width: 1.2),
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
                   ),
@@ -407,11 +407,11 @@ class _InstrumentPainter extends CustomPainter {
       final x = cx + (i / 5) * half;
       canvas.drawLine(Offset(x, rulerY), Offset(x, rulerY - (i == 0 ? 18 : 10)), tick);
     }
-    _text(canvas, '-50', const TextStyle(fontFamily: 'TabMono', fontSize: 9, color: kInkSoft),
+    _text(canvas, '-50', TextStyle(fontFamily: 'TabMono', fontSize: 9, color: kInkSoft),
         Offset(cx - half, rulerY + 12));
-    _text(canvas, '0', const TextStyle(fontFamily: 'TabMono', fontSize: 9, color: kInkSoft),
+    _text(canvas, '0', TextStyle(fontFamily: 'TabMono', fontSize: 9, color: kInkSoft),
         Offset(cx, rulerY + 12));
-    _text(canvas, '+50', const TextStyle(fontFamily: 'TabMono', fontSize: 9, color: kInkSoft),
+    _text(canvas, '+50', TextStyle(fontFamily: 'TabMono', fontSize: 9, color: kInkSoft),
         Offset(cx + half, rulerY + 12));
 
     _text(
@@ -440,7 +440,7 @@ class _InstrumentPainter extends CustomPainter {
       _text(
         canvas,
         reading,
-        const TextStyle(fontFamily: 'TabMono', fontSize: 12, color: kInkSoft),
+        TextStyle(fontFamily: 'TabMono', fontSize: 12, color: kInkSoft),
         Offset(cx, rulerY + 34),
       );
     }

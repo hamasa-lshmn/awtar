@@ -118,7 +118,7 @@ class _TabScreenState extends State<TabScreen> {
             if (_fileName != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
-                child: Text(_fileName!, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
+                child: Text(_fileName!, style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
               ),
             Text(
               errorText ?? (score == null ? s.tabAccepted : s.tabScoreLine(score.partName, score.notes.length)),
@@ -129,7 +129,7 @@ class _TabScreenState extends State<TabScreen> {
               onPressed: _busy ? null : _pick,
               style: OutlinedButton.styleFrom(
                 foregroundColor: kInk,
-                side: const BorderSide(color: kInk, width: 1.2),
+                side: BorderSide(color: kInk, width: 1.2),
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
               ),
@@ -165,7 +165,7 @@ class _TabScreenState extends State<TabScreen> {
             const SizedBox(height: 16),
             if (tab != null) ...[
               Text(s.tabSummary(tab.bars, tab.noteCount, tab.unplaced.length),
-                  style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
+                  style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(10),
@@ -177,14 +177,14 @@ class _TabScreenState extends State<TabScreen> {
                   scrollDirection: Axis.horizontal,
                   child: Text(
                     tablib.renderTabText(tab),
-                    style: const TextStyle(fontFamily: 'TabMono', fontSize: 10, height: 1.45, color: kInk),
+                    style: TextStyle(fontFamily: 'TabMono', fontSize: 10, height: 1.45, color: kInk),
                     ),
                   ),
                 ),
               ),
               const SizedBox(height: 10),
               Text(s.tabLegend,
-                  style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
+                  style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
               const SizedBox(height: 24),
             ],
           ],

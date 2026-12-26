@@ -503,7 +503,7 @@ class _EarScreenState extends State<EarScreen> {
               Container(
                   width: 3,
                   height: 3,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                       color: kInkSoft, shape: BoxShape.circle)),
               const SizedBox(width: 8),
               Text(s.earTitle,
@@ -512,7 +512,7 @@ class _EarScreenState extends State<EarScreen> {
               const Spacer(),
               if (_streak >= 3)
                 Text(s.earStreak(_streak),
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontFamily: 'PlexArabic',
                         fontSize: 10,
                         color: kAccent)),
@@ -520,7 +520,7 @@ class _EarScreenState extends State<EarScreen> {
           ),
           const SizedBox(height: 10),
           Text(s.earLevelTitle(_level),
-              style: const TextStyle(
+              style: TextStyle(
                   fontFamily: 'Amiri',
                   fontWeight: FontWeight.w700,
                   fontSize: 26,
@@ -528,13 +528,13 @@ class _EarScreenState extends State<EarScreen> {
                   height: 1.2)),
           const SizedBox(height: 4),
           Text(s.earScore(_right, math.max(10, _asked)),
-              style: const TextStyle(
+              style: TextStyle(
                   fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
           if (_weakest(s) != null)
             Padding(
               padding: const EdgeInsets.only(top: 3),
               child: Text(_weakest(s)!,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontFamily: 'PlexArabic',
                       fontSize: 10.5,
                       color: kAccent)),
@@ -580,7 +580,7 @@ class _EarScreenState extends State<EarScreen> {
                   onTap: () => setState(() => _showReview = !_showReview),
                   child: Text(
                       _showReview ? s.earBack : s.earMisses(_missed.length),
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontFamily: 'PlexArabic',
                           fontSize: 10.5,
                           color: kAccent)),
@@ -688,7 +688,7 @@ class _EarScreenState extends State<EarScreen> {
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(q.hint!(s),
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontFamily: 'PlexArabic',
                       fontSize: 10.5,
                       color: kInkSoft)),
@@ -735,7 +735,7 @@ class _EarScreenState extends State<EarScreen> {
                         GestureDetector(
                           onTap: () => _play(_missed.last.q),
                           child: Text(s.earListenLastMiss,
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontFamily: 'PlexArabic',
                                   fontSize: 10.5,
                                   color: kInk)),
@@ -762,7 +762,7 @@ class _EarScreenState extends State<EarScreen> {
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Text(q.hint!(s),
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
             ),
           Expanded(
@@ -854,7 +854,7 @@ class _EarScreenState extends State<EarScreen> {
         _unlocked(_level) && _level < 5
             ? s.earLevelLocked
             : s.earFooter,
-        style: const TextStyle(
+        style: TextStyle(
             fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft),
       ),
     );
@@ -864,20 +864,20 @@ class _EarScreenState extends State<EarScreen> {
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(22, 10, 22, 20),
       itemCount: _missed.length,
-      separatorBuilder: (_, __) => const Divider(color: kRule, height: 1),
+      separatorBuilder: (_, __) => Divider(color: kRule, height: 1),
       itemBuilder: (context, i) {
         final s = L10n.of(context);
         final m = _missed[_missed.length - 1 - i];
         return ListTile(
           contentPadding: EdgeInsets.zero,
           title: Text('${s.earLevelTitle(m.level)}: ${s.earAnswer(m.q.answer)}',
-              style: const TextStyle(
+              style: TextStyle(
                   fontFamily: 'PlexArabic', fontSize: 13, color: kInk)),
           subtitle: Text(s.earYourAnswer(s.earAnswer(m.picked)),
-              style: const TextStyle(
+              style: TextStyle(
                   fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
           trailing: IconButton(
-            icon: const Icon(Icons.play_arrow, color: kInk, size: 20),
+            icon: Icon(Icons.play_arrow, color: kInk, size: 20),
             onPressed: () => _play(m.q),
           ),
         );
@@ -926,7 +926,7 @@ class _NeckPainter extends CustomPainter {
       final label = TextPainter(
         text: TextSpan(
             text: _stringLabels[s],
-            style: const TextStyle(
+            style: TextStyle(
                 fontFamily: 'TabMono', fontSize: 9, color: kInkSoft)),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -939,7 +939,7 @@ class _NeckPainter extends CustomPainter {
         final label = TextPainter(
           text: TextSpan(
               text: '$f',
-              style: const TextStyle(
+              style: TextStyle(
                   fontFamily: 'TabMono', fontSize: 8, color: kInkSoft)),
           textDirection: TextDirection.ltr,
         )..layout();

@@ -172,7 +172,7 @@ class _WritingTitle extends StatelessWidget {
       child: Align(
         alignment: Alignment.centerRight,
         widthFactor: p,
-        child: const Text(
+        child: Text(
           'أوتار',
           style: TextStyle(
             fontFamily: 'Amiri',

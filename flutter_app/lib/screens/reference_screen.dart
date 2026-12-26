@@ -142,10 +142,10 @@ class _ReferenceScreenState extends State<ReferenceScreen>
       return Center(
           child: Text(L10n.of(context).referenceLoadFailed(_error!),
               style:
-                  const TextStyle(fontFamily: 'PlexArabic', color: kInkSoft)));
+                  TextStyle(fontFamily: 'PlexArabic', color: kInkSoft)));
     }
     if (_maqamat == null)
-      return const Center(child: CircularProgressIndicator(color: kInk));
+      return Center(child: CircularProgressIndicator(color: kInk));
     final chosen = _maqam;
     return ListView(
       controller: _maqScroll,
@@ -167,7 +167,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
               decoration: BoxDecoration(
                 border: Border(
-                  bottom: const BorderSide(color: kRule),
+                  bottom: BorderSide(color: kRule),
                   right: BorderSide(
                       color: chosen != null && chosen['id'] == m['id']
                           ? kAccent
@@ -182,13 +182,13 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(m['ar'] as String,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontFamily: 'Amiri',
                                 fontWeight: FontWeight.w700,
                                 fontSize: 22,
                                 color: kInk)),
                         Text(m['en'] as String,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontFamily: 'PlexArabic',
                                 fontSize: 11,
                                 color: kInkSoft)),
@@ -241,11 +241,11 @@ class _ReferenceScreenState extends State<ReferenceScreen>
             text: (degrees[i]['cents'] as num) > 0
                 ? '+${degrees[i]['cents']}'
                 : '${degrees[i]['cents']}',
-            style: const TextStyle(
+            style: TextStyle(
                 fontFamily: 'TabMono', fontSize: 8, color: kAccent),
           ),
         if (i < degrees.length - 1)
-          const TextSpan(
+          TextSpan(
               text: ' · ', style: TextStyle(fontSize: 11, color: kInkSoft)),
       ],
     ]));
@@ -272,14 +272,14 @@ class _ReferenceScreenState extends State<ReferenceScreen>
       children: [
         const SizedBox(height: 16),
         Text(s.referenceMaqamOf('${m['ar']}', tonic),
-            style: const TextStyle(
+            style: TextStyle(
                 fontFamily: 'Amiri',
                 fontWeight: FontWeight.w700,
                 fontSize: 24,
                 color: kInk)),
         const SizedBox(height: 2),
         Text(m['en'] as String,
-            style: const TextStyle(
+            style: TextStyle(
                 fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
         const SizedBox(height: 8),
         Row(
@@ -288,7 +288,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
               onPressed: _playMaqam,
               style: OutlinedButton.styleFrom(
                 foregroundColor: kInk,
-                side: const BorderSide(color: kInk, width: 1.1),
+                side: BorderSide(color: kInk, width: 1.1),
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 shape: RoundedRectangleBorder(
@@ -345,7 +345,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
         const SizedBox(height: 6),
         Text(
             s.referenceCentsLegend,
-            style: const TextStyle(
+            style: TextStyle(
                 fontFamily: 'PlexArabic',
                 fontSize: 10,
                 color: kInkSoft,
@@ -479,7 +479,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Text(s.referenceScalesLegend,
-              style: const TextStyle(
+              style: TextStyle(
                   fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
         ),
         for (final scaleRow in scales)
@@ -517,7 +517,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.left,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontFamily: 'PlexArabic',
                                 fontSize: 10,
                                 color: kInkSoft)),
@@ -528,7 +528,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                   Row(
                     children: [
                       Text(_scaleNotes(scaleRow),
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontFamily: 'PlexArabic',
                               fontSize: 11,
                               color: kInk)),
@@ -547,7 +547,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
         const SizedBox(height: 14),
         // the selected scale, spelled out
         Text(s.referenceScaleOf(s.modeName(scale.nameAr, scale.nameEn), s.noteNames[_root]),
-            style: const TextStyle(
+            style: TextStyle(
                 fontFamily: 'Amiri',
                 fontWeight: FontWeight.w700,
                 fontSize: 24,
@@ -559,7 +559,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
               onPressed: _playScale,
               style: OutlinedButton.styleFrom(
                 foregroundColor: kInk,
-                side: const BorderSide(color: kInk, width: 1.1),
+                side: BorderSide(color: kInk, width: 1.1),
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 shape: RoundedRectangleBorder(
@@ -611,7 +611,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                       if (i < pcs.length - 1) ...[
                         const SizedBox(width: 4),
                         Text(_stepWord(context, scale.steps[i]),
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontFamily: 'PlexArabic',
                                 fontSize: 9.5,
                                 color: kInkSoft)),
@@ -624,7 +624,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
         ),
         const SizedBox(height: 2),
         Text(scale.patternAr,
-            style: const TextStyle(
+            style: TextStyle(
                 fontFamily: 'PlexArabic', fontSize: 11.5, color: kInkSoft)),
         const SizedBox(height: 12),
         // the fretboard, same drawing for scales and maqamat
@@ -673,7 +673,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
         ),
         const SizedBox(height: 8),
         Text(scale.note,
-            style: const TextStyle(
+            style: TextStyle(
                 fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
       ],
     );

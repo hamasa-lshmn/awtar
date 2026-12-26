@@ -21,6 +21,7 @@ import 'screens/song_screen.dart';
 import 'screens/tab_screen.dart';
 import 'screens/tuner_screen.dart';
 import 'theory/keys.dart';
+import 'theme/palette.dart';
 
 // Awtar: the musician notebook. Paper, ink, one pencil red.
 void main() => runApp(const AwtarApp());
@@ -34,6 +35,7 @@ class AwtarApp extends StatefulWidget {
 
 class _AwtarAppState extends State<AwtarApp> {
   LanguageController? _language;
+  PaletteController? _palette;
 
   @override
   void initState() {
@@ -45,25 +47,44 @@ class _AwtarAppState extends State<AwtarApp> {
     // the language is read before the first screen: a switch that changes on the second frame
     // would show the app in one language and then flip it
     final controller = await LanguageController.load();
+    final palette = await PaletteController.load();
+    // a still of the dark ground before the switch is tapped: ?dark=1, or AWTAR_DARK=1 at build
+    final darkAsked = const String.fromEnvironment('AWTAR_DARK') == '1' ||
+        (kIsWeb && Uri.base.queryParameters['dark'] == '1');
+    if (darkAsked && palette.mode != AppBrightness.dark) {
+      await palette.set(AppBrightness.dark);
+    }
+    // the colours are read all over the tree by name, not through context, so the whole app is
+    // rebuilt when the mode changes rather than each widget watching for it
+    palette.addListener(() {
+      if (mounted) setState(() {});
+    });
     // a still of the English tree before the switch is in the app: AWTAR_LANG=en
     const forced = String.fromEnvironment('AWTAR_LANG');
     if (forced == 'en') await controller.set(AppLang.en);
     if (!mounted) return;
-    setState(() => _language = controller);
+    setState(() {
+      _language = controller;
+      _palette = palette;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final language = _language;
-    if (language == null) {
+    final palette = _palette;
+    if (language == null || palette == null) {
       return const MaterialApp(
         debugShowCheckedModeBanner: false,
         home: ColoredBox(color: Color(0xFFF7F2E7)),
       );
     }
-    return L10n(
-      controller: language,
-      child: Builder(builder: (context) => _buildApp(context)),
+    return ThemeScope(
+      controller: palette,
+      child: L10n(
+        controller: language,
+        child: Builder(builder: (context) => _buildApp(context)),
+      ),
     );
   }
 
@@ -81,9 +102,12 @@ class _AwtarAppState extends State<AwtarApp> {
       // a family used to fall through to Roboto, which has no Arabic, so Android substituted its
       // own Naskh and the screen carried two Arabic typefaces at two weights.
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFC0412B)),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Palette.accent,
+          brightness: Palette.isDark ? Brightness.dark : Brightness.light,
+        ),
         useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFF7F2E7),
+        scaffoldBackgroundColor: Palette.paper,
         fontFamily: 'PlexArabic',
         // Arabic sits lower than Latin at the same size and its diacritics need room above and
         // below: 1.6 opens the line without opening the layout.
@@ -254,7 +278,7 @@ class _AnalyseTabDemoState extends State<AnalyseTabDemo> {
   @override
   Widget build(BuildContext context) {
     final song = _song;
-    if (song == null) return const ColoredBox(color: kPaper, child: SizedBox.expand());
+    if (song == null) return ColoredBox(color: kPaper, child: SizedBox.expand());
     return SongScreen(
       initialSong: song,
       initialEnvelope: _env,
@@ -303,7 +327,7 @@ class _MonoTabDemoState extends State<MonoTabDemo> {
     final song = _song;
     final tab = _tab;
     if (song == null || tab == null) {
-      return const ColoredBox(color: kPaper, child: SizedBox.expand());
+      return ColoredBox(color: kPaper, child: SizedBox.expand());
     }
     return SongScreen(
       initialSong: song,

@@ -25,11 +25,11 @@ import 'key_sheet.dart';
 import '../widgets/fretboard.dart';
 
 // The musician's notebook: warm paper, ink, one pencil accent.
-const kPaper = Color(0xFFF7F2E7);
-const kInk = Color(0xFF191612);
-const kInkSoft = Color(0xFF6B6154);
-const kRule = Color(0xFFD8CEBD);
-const kAccent = Color(0xFFC0412B);
+// The palette lives in lib/theme/palette.dart and follows the mode; it is re-exported here because
+// every screen already imports its colours from this file.
+import '../theme/palette.dart';
+
+export '../theme/palette.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
 class SongScreen extends StatefulWidget {
   const SongScreen({
@@ -329,11 +329,11 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(s.sheetBarChord(bar.index),
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 20, color: kInk)),
               const SizedBox(height: 2),
               Text(s.sheetAnalysisSaid(analysed),
-                  style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
+                  style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
@@ -634,9 +634,9 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
           child: _error != null
               ? Center(
                   child: Text(s.sheetLoadFailed('$_error'),
-                      style: const TextStyle(color: kInkSoft)))
+                      style: TextStyle(color: kInkSoft)))
               : song == null || env == null
-                  ? const Center(child: CircularProgressIndicator(color: kInk))
+                  ? Center(child: CircularProgressIndicator(color: kInk))
                   : AnimatedBuilder(
                       animation: Listenable.merge([_reveal, _landing]),
                       builder: (context, _) {
@@ -744,7 +744,7 @@ class _LoopStep extends StatelessWidget {
     return Row(
       children: [
         Text(label,
-            style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
+            style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
         const SizedBox(width: 6),
         step('−', onMinus),
         Container(
@@ -753,7 +753,7 @@ class _LoopStep extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(border: Border.all(color: kRule)),
           child: Text('$value',
-              style: const TextStyle(fontFamily: 'TabMono', fontSize: 11, color: kInk)),
+              style: TextStyle(fontFamily: 'TabMono', fontSize: 11, color: kInk)),
         ),
         step('+', onPlus),
       ],
@@ -901,7 +901,7 @@ class _Notebook extends StatelessWidget {
               Row(
                 children: [
                   Text(s.appName,
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontFamily: 'PlexArabic',
                           fontSize: 12,
                           letterSpacing: 1.2,
@@ -911,7 +911,7 @@ class _Notebook extends StatelessWidget {
                   Container(
                       width: 3,
                       height: 3,
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                           color: kInkSoft, shape: BoxShape.circle)),
                   const SizedBox(width: 8),
                   Text(s.appTagline,
@@ -948,7 +948,7 @@ class _Notebook extends StatelessWidget {
               const SizedBox(height: 10),
               Text(
                 song.title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'Amiri',
                   fontWeight: FontWeight.w700,
                   fontSize: 27,
@@ -967,10 +967,10 @@ class _Notebook extends StatelessWidget {
                     onTap: onTempo,
                     behavior: HitTestBehavior.opaque,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      padding: EdgeInsets.symmetric(vertical: 2),
                       child: Text(
                           s.sheetBpm(song.bpm.toStringAsFixed(0), gridLabel),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'PlexArabic',
                             fontSize: 11,
                             color: kInk,
@@ -983,7 +983,7 @@ class _Notebook extends StatelessWidget {
                   GestureDetector(
                     onTap: () => onDownbeat(-1),
                     behavior: HitTestBehavior.opaque,
-                    child: const Padding(
+                    child: Padding(
                       padding: EdgeInsets.symmetric(horizontal: 3, vertical: 2),
                       child: Text('◀',
                           style: TextStyle(fontSize: 9, color: kInkSoft, height: 1.2)),
@@ -992,13 +992,13 @@ class _Notebook extends StatelessWidget {
                   GestureDetector(
                     onTap: () => onDownbeat(1),
                     behavior: HitTestBehavior.opaque,
-                    child: const Padding(
+                    child: Padding(
                       padding: EdgeInsets.symmetric(horizontal: 3, vertical: 2),
                       child: Text('▶',
                           style: TextStyle(fontSize: 9, color: kInkSoft, height: 1.2)),
                     ),
                   ),
-                  const Text(' · ',
+                  Text(' · ',
                       style: TextStyle(
                           fontFamily: 'PlexArabic',
                           fontSize: 11,
@@ -1007,13 +1007,13 @@ class _Notebook extends StatelessWidget {
                     onTap: onKey,
                     behavior: HitTestBehavior.opaque,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      padding: EdgeInsets.symmetric(vertical: 2),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
                             song.key,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: 'PlexArabic',
                               fontSize: 11.5,
                               color: kInk,
@@ -1023,7 +1023,7 @@ class _Notebook extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 3),
-                          const Text('✎',
+                          Text('✎',
                               style: TextStyle(
                                   fontSize: 10, color: kAccent, height: 1.1)),
                         ],
@@ -1032,7 +1032,7 @@ class _Notebook extends StatelessWidget {
                   ),
                   Text(
                       ' · ${song.tempoStable ? s.sheetTempoSteady : s.sheetTempoUnsteady}',
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontFamily: 'PlexArabic',
                           fontSize: 11,
                           color: kInkSoft)),
@@ -1043,14 +1043,14 @@ class _Notebook extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 2),
                   child: Row(
                     children: [
-                      const Text('✳',
+                      Text('✳',
                           style: TextStyle(fontSize: 9, color: kAccent, height: 1.2)),
                       const SizedBox(width: 4),
                       Flexible(
                         child: Text(
                           s.sheetGridUnclear,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontFamily: 'PlexArabic', fontSize: 9.5, color: kAccent),
                         ),
                       ),
@@ -1066,7 +1066,7 @@ class _Notebook extends StatelessWidget {
                         child: Text(
                           s.sheetKeyOverride(detectedLabel),
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontFamily: 'PlexArabic',
                               fontSize: 9.5,
                               color: kInkSoft),
@@ -1089,7 +1089,7 @@ class _Notebook extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 1),
                   child: Text(s.sheetDegreeLegend,
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft)),
                 ),
               const SizedBox(height: 12),
@@ -1225,7 +1225,7 @@ class _Notebook extends StatelessWidget {
 
         // ---------- footer: legend + transport ----------
         Container(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             border: Border(top: BorderSide(color: kRule, width: 1)),
           ),
           padding: const EdgeInsets.fromLTRB(22, 8, 22, 12),
@@ -1289,7 +1289,7 @@ class _Notebook extends StatelessWidget {
                       child: Text(
                         s.sheetCapoShape(shapeFor(song.bars.isEmpty ? 'C' : song.bars.first.chord, capo), song.bars.isEmpty ? '' : song.bars.first.chord),
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontFamily: 'PlexArabic',
                             fontSize: 9,
                             color: kInkSoft),
@@ -1307,7 +1307,7 @@ class _Notebook extends StatelessWidget {
                   _LegendMark(kind: 2, label: s.sheetUnsure),
                   const Spacer(),
                   Text('fps $fps',
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontFamily: 'TabMono',
                           fontSize: 10,
                           color: kInkSoft)),
@@ -1352,7 +1352,7 @@ class _Notebook extends StatelessWidget {
                   const Spacer(),
                   if (practice)
                     Text(s.sheetLoop(loopFrom + 1, loopTo + 1),
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontFamily: 'PlexArabic', fontSize: 10, color: kAccent)),
                 ],
               ),
@@ -1381,7 +1381,7 @@ class _Notebook extends StatelessWidget {
                         child: Text(
                           s.sheetLoopHint,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft),
                         ),
                       ),
@@ -1398,21 +1398,21 @@ class _Notebook extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   Text(_fmt(position),
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontFamily: 'TabMono', fontSize: 12, color: kInk)),
-                  const Text(' / ',
+                  Text(' / ',
                       style: TextStyle(
                           fontFamily: 'TabMono',
                           fontSize: 12,
                           color: kInkSoft)),
                   Text(_fmt(song.duration),
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontFamily: 'TabMono',
                           fontSize: 12,
                           color: kInkSoft)),
                   const Spacer(),
                   Text(s.sheetBar(bar?.index ?? 0),
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontFamily: 'PlexArabic',
                           fontSize: 11,
                           color: kInkSoft)),
@@ -1483,7 +1483,7 @@ class _LegendMark extends StatelessWidget {
         CustomPaint(size: const Size(18, 6), painter: _MarkPainter(kind)),
         const SizedBox(width: 4),
         Text(label,
-            style: const TextStyle(
+            style: TextStyle(
                 fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft)),
       ],
     );
@@ -1807,7 +1807,7 @@ class SheetPainter extends CustomPainter {
       final no = TextPainter(
         text: TextSpan(
           text: '${bar.index}',
-          style: const TextStyle(
+          style: TextStyle(
               fontFamily: 'TabMono', fontSize: 9, color: kInkSoft),
         ),
         textDirection: TextDirection.ltr,
@@ -2388,7 +2388,7 @@ class _NeckPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = L10n.of(context);
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(top: BorderSide(color: kRule, width: 1)),
       ),
       padding: const EdgeInsets.fromLTRB(22, 6, 22, 4),
@@ -2400,7 +2400,7 @@ class _NeckPanel extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(chord,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontFamily: 'Amiri',
                         fontWeight: FontWeight.w700,
                         fontSize: 30,
@@ -2410,7 +2410,7 @@ class _NeckPanel extends StatelessWidget {
                   capo > 0
                       ? s.sheetCapoShapeSounding(sounding)
                       : s.sheetChordUnderCursor,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft),
                 ),
               ],
