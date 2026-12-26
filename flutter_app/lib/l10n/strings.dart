@@ -195,6 +195,38 @@ abstract class Strings {
   String referenceScaleOf(String scale, String root);
   String get referencePlayScale;
 
+  // ---- ear training
+  String get earAppName;
+  String get earTitle;
+  String earLevelTitle(int level);
+  String get earStreakNone;
+  String earStreak(int streak);
+  String earScore(int right, int asked);
+  String get earBack;
+  String earMisses(int count);
+  String get earNextQuestion;
+  String get earPlayAgain;
+  String get earListen;
+  String earRight(int streak);
+  String get earWrong;
+  String get earTapInterval;
+  String get earTapNote;
+  String get earListenLastMiss;
+  String get earCorrect;
+  String earWasAnswer(String answer);
+  String get earNext;
+  String get earLevelLocked;
+  String get earFooter;
+  String get earFirstNoteMarked;
+  String earKeyMajor(String root);
+  String get earOnce;
+  String get earTwice;
+  String earTimes(int n);
+  String earWeakest(String answer, String count);
+  /// The answer labels the questions are scored by, in the language on screen.
+  String earAnswer(String key);
+  String earYourAnswer(String picked);
+
   // ---- settings
   String get settingsLanguage;
   String get settingsArabic;
@@ -538,6 +570,67 @@ class StringsAr extends Strings {
   String get settingsArabic => 'عربي';
   @override
   String get settingsEnglish => 'English';
+  @override
+  String get earAppName => 'أوتار';
+  @override
+  String get earTitle => 'تدريب الأذن';
+  @override
+  String earLevelTitle(int level) =>
+      const ['نغمة على المدرج', 'مسافة بين نغمتين', 'نوع الكورد', 'كورد في مقام', 'المقام'][level - 1];
+  @override
+  String get earStreakNone => 'لسه مفيش سلسلة';
+  @override
+  String earStreak(int streak) => '$streak ورا بعض';
+  @override
+  String earScore(int right, int asked) => '$right من $asked في المستوى ده';
+  @override
+  String get earBack => 'رجوع';
+  @override
+  String earMisses(int count) => 'الغلطات ($count)';
+  @override
+  String get earNextQuestion => 'السؤال اللي بعده';
+  @override
+  String get earPlayAgain => 'اسمعها تاني';
+  @override
+  String get earListen => 'اسمع';
+  @override
+  String earRight(int streak) => 'صح. السلسلة بقت $streak.';
+  @override
+  String get earWrong => 'غلط. مكانها الصح متعلّم، والغلط بيصفّر السلسلة.';
+  @override
+  String get earTapInterval => 'دوس على المسافة من النغمة اللي سمعتها';
+  @override
+  String get earTapNote => 'دوس على مكان النغمة على المدرج';
+  @override
+  String get earListenLastMiss => 'اسمع آخر غلطة';
+  @override
+  String get earCorrect => 'صح';
+  @override
+  String earWasAnswer(String answer) => 'لأ، دي $answer';
+  @override
+  String get earNext => 'اللي بعده';
+  @override
+  String get earLevelLocked => 'المستوى اللي بعده بيفتح لما تجيب 7 من 10 هنا';
+  @override
+  String get earFooter =>
+      'من غير مؤقت. اسمع براحتك، والغلط بيصفّر السلسلة وبيتحفظ عشان ترجع له.';
+  @override
+  String get earFirstNoteMarked => 'النغمة الأولى معلّمة على المدرج. دوس على التانية.';
+  @override
+  String earKeyMajor(String root) => 'المفتاح $root كبير';
+  @override
+  String get earOnce => 'مرة واحدة';
+  @override
+  String get earTwice => 'مرتين';
+  @override
+  String earTimes(int n) => '$n مرات';
+  @override
+  String earWeakest(String answer, String count) => 'أكتر حاجة بتغلط فيها: $answer ($count)';
+  @override
+  String earAnswer(String key) => key;
+  @override
+  String earYourAnswer(String picked) => 'جوابك كان $picked';
+
 }
 
 class StringsEn extends Strings {
@@ -877,6 +970,92 @@ class StringsEn extends Strings {
   String get settingsArabic => 'عربي';
   @override
   String get settingsEnglish => 'English';
+  @override
+  String get earAppName => 'Awtar';
+  @override
+  String get earTitle => 'Ear training';
+  @override
+  String earLevelTitle(int level) => const [
+        'A note on the neck',
+        'An interval between two notes',
+        'The kind of chord',
+        'A chord in a maqam',
+        'The maqam'
+      ][level - 1];
+  @override
+  String get earStreakNone => 'no streak yet';
+  @override
+  String earStreak(int streak) => '$streak in a row';
+  @override
+  String earScore(int right, int asked) => '$right of $asked at this level';
+  @override
+  String get earBack => 'Back';
+  @override
+  String earMisses(int count) => 'Misses ($count)';
+  @override
+  String get earNextQuestion => 'Next question';
+  @override
+  String get earPlayAgain => 'Hear it again';
+  @override
+  String get earListen => 'Listen';
+  @override
+  String earRight(int streak) => 'Right. The streak is $streak.';
+  @override
+  String get earWrong => 'Wrong. The right place is marked, and a miss resets the streak.';
+  @override
+  String get earTapInterval => 'Press the distance from the note you heard';
+  @override
+  String get earTapNote => 'Press where the note is on the neck';
+  @override
+  String get earListenLastMiss => 'Hear the last miss';
+  @override
+  String get earCorrect => 'Right';
+  @override
+  String earWasAnswer(String answer) => 'No, it was $answer';
+  @override
+  String get earNext => 'Next';
+  @override
+  String get earLevelLocked => 'The next level opens at 7 out of 10 here';
+  @override
+  String get earFooter =>
+      'No timer. Take your time, and a miss resets the streak and is kept so you can come back to it.';
+  @override
+  String get earFirstNoteMarked => 'The first note is marked on the neck. Press the second one.';
+  @override
+  String earKeyMajor(String root) => 'Key of $root major';
+  @override
+  String get earOnce => 'once';
+  @override
+  String get earTwice => 'twice';
+  @override
+  String earTimes(int n) => '$n times';
+  @override
+  String earWeakest(String answer, String count) => 'What you miss most: $answer ($count)';
+  @override
+  String earAnswer(String key) {
+    // the scoring keys stay as they are; only the label he reads is translated
+    const map = {
+      'ثانية': 'second',
+      'ثالثة كبيرة': 'major third',
+      'رابعة': 'fourth',
+      'خامسة': 'fifth',
+      'أوكتاف': 'octave',
+      'كبير': 'major',
+      'صغير': 'minor',
+      'ناقص': 'diminished',
+      'زائد': 'augmented',
+      'نهاوند': 'Nahawand',
+      'حجاز': 'Hijaz',
+      'صبا': 'Saba',
+      'رست': 'Rast',
+      'مش مسافة من اللي فوق': 'not an interval from the note above',
+    };
+    return map[key] ?? key;
+  }
+
+  @override
+  String earYourAnswer(String picked) => 'Your answer was $picked';
+
 }
 
 /// The chosen language, held for the whole app and written to the same small JSON file the key

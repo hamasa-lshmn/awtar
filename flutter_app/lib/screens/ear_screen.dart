@@ -7,6 +7,8 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/strings.dart';
+import '../theory/ear_curriculum.dart';
 import '../theory/keys.dart';
 import '../theory/scales.dart' show noteNamesAr;
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
@@ -43,13 +45,6 @@ const _levels = <_Kind>[
   _Kind.maqam
 ];
 
-const _titles = <String>[
-  'نغمة على المدرج',
-  'مسافة بين نغمتين',
-  'نوع الكورد',
-  'كورد في مقام',
-  'المقام',
-];
 
 const _notes = [
   'C',
@@ -75,15 +70,9 @@ const _openStrings = [
 ]; // thin e on top, low E at the bottom
 const _stringLabels = ['e', 'B', 'G', 'D', 'A', 'E'];
 
-const _intervals = <int, String>{
-  2: 'ثانية',
-  4: 'ثالثة كبيرة',
-  5: 'رابعة',
-  7: 'خامسة',
-  12: 'أوكتاف'
-};
-const _qualities = ['كبير', 'صغير', 'ناقص', 'زائد'];
-const _maqamNames = ['نهاوند', 'حجاز', 'صبا', 'رست'];
+const _intervals = earIntervals;
+const _qualities = earQualities;
+const _maqamNames = earMaqamat;
 
 class _Question {
   _Question({
@@ -91,7 +80,7 @@ class _Question {
     required this.midis,
     required this.answer,
     this.options = const [],
-    this.hint = '',
+    this.hint,
     this.anchor,
   });
 
@@ -99,7 +88,9 @@ class _Question {
   final List<int> midis;
   final String answer;
   final List<String> options;
-  final String hint;
+  /// The line above the neck, built from the strings at paint time: a hint fixed in one language
+  /// would stay Arabic in an English screen.
+  final String Function(Strings)? hint;
 
   /// The note already shown on the neck (interval level), so the player answers the distance.
   final int? anchor;
@@ -216,7 +207,7 @@ class _EarScreenState extends State<EarScreen> {
           midis: [root, root + semis],
           answer: _intervals[semis]!,
           anchor: root,
-          hint: 'النغمة الأولى معلّمة على المدرج. دوس على التانية.',
+          hint: (s) => s.earFirstNoteMarked,
         );
       case _Kind.quality:
         final root = 60 + [0, 2, 3, 5, 7, 9, 10][r.nextInt(7)];
@@ -250,7 +241,7 @@ class _EarScreenState extends State<EarScreen> {
           ],
           answer: '$degree',
           options: const ['1', '2', '3', '4', '5', '6', '7'],
-          hint: 'المفتاح ${_notes[keyRoot % 12]} كبير',
+          hint: (s) => s.earKeyMajor(_notes[keyRoot % 12]),
         );
       case _Kind.maqam:
         final which = r.nextInt(4);
@@ -285,17 +276,17 @@ class _EarScreenState extends State<EarScreen> {
     return _make(kind);
   }
 
-  /// "مسافة 5 (3 مرات)" — the answer he keeps missing, said plainly.
-  String? _weakest() {
+  /// The answer he keeps missing, said plainly, in the language on screen.
+  String? _weakest(Strings s) {
     final tally = _missByLevel[_level - 1]!;
     if (tally.isEmpty) return null;
     final e = (tally.entries.toList()
           ..sort((a, b) => b.value.compareTo(a.value)))
         .first;
     final n = e.value == 1
-        ? 'مرة واحدة'
-        : (e.value == 2 ? 'مرتين' : '${e.value} مرات');
-    return 'أكتر حاجة بتغلط فيها: ${e.key} ($n)';
+        ? s.earOnce
+        : (e.value == 2 ? s.earTwice : s.earTimes(e.value));
+    return s.earWeakest(s.earAnswer(e.key), n);
   }
 
   /// The question on screen, so the next one cannot be the same one again: a question that repeats
@@ -447,7 +438,7 @@ class _EarScreenState extends State<EarScreen> {
       final anchor = q.anchor;
       if (anchor == null) return;
       final semis = (midi - anchor).abs();
-      _answer(_intervals[semis] ?? 'مش مسافة من اللي فوق');
+      _answer(_intervals[semis] ?? earNotAnInterval);
     }
   }
 
@@ -493,6 +484,7 @@ class _EarScreenState extends State<EarScreen> {
   static String _arabic(int n) => '$n';
 
   Widget _header() {
+    final s = L10n.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
       child: Column(
@@ -500,7 +492,7 @@ class _EarScreenState extends State<EarScreen> {
         children: [
           Row(
             children: [
-              const Text('أوتار',
+              Text(s.earAppName,
                   style: TextStyle(
                       fontFamily: 'PlexArabic',
                       fontSize: 12,
@@ -514,12 +506,12 @@ class _EarScreenState extends State<EarScreen> {
                   decoration: const BoxDecoration(
                       color: kInkSoft, shape: BoxShape.circle)),
               const SizedBox(width: 8),
-              const Text('تدريب الأذن',
+              Text(s.earTitle,
                   style: TextStyle(
                       fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
               const Spacer(),
               if (_streak >= 3)
-                Text('$_streak ورا بعض',
+                Text(s.earStreak(_streak),
                     style: const TextStyle(
                         fontFamily: 'PlexArabic',
                         fontSize: 10,
@@ -527,7 +519,7 @@ class _EarScreenState extends State<EarScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          Text(_titles[_level - 1],
+          Text(s.earLevelTitle(_level),
               style: const TextStyle(
                   fontFamily: 'Amiri',
                   fontWeight: FontWeight.w700,
@@ -535,13 +527,13 @@ class _EarScreenState extends State<EarScreen> {
                   color: kInk,
                   height: 1.2)),
           const SizedBox(height: 4),
-          Text('$_right من ${math.max(10, _asked)} في المستوى ده',
+          Text(s.earScore(_right, math.max(10, _asked)),
               style: const TextStyle(
                   fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
-          if (_weakest() != null)
+          if (_weakest(s) != null)
             Padding(
               padding: const EdgeInsets.only(top: 3),
-              child: Text(_weakest()!,
+              child: Text(_weakest(s)!,
                   style: const TextStyle(
                       fontFamily: 'PlexArabic',
                       fontSize: 10.5,
@@ -567,7 +559,7 @@ class _EarScreenState extends State<EarScreen> {
                           width: i == _level ? 1.4 : 1),
                     ),
                     child: Text(
-                      'مستوى ${_arabic(i)}',
+                      s.earLevelTitle(i),
                       style: TextStyle(
                         fontFamily: 'PlexArabic',
                         fontSize: 10.5,
@@ -587,7 +579,7 @@ class _EarScreenState extends State<EarScreen> {
                 GestureDetector(
                   onTap: () => setState(() => _showReview = !_showReview),
                   child: Text(
-                      _showReview ? 'رجوع' : 'الغلطات (${_missed.length})',
+                      _showReview ? s.earBack : s.earMisses(_missed.length),
                       style: const TextStyle(
                           fontFamily: 'PlexArabic',
                           fontSize: 10.5,
@@ -601,6 +593,7 @@ class _EarScreenState extends State<EarScreen> {
   }
 
   Widget _playButton(bool answered) {
+    final s = L10n.of(context);
     final q = _q;
     if (answered) {
       // the answer is in: the step he needs is the next question, and hearing it again is the
@@ -617,7 +610,7 @@ class _EarScreenState extends State<EarScreen> {
                   height: 66,
                   alignment: Alignment.center,
                   color: kInk,
-                  child: const Text('السؤال اللي بعده',
+                  child: Text(s.earNextQuestion,
                       style: TextStyle(
                           fontFamily: 'PlexArabic',
                           fontSize: 18,
@@ -636,7 +629,7 @@ class _EarScreenState extends State<EarScreen> {
                   height: 66,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(border: Border.all(color: kInk, width: 1.2)),
-                  child: Text('اسمعها تاني',
+                  child: Text(s.earPlayAgain,
                       style: TextStyle(
                           fontFamily: 'PlexArabic',
                           fontSize: 13,
@@ -658,7 +651,7 @@ class _EarScreenState extends State<EarScreen> {
           height: 74,
           alignment: Alignment.center,
           color: _playing ? kInk.withValues(alpha: 0.85) : kInk,
-          child: const Text('اسمع',
+          child: Text(s.earListen,
               style: TextStyle(
                   fontFamily: 'PlexArabic',
                   fontSize: 19,
@@ -672,6 +665,7 @@ class _EarScreenState extends State<EarScreen> {
   /// The neck, six strings by five frets, is the answer sheet for the first two levels: a player
   /// answers where on the instrument the note is, not which letter looks familiar.
   Widget _neck(_Question q, bool answered, String? picked) {
+    final s = L10n.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(22, 2, 22, 2),
       child: Column(
@@ -679,21 +673,21 @@ class _EarScreenState extends State<EarScreen> {
           Text(
             answered
                 ? (picked == q.answer
-                    ? 'صح. السلسلة بقت $_streak.'
-                    : 'غلط. مكانها الصح متعلّم، والغلط بيصفّر السلسلة.')
+                    ? s.earRight(_streak)
+                    : s.earWrong)
                 : (q.kind == _Kind.interval
-                    ? 'دوس على المسافة من النغمة اللي سمعتها'
-                    : 'دوس على مكان النغمة على المدرج'),
+                    ? s.earTapInterval
+                    : s.earTapNote),
             textAlign: TextAlign.center,
             style: TextStyle(
                 fontFamily: 'PlexArabic',
                 fontSize: 11.5,
                 color: answered && picked != q.answer ? kAccent : kInk),
           ),
-          if (q.hint.isNotEmpty)
+          if (q.hint != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Text(q.hint,
+              child: Text(q.hint!(s),
                   style: const TextStyle(
                       fontFamily: 'PlexArabic',
                       fontSize: 10.5,
@@ -731,7 +725,7 @@ class _EarScreenState extends State<EarScreen> {
                   const SizedBox(height: 20),
                   Row(
                     children: [
-                      Text(_streak >= 2 ? '$_streak ورا بعض' : 'لسه مفيش سلسلة',
+                      Text(_streak >= 2 ? s.earStreak(_streak) : s.earStreakNone,
                           style: TextStyle(
                               fontFamily: 'PlexArabic',
                               fontSize: 10.5,
@@ -740,7 +734,7 @@ class _EarScreenState extends State<EarScreen> {
                       if (_missed.isNotEmpty)
                         GestureDetector(
                           onTap: () => _play(_missed.last.q),
-                          child: Text('اسمع آخر غلطة',
+                          child: Text(s.earListenLastMiss,
                               style: const TextStyle(
                                   fontFamily: 'PlexArabic',
                                   fontSize: 10.5,
@@ -758,15 +752,16 @@ class _EarScreenState extends State<EarScreen> {
   }
 
   Widget _options(_Question? q, bool answered) {
+    final s = L10n.of(context);
     if (q == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.fromLTRB(22, 4, 22, 4),
       child: Column(
         children: [
-          if (q.hint.isNotEmpty)
+          if (q.hint != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: Text(q.hint,
+              child: Text(q.hint!(s),
                   style: const TextStyle(
                       fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
             ),
@@ -794,7 +789,7 @@ class _EarScreenState extends State<EarScreen> {
                                     : kPaper,
                       ),
                       child: Text(
-                        option,
+                        s.earAnswer(option),
                         style: TextStyle(
                           fontFamily: 'PlexArabic',
                           fontWeight: FontWeight.w500,
@@ -825,6 +820,7 @@ class _EarScreenState extends State<EarScreen> {
   }
 
   Widget _feedback(_Question? q, bool answered) {
+    final s = L10n.of(context);
     if (!answered || q == null) return const SizedBox(height: 6);
     final right = _picked == q.answer;
     return Padding(
@@ -832,7 +828,7 @@ class _EarScreenState extends State<EarScreen> {
       child: Row(
         children: [
           Text(
-            right ? 'صح' : 'لأ، دي ${_answerAr(q.answer)}',
+            right ? s.earCorrect : s.earWasAnswer(_answerAr(q.answer)),
             style: TextStyle(
                 fontFamily: 'PlexArabic',
                 fontSize: 13,
@@ -842,7 +838,7 @@ class _EarScreenState extends State<EarScreen> {
           const Spacer(),
           TextButton(
               onPressed: _next,
-              child: const Text('اللي بعده',
+              child: Text(s.earNext,
                   style: TextStyle(
                       fontFamily: 'PlexArabic', fontSize: 13, color: kInk))),
         ],
@@ -851,12 +847,13 @@ class _EarScreenState extends State<EarScreen> {
   }
 
   Widget _footer() {
+    final s = L10n.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(22, 2, 22, 12),
       child: Text(
         _unlocked(_level) && _level < 5
-            ? 'المستوى اللي بعده بيفتح لما تجيب 7 من 10 هنا'
-            : 'من غير مؤقت. اسمع براحتك، والغلط بيصفّر السلسلة وبيتحفظ عشان ترجع له.',
+            ? s.earLevelLocked
+            : s.earFooter,
         style: const TextStyle(
             fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft),
       ),
@@ -869,13 +866,14 @@ class _EarScreenState extends State<EarScreen> {
       itemCount: _missed.length,
       separatorBuilder: (_, __) => const Divider(color: kRule, height: 1),
       itemBuilder: (context, i) {
+        final s = L10n.of(context);
         final m = _missed[_missed.length - 1 - i];
         return ListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text('${_titles[m.level - 1]}: ${m.q.answer}',
+          title: Text('${s.earLevelTitle(m.level)}: ${s.earAnswer(m.q.answer)}',
               style: const TextStyle(
                   fontFamily: 'PlexArabic', fontSize: 13, color: kInk)),
-          subtitle: Text('جوابك كان ${m.picked}',
+          subtitle: Text(s.earYourAnswer(s.earAnswer(m.picked)),
               style: const TextStyle(
                   fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
           trailing: IconButton(

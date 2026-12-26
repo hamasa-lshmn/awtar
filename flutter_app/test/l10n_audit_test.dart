@@ -15,6 +15,7 @@ const _migrated = <String>[
   'lib/screens/analyse_screen.dart',
   'lib/screens/song_screen.dart',
   'lib/screens/reference_screen.dart',
+  'lib/screens/ear_screen.dart',
 ];
 
 final _arabic = RegExp(r'[\u0600-\u06FF]');
@@ -176,6 +177,35 @@ List<String> _all(Strings s) => [
       s.referenceScalesLegend,
       s.referenceScaleOf('S', 'R'),
       s.referencePlayScale,
+      s.earAppName,
+      s.earTitle,
+      s.earLevelTitle(1),
+      s.earStreakNone,
+      s.earStreak(3),
+      s.earScore(4, 10),
+      s.earBack,
+      s.earMisses(2),
+      s.earNextQuestion,
+      s.earPlayAgain,
+      s.earListen,
+      s.earRight(3),
+      s.earWrong,
+      s.earTapInterval,
+      s.earTapNote,
+      s.earListenLastMiss,
+      s.earCorrect,
+      s.earWasAnswer('X'),
+      s.earNext,
+      s.earLevelLocked,
+      s.earFooter,
+      s.earFirstNoteMarked,
+      s.earKeyMajor('C'),
+      s.earOnce,
+      s.earTwice,
+      s.earTimes(4),
+      s.earWeakest('X', 'twice'),
+      s.earAnswer('ثانية'),
+      s.earYourAnswer('X'),
       s.settingsLanguage,
       s.settingsArabic,
       s.settingsEnglish,
@@ -197,7 +227,7 @@ void main() {
   test('both languages answer every string', () {
     for (final s in <Strings>[const StringsAr(), const StringsEn()]) {
       final all = _all(s);
-      expect(all.length, 154);
+      expect(all.length, 183);
       for (final value in all) {
         expect(value.trim(), isNotEmpty, reason: s.runtimeType.toString());
       }
