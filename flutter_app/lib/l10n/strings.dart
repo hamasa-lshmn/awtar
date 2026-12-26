@@ -349,7 +349,7 @@ class StringsAr extends Strings {
   @override
   String get homeTabTitle => 'تاب من نوتة';
   @override
-  String get homeTabSubtitle => 'MusicXML أو MIDI، بستاندرد أو دروب D أو باص أو عود';
+  String get homeTabSubtitle => 'بستاندرد أو دروب D أو باص أو عود، من ملف MusicXML أو MIDI';
   @override
   String get homeEarTitle => 'تدريب الأذن';
   @override

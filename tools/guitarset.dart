@@ -133,6 +133,10 @@ void main(List<String> args) {
   if (sn != null) Analyzer.boundarySnapWindow = sn;
   final sd = double.tryParse(Platform.environment['SEVENTHDROP'] ?? '');
   if (sd != null) Analyzer.seventhDropRatio = sd;
+  final tc = double.tryParse(Platform.environment['TC'] ?? '');
+  if (tc != null) Analyzer.tempoPriorCentre = tc;
+  final ts = double.tryParse(Platform.environment['TS'] ?? '');
+  if (ts != null) Analyzer.tempoPriorSigma = ts;
   final qp = double.tryParse(Platform.environment['QUALITYPRIOR'] ?? '');
   if (qp != null) Analyzer.seventhWeight = qp;
   final kc = Platform.environment['KEYCONSTRAINT'] == '1';

@@ -481,7 +481,7 @@ class Analyzer {
       // a mild prior around 110 BPM keeps octave errors in check
       final bpm = 60 * frameRate / lag;
       final prior =
-          math.exp(-0.5 * math.pow(math.log(bpm / 110.0) / 0.6, 2).toDouble());
+          math.exp(-0.5 * math.pow(math.log(bpm / tempoPriorCentre) / tempoPriorSigma, 2).toDouble());
       final score = sum * prior;
       if (score > best) {
         best = score;
@@ -494,7 +494,7 @@ class Analyzer {
       if ((lag - bestLag).abs() < bestLag * 0.15) continue;
       final bpm = 60 * frameRate / lag;
       final prior =
-          math.exp(-0.5 * math.pow(math.log(bpm / 110.0) / 0.6, 2).toDouble());
+          math.exp(-0.5 * math.pow(math.log(bpm / tempoPriorCentre) / tempoPriorSigma, 2).toDouble());
       var sum = 0.0;
       for (var i = 0; i + lag < onsets.length; i++) {
         sum += onsets[i] * onsets[i + lag];
@@ -1003,6 +1003,7 @@ class Analyzer {
   static double rareChordPrior = 0.95;
   static double seventhWeight = 1.0;
 
+
   /// Drop a seventh to its plain triad when the seventh's own chroma bin is below this share of the
   /// root's. Zero leaves the decoder's answer alone.
   static double seventhDropRatio = 0.7;
@@ -1010,6 +1011,14 @@ class Analyzer {
   /// How periodic the half-tempo pulse has to be, relative to the beat the tracker found, before the
   /// slower pulse is taken as the beat.
   static double halfTempoRatio = 0.8;
+
+  /// The tempo prior's centre, in BPM, and how wide it is in log space. A guitar accompaniment sits
+  /// mostly between 70 and 140, and a prior wide enough to be neutral does not stop the
+  /// autocorrelation from choosing half the beat. Measured on GuitarSet's 180 accompaniment takes,
+  /// tempo within 4% of the instructed label: 0.6 -> 52.8%, 0.45 -> 58.9%, 0.35 -> 56.1% (the
+  /// 90-file dev half: 48.9% / 55.6% / 54.4%), with full-chord exact 53.7% -> 54.4%. 0.45 stays.
+  static double tempoPriorCentre = 110.0;
+  static double tempoPriorSigma = 0.45;
 
   /// The tempo range the autocorrelation searches. The old floor was 60 BPM, which meant a piece
   /// slower than that could never be offered its own tempo as a candidate at all: seven of the
@@ -1459,8 +1468,10 @@ class Analyzer {
     final priors = <double>[];
     // a template outside the constrained key is not a candidate at all
     final allowed = <bool>[];
-    // Template weights: root 1.0, third 0.9, fifth 0.75. The fifth is the least informative note
-    // (shared by a chord and its relative minor), the root the most.
+    // Template weights: root 1.0, third 1.0, fifth 1.0. Down-weighting the fifth to 0.75 measured
+    // worse on GuitarSet's 180 accompaniment takes (exact 60.9% -> 58.1% on the 90-file dev half,
+    // root 86.2% -> 82.8%), and 0.6 worse again (57.0%), so the equal weights stay and the lever is
+    // recorded here rather than left in the code.
     const templateWeights = [1.0, 1.0, 1.0];
     for (final e in _chordTemplates.entries) {
       final t = List<double>.filled(12, 0);
