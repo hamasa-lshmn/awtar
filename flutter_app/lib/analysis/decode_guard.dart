@@ -1,13 +1,16 @@
 import 'dart:typed_data';
 
-/// Why a decoded file cannot be charted, said in the player's words.
+/// Why a decoded file cannot be charted.
 ///
-/// The title is what happened, the hint is what he can do about it. Neither one carries a stack
-/// trace, a class name or a raw MIME type: the player is holding a song, not a decoder.
+/// The guard knows what went wrong, not how to say it: the words belong to the language on screen,
+/// so this carries the case and the one number the sentence needs. Neither the sentence nor this
+/// class ever carries a stack trace, a class name or a raw MIME type.
+enum DecodeProblemKind { empty, silent, tooShort }
+
 class DecodeProblem {
-  const DecodeProblem(this.title, this.hint);
-  final String title;
-  final String hint;
+  const DecodeProblem(this.kind, {this.seconds = 0});
+  final DecodeProblemKind kind;
+  final double seconds;
 }
 
 /// The checks the analyse screen runs on what the decoder handed over, before the analyser is
@@ -18,8 +21,7 @@ class DecodeProblem {
 /// a broken file from a broken app. Kept out of the widget so it can be run on real files.
 DecodeProblem? checkDecoded(Float32List samples, {int sampleRate = 22050}) {
   if (samples.isEmpty) {
-    return const DecodeProblem('الملف فاضي',
-        'الملف اللي اخترته فاضي، مفيش فيه أي صوت. جرّب ملف تاني.');
+    return const DecodeProblem(DecodeProblemKind.empty);
   }
   var peak = 0.0;
   for (final value in samples) {
@@ -27,14 +29,11 @@ DecodeProblem? checkDecoded(Float32List samples, {int sampleRate = 22050}) {
     if (a > peak) peak = a;
   }
   if (peak < 0.004) {
-    return const DecodeProblem('الملف طلع ساكت',
-        'الملف طلع ساكت، يعني ممكن يكون تالف أو فاضي. حوّله لـ MP3 وجرّب تاني.');
+    return const DecodeProblem(DecodeProblemKind.silent);
   }
   if (samples.length < sampleRate) {
-    return DecodeProblem(
-        'الملف قصير أوي',
-        'الملف أقصر من ثانية (${(samples.length / sampleRate).toStringAsFixed(2)} ثانية بس). '
-            'اختار مقطع فيه كام ثانية على الأقل.');
+    return DecodeProblem(DecodeProblemKind.tooShort,
+        seconds: samples.length / sampleRate);
   }
   return null;
 }
@@ -56,5 +55,5 @@ String friendlyFormat(String mime) {
   if (tail.startsWith('x-')) tail = tail.substring(2);
   final dash = tail.lastIndexOf('-');
   if (dash >= 0 && dash + 1 < tail.length) tail = tail.substring(dash + 1);
-  return tail.isEmpty ? 'الصيغة دي' : tail.toUpperCase();
+  return tail.isEmpty ? '?' : tail.toUpperCase();
 }

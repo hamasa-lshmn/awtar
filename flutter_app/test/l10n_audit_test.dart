@@ -12,6 +12,7 @@ const _migrated = <String>[
   'lib/screens/tuner_screen.dart',
   'lib/screens/pdf_preview_screen.dart',
   'lib/screens/key_sheet.dart',
+  'lib/screens/analyse_screen.dart',
 ];
 
 final _arabic = RegExp(r'[\u0600-\u06FF]');
@@ -85,6 +86,49 @@ List<String> _all(Strings s) => [
       s.keyBackToAnalysis,
       s.keyAsAnalysed,
       s.keyApply,
+      s.analyseTitle,
+      s.analysePickPrompt,
+      s.analyseWorkingBeat,
+      s.analyseStopped,
+      s.analyseCannotRead,
+      s.analyseCorruptHint,
+      s.analyseOpeningFiles,
+      s.analyseCannotOpenFiles,
+      s.analysePickerHint,
+      s.analyseNoFile,
+      s.analyseDecoding,
+      s.analyseSilentTitle,
+      s.analyseSilentHint,
+      s.analyseFormatTitle,
+      s.analyseFormatHint('WMA'),
+      s.analyseLongFile(6.5),
+      s.analyseFindingBeat,
+      s.analyseCannotStart,
+      s.analyseRestartHint,
+      s.analyseChords,
+      s.analyseKeySections,
+      s.analyseIncomplete,
+      s.analyseRetryHint,
+      s.analyseDone(4.2),
+      s.analyseSongDefault,
+      s.analyseCancelled,
+      s.analyseGenericError,
+      s.analyseFileLabel('a.mp3'),
+      s.analyseCancel,
+      s.analysePickButton,
+      s.analyseRetry,
+      s.analysePickAnother,
+      s.analyseLeaveTitle,
+      s.analyseLeaveBody,
+      s.analyseStay,
+      s.analyseLeave,
+      s.analyseSeconds,
+      s.decodeEmptyTitle,
+      s.decodeEmptyHint,
+      s.decodeSilentTitle,
+      s.decodeSilentHint,
+      s.decodeShortTitle,
+      s.decodeShortHint(0.4),
       s.settingsLanguage,
       s.settingsArabic,
       s.settingsEnglish,
@@ -106,7 +150,7 @@ void main() {
   test('both languages answer every string', () {
     for (final s in <Strings>[const StringsAr(), const StringsEn()]) {
       final all = _all(s);
-      expect(all.length, 68);
+      expect(all.length, 111);
       for (final value in all) {
         expect(value.trim(), isNotEmpty, reason: s.runtimeType.toString());
       }

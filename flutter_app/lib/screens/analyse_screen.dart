@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../analysis/analyse_with_tab.dart';
+import '../l10n/strings.dart';
 import '../analysis/decode_guard.dart';
 import '../analysis/pipeline.dart';
 import '../analysis/platform_audio.dart';
@@ -43,12 +44,13 @@ enum _Stage { idle, reading, decoding, analysing, done, failed, cancelled }
 
 class _AnalyseScreenState extends State<AnalyseScreen> {
   _Stage _stage = _Stage.idle;
-  String _detail = 'اختار ملف صوتي من الموبايل';
+  String Function(Strings)? _detail;
+  String _detailText(Strings s) => (_detail ?? (s) => s.analysePickPrompt)(s);
   double _progress = 0;
   String? _fileName;
   String? _pickedPath;
-  String? _errorTitle;
-  String? _errorHint;
+  String Function(Strings)? _errorTitle;
+  String Function(Strings)? _errorHint;
   AnalysisResult? _result;
   double _elapsed = 0;
   Timer? _clock;
@@ -66,21 +68,19 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
     final stage = widget.debugStage;
     if (stage == 'analysing') {
       _stage = _Stage.analysing;
-      _fileName = widget.debugFile ?? 'تسجيل 12 مارس.mp3';
-      _detail = 'بحسب الإيقاع والكوردات…';
+      _fileName = widget.debugFile ?? 'demo-recording.mp3';
+      _detail = (s) => s.analyseWorkingBeat;
       _progress = 0.55;
       _elapsed = 6.4;
     } else if (stage == 'failed') {
       _stage = _Stage.failed;
-      _detail = 'التحليل وقف';
-      _fileName = widget.debugFile ?? 'تسجيل 12 مارس.mp3';
+      _detail = (s) => s.analyseStopped;
+      _fileName = widget.debugFile ?? 'demo-recording.mp3';
       final err = widget.debugError ?? const <String>[];
       // the same words the real failure path uses for a corrupt file, so the still shows the
       // sentence the player would actually read
-      _errorTitle = err.isNotEmpty ? err[0] : 'مش عارف أقرا الملف ده';
-      _errorHint = err.length > 1
-          ? err[1]
-          : 'الملف تالف أو مش ملف صوتي. حوّله لـ MP3 أو WAV وجرّب تاني.';
+      _errorTitle = err.isNotEmpty ? ((_) => err[0]) : (s) => s.analyseCannotRead;
+      _errorHint = err.length > 1 ? ((_) => err[1]) : (s) => s.analyseCorruptHint;
     }
   }
 
@@ -110,7 +110,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
     if (_busy) return;
     setState(() {
       _stage = _Stage.reading;
-      _detail = 'بفتح ملفات الموبايل…';
+      _detail = (s) => s.analyseOpeningFiles;
       _progress = 0.05;
       _result = null;
       _errorTitle = null;
@@ -121,14 +121,13 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
     try {
       picked = await PlatformAudio.pickAudio();
     } catch (e) {
-      _fail('مش قادر أفتح ملفات الموبايل',
-          'قفل التطبيق وافتحه تاني، أو جرّب تختار الملف من تطبيق الملفات.');
+      _failText((s) => s.analyseCannotOpenFiles, (s) => s.analysePickerHint);
       return;
     }
     if (picked == null) {
       setState(() {
         _stage = _Stage.idle;
-        _detail = 'مفيش ملف مختار. اضغط «اختار ملف صوتي» لما تكون جاهز.';
+        _detail = (s) => s.analyseNoFile;
         _progress = 0;
       });
       return;
@@ -142,26 +141,24 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
     _startClock();
     setState(() {
       _stage = _Stage.decoding;
-      _detail = 'بفك ترميز الملف…';
+      _detail = (s) => s.analyseDecoding;
       _progress = 0.25;
     });
 
     // The file is described before it is decoded, so a file that is not audio at all gets a
     // sentence about the file rather than a sentence about a format.
-    String format = 'الصيغة دي';
+    String format = '?';
     try {
       final info = await PlatformAudio.describe(path);
       final mime = info['mime'] as String?;
       if (mime == null || mime == 'none') {
-        _fail('الملف ده مش فيه صوت',
-            'الملف اللي اخترته مش ملف صوت، أو مش فيه صوت جواه. جرّب ملف تاني.');
+        _failText((s) => s.analyseSilentTitle, (s) => s.analyseSilentHint);
         return;
       }
       format = friendlyFormat(mime);
     } catch (e) {
       if (!mounted || _stage == _Stage.cancelled) return;
-      _fail('مش عارف أقرا الملف ده',
-          'الملف تالف أو مش ملف صوتي. حوّله لـ MP3 أو WAV وجرّب تاني.');
+      _failText((s) => s.analyseCannotRead, (s) => s.analyseCorruptHint);
       return;
     }
     if (!mounted || _stage == _Stage.cancelled) return;
@@ -173,8 +170,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
       samples = await PlatformAudio.decodePcm(path);
     } catch (e) {
       if (!mounted || _stage == _Stage.cancelled) return;
-      _fail('مش عارف أفتح الصيغة دي',
-          'الصيغة ($format) مش مدعومة على الموبايل ده، أو الملف تالف. حوّله لـ MP3 أو M4A أو WAV وجرّب تاني.');
+      _failText((s) => s.analyseFormatTitle, (s) => s.analyseFormatHint(format));
       return;
     }
     if (!mounted || _stage == _Stage.cancelled) return;
@@ -183,7 +179,15 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
     // or a fraction of a second would otherwise become an empty chart with no explanation
     final problem = checkDecoded(samples);
     if (problem != null) {
-      _fail(problem.title, problem.hint);
+      switch (problem.kind) {
+        case DecodeProblemKind.empty:
+          _failText((s) => s.decodeEmptyTitle, (s) => s.decodeEmptyHint);
+        case DecodeProblemKind.silent:
+          _failText((s) => s.decodeSilentTitle, (s) => s.decodeSilentHint);
+        case DecodeProblemKind.tooShort:
+          _failText(
+              (s) => s.decodeShortTitle, (s) => s.decodeShortHint(problem.seconds));
+      }
       return;
     }
 
@@ -192,8 +196,8 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
       _stage = _Stage.analysing;
       // a long file says so while it works, instead of looking stuck
       _detail = minutes >= 4
-          ? 'ملف طويل (${minutes.toStringAsFixed(1)} دقيقة). التحليل شغال، سيب التطبيق مفتوح'
-          : 'بدور على النبض…';
+          ? (s) => s.analyseLongFile(minutes)
+          : (s) => s.analyseFindingBeat;
       _progress = 0.5;
     });
 
@@ -216,19 +220,19 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
         'send': port.sendPort
       });
     } catch (e) {
-      _fail('مش قادر أبدأ التحليل', 'قفل التطبيق وافتحه تاني وجرّب.');
+      _failText((s) => s.analyseCannotStart, (s) => s.analyseRestartHint);
       return;
     }
 
     // name the later stages while the isolate works, so the user sees progress rather than a spinner
     Timer(const Duration(milliseconds: 900), () {
       if (mounted && _stage == _Stage.analysing)
-        setState(() => _detail = 'بحسب الأكوردات…');
+        setState(() => _detail = (s) => s.analyseChords);
     });
     Timer(const Duration(milliseconds: 2200), () {
       if (mounted && _stage == _Stage.analysing) {
         setState(() {
-          _detail = 'بحدد المقام والأقسام…';
+          _detail = (s) => s.analyseKeySections;
           _progress = 0.8;
         });
       }
@@ -244,19 +248,19 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
     if (!mounted) return;
     if (_stage == _Stage.cancelled) return;
     if (result == null) {
-      _fail('التحليل مكملش', 'جرّب تاني، ولو فضل بيفشل جرّب ملف أقصر.');
+      _failText((s) => s.analyseIncomplete, (s) => s.analyseRetryHint);
       return;
     }
     setState(() {
       _stage = _Stage.done;
       _progress = 1;
       _result = result;
-      _detail = 'خلص في ${_elapsed.toStringAsFixed(1)} ثانية';
+      _detail = (s) => s.analyseDone(_elapsed);
     });
     widget.onResult?.call(result, _fileName ?? '');
 
     // the result is playable, not a printed list: open the sheet on the file that was analysed
-    final title = (_fileName ?? 'أغنية').replaceAll(
+    final title = (_fileName ?? L10n.of(context).analyseSongDefault).replaceAll(
         RegExp(r'\.(mp3|m4a|wav|ogg|opus|flac|aac)$', caseSensitive: false),
         '');
     if (mounted) {
@@ -288,7 +292,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
     send.send('done');
   }
 
-  void _fail(String title, String hint) {
+  void _failText(String Function(Strings) title, String Function(Strings) hint) {
     _stopClock();
     _worker?.kill(priority: Isolate.immediate);
     _worker = null;
@@ -300,7 +304,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
       _errorTitle = title;
       _errorHint = hint;
       // the line above the card must not still be the idle prompt: the file was read and refused
-      _detail = 'التحليل وقف';
+      _detail = (s) => s.analyseStopped;
       _progress = 0;
     });
   }
@@ -313,7 +317,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
     _port = null;
     setState(() {
       _stage = _Stage.cancelled;
-      _detail = 'اتلغى. مفيش حاجة اتحفظت.';
+      _detail = (s) => s.analyseCancelled;
       _progress = 0;
     });
   }
@@ -324,28 +328,30 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
     final nav = Navigator.of(context);
     final leave = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: kPaper,
-        title: const Text('التحليل لسه شغال',
-            style: TextStyle(
-                fontFamily: 'Amiri',
-                fontWeight: FontWeight.w700,
-                fontSize: 20,
-                color: kInk)),
-        content: const Text('لو خرجت دلوقتي التحليل هيتلغي، ومفيش حاجة هتتحفظ.',
-            style:
-                TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('سيبني أكمّل',
-                  style: TextStyle(fontFamily: 'PlexArabic', color: kInk))),
-          TextButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('خرج',
-                  style: TextStyle(fontFamily: 'PlexArabic', color: kAccent))),
-        ],
-      ),
+      builder: (ctx) {
+        final s = L10n.of(ctx);
+        return AlertDialog(
+          backgroundColor: kPaper,
+          title: Text(s.analyseLeaveTitle,
+              style: const TextStyle(
+                  fontFamily: 'Amiri',
+                  fontWeight: FontWeight.w700,
+                  fontSize: 20,
+                  color: kInk)),
+          content: Text(s.analyseLeaveBody,
+              style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: Text(s.analyseStay,
+                    style: const TextStyle(fontFamily: 'PlexArabic', color: kInk))),
+            TextButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: Text(s.analyseLeave,
+                    style: const TextStyle(fontFamily: 'PlexArabic', color: kAccent))),
+          ],
+        );
+      },
     );
     if (leave == true && mounted) {
       _cancel();
@@ -355,6 +361,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = L10n.of(context);
     final r = _result;
     return PopScope(
       canPop: !_busy,
@@ -369,7 +376,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
           backgroundColor: kPaper,
           elevation: 0,
           foregroundColor: kInk,
-          title: const Text('حلّل أغنية',
+          title: Text(s.analyseTitle,
               style: TextStyle(
                   fontFamily: 'Amiri',
                   fontWeight: FontWeight.w700,
@@ -390,7 +397,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                             fontSize: 12,
                             color: kInk)),
                   ),
-                Text(_detail,
+                Text(_detailText(s),
                     style: const TextStyle(
                         fontFamily: 'PlexArabic',
                         fontSize: 12,
@@ -410,7 +417,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                       const Spacer(),
                       TextButton(
                         onPressed: _cancel,
-                        child: const Text('إلغاء',
+                        child: Text(s.analyseCancel,
                             style: TextStyle(
                                 fontFamily: 'PlexArabic', color: kAccent)),
                       ),
@@ -430,7 +437,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(3)),
                     ),
-                    child: const Text('اختار ملف صوتي',
+                    child: Text(s.analysePickButton,
                         style:
                             TextStyle(fontFamily: 'PlexArabic', fontSize: 14)),
                   ),
@@ -443,14 +450,14 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(_errorTitle ?? 'حصل خطأ',
+                        Text((_errorTitle ?? (s) => s.analyseGenericError)(s),
                             style: const TextStyle(
                                 fontFamily: 'Amiri',
                                 fontWeight: FontWeight.w700,
                                 fontSize: 20,
                                 color: kAccent)),
                         const SizedBox(height: 6),
-                        Text(_errorHint ?? '',
+                        Text(_errorHint == null ? '' : _errorHint!(s),
                             style: const TextStyle(
                                 fontFamily: 'PlexArabic',
                                 fontSize: 12,
@@ -458,7 +465,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                         if (_fileName != null)
                           Padding(
                             padding: const EdgeInsets.only(top: 8),
-                            child: Text('الملف: $_fileName',
+                            child: Text(s.analyseFileLabel(_fileName!),
                                 style: const TextStyle(
                                     fontFamily: 'PlexArabic',
                                     fontSize: 10,
@@ -478,7 +485,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                                 decoration: BoxDecoration(
                                     border:
                                         Border.all(color: kAccent, width: 1.3)),
-                                child: const Text('جرّب تاني',
+                                child: Text(s.analyseRetry,
                                     style: TextStyle(
                                         fontFamily: 'PlexArabic',
                                         fontSize: 12,
@@ -503,7 +510,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                                     horizontal: 14, vertical: 7),
                                 decoration: BoxDecoration(
                                     border: Border.all(color: kRule)),
-                                child: const Text('اختار ملف تاني',
+                                child: Text(s.analysePickAnother,
                                     style: TextStyle(
                                         fontFamily: 'PlexArabic',
                                         fontSize: 12,

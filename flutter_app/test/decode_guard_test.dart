@@ -19,23 +19,20 @@ void main() {
   test('an empty buffer says the file has no sound', () {
     final problem = checkDecoded(Float32List(0));
     expect(problem, isNotNull);
-    expect(problem!.title, 'الملف فاضي');
+    expect(problem!.kind, DecodeProblemKind.empty);
   });
 
   test('silence says the file is silent and what to try instead', () {
     final problem = checkDecoded(Float32List(22050 * 5));
     expect(problem, isNotNull);
-    expect(problem!.title, 'الملف طلع ساكت');
-    expect(problem.hint.contains('MP3'), isTrue);
-    // no sample value or stack trace in the sentence the player reads
-    expect(problem.hint.contains('0.0000'), isFalse);
+    expect(problem!.kind, DecodeProblemKind.silent);
   });
 
   test('a fraction of a second says how short it is', () {
     final problem = checkDecoded(tone(8820));
     expect(problem, isNotNull);
-    expect(problem!.title, 'الملف قصير أوي');
-    expect(problem.hint.contains('0.40'), isTrue);
+    expect(problem!.kind, DecodeProblemKind.tooShort);
+    expect(problem.seconds.toStringAsFixed(2), '0.40');
   });
 
   test('a real take passes', () {

@@ -93,6 +93,51 @@ abstract class Strings {
   String get keyAsAnalysed;
   String get keyApply;
 
+  // ---- analyse screen
+  String get analyseTitle;
+  String get analysePickPrompt;
+  String get analyseWorkingBeat;
+  String get analyseStopped;
+  String get analyseCannotRead;
+  String get analyseCorruptHint;
+  String get analyseOpeningFiles;
+  String get analyseCannotOpenFiles;
+  String get analysePickerHint;
+  String get analyseNoFile;
+  String get analyseDecoding;
+  String get analyseSilentTitle;
+  String get analyseSilentHint;
+  String get analyseFormatTitle;
+  String analyseFormatHint(String format);
+  String analyseLongFile(double minutes);
+  String get analyseFindingBeat;
+  String get analyseCannotStart;
+  String get analyseRestartHint;
+  String get analyseChords;
+  String get analyseKeySections;
+  String get analyseIncomplete;
+  String get analyseRetryHint;
+  String analyseDone(double seconds);
+  String get analyseSongDefault;
+  String get analyseCancelled;
+  String get analyseGenericError;
+  String analyseFileLabel(String file);
+  String get analyseCancel;
+  String get analysePickButton;
+  String get analyseRetry;
+  String get analysePickAnother;
+  String get analyseLeaveTitle;
+  String get analyseLeaveBody;
+  String get analyseStay;
+  String get analyseLeave;
+  String get analyseSeconds;
+  String get decodeEmptyTitle;
+  String get decodeEmptyHint;
+  String get decodeSilentTitle;
+  String get decodeSilentHint;
+  String get decodeShortTitle;
+  String decodeShortHint(double seconds);
+
   // ---- settings
   String get settingsLanguage;
   String get settingsArabic;
@@ -149,6 +194,98 @@ class StringsAr extends Strings {
   String get aboutVersion => 'الإصدار';
   @override
   String get aboutLicence => 'الكود والبيانات مفتوحة';
+  @override
+  String get analyseTitle => 'حلّل أغنية';
+  @override
+  String get analysePickPrompt => 'اختار ملف صوتي من الموبايل';
+  @override
+  String get analyseWorkingBeat => 'بحسب الإيقاع والكوردات…';
+  @override
+  String get analyseStopped => 'التحليل وقف';
+  @override
+  String get analyseCannotRead => 'مش عارف أقرا الملف ده';
+  @override
+  String get analyseCorruptHint =>
+      'الملف تالف أو مش ملف صوتي. حوّله لـ MP3 أو WAV وجرّب تاني.';
+  @override
+  String get analyseOpeningFiles => 'بفتح ملفات الموبايل…';
+  @override
+  String get analyseCannotOpenFiles => 'مش قادر أفتح ملفات الموبايل';
+  @override
+  String get analysePickerHint =>
+      'قفل التطبيق وافتحه تاني، أو جرّب تختار الملف من تطبيق الملفات.';
+  @override
+  String get analyseNoFile => 'مفيش ملف مختار. اضغط «اختار ملف صوتي» لما تكون جاهز.';
+  @override
+  String get analyseDecoding => 'بفك ترميز الملف…';
+  @override
+  String get analyseSilentTitle => 'الملف ده مش فيه صوت';
+  @override
+  String get analyseSilentHint =>
+      'الملف اللي اخترته مش ملف صوت، أو مش فيه صوت جواه. جرّب ملف تاني.';
+  @override
+  String get analyseFormatTitle => 'مش عارف أفتح الصيغة دي';
+  @override
+  String analyseFormatHint(String format) =>
+      'الصيغة ($format) مش مدعومة على الموبايل ده، أو الملف تالف. حوّله لـ MP3 أو M4A أو WAV وجرّب تاني.';
+  @override
+  String analyseLongFile(double minutes) =>
+      'ملف طويل (${minutes.toStringAsFixed(1)} دقيقة). التحليل شغال، سيب التطبيق مفتوح';
+  @override
+  String get analyseFindingBeat => 'بدور على النبض…';
+  @override
+  String get analyseCannotStart => 'مش قادر أبدأ التحليل';
+  @override
+  String get analyseRestartHint => 'قفل التطبيق وافتحه تاني وجرّب.';
+  @override
+  String get analyseChords => 'بحسب الأكوردات…';
+  @override
+  String get analyseKeySections => 'بحدد المقام والأقسام…';
+  @override
+  String get analyseIncomplete => 'التحليل مكملش';
+  @override
+  String get analyseRetryHint => 'جرّب تاني، ولو فضل بيفشل جرّب ملف أقصر.';
+  @override
+  String analyseDone(double seconds) => 'خلص في ${seconds.toStringAsFixed(1)} ثانية';
+  @override
+  String get analyseSongDefault => 'أغنية';
+  @override
+  String get analyseCancelled => 'اتلغى. مفيش حاجة اتحفظت.';
+  @override
+  String get analyseGenericError => 'حصل خطأ';
+  @override
+  String analyseFileLabel(String file) => 'الملف: $file';
+  @override
+  String get analyseCancel => 'إلغاء';
+  @override
+  String get analysePickButton => 'اختار ملف صوتي';
+  @override
+  String get analyseRetry => 'جرّب تاني';
+  @override
+  String get analysePickAnother => 'اختار ملف تاني';
+  @override
+  String get analyseLeaveTitle => 'التحليل لسه شغال';
+  @override
+  String get analyseLeaveBody => 'لو خرجت دلوقتي التحليل هيتلغى، ومفيش حاجة هتتحفظ.';
+  @override
+  String get analyseStay => 'سيبني أكمّل';
+  @override
+  String get analyseLeave => 'خرج';
+  @override
+  String get analyseSeconds => 'ثانية';
+  @override
+  String get decodeEmptyTitle => 'الملف فاضي';
+  @override
+  String get decodeEmptyHint => 'الملف اللي اخترته فاضي، مفيش فيه أي صوت. جرّب ملف تاني.';
+  @override
+  String get decodeSilentTitle => 'الملف طلع ساكت';
+  @override
+  String get decodeSilentHint => 'الملف طلع ساكت، يعني ممكن يكون تالف أو فاضي. حوّله لـ MP3 وجرّب تاني.';
+  @override
+  String get decodeShortTitle => 'الملف قصير أوي';
+  @override
+  String decodeShortHint(double seconds) =>
+      'الملف أقصر من ثانية (${seconds.toStringAsFixed(2)} ثانية بس). اختار مقطع فيه كام ثانية على الأقل.';
   @override
   String get keySheetTitle => 'المفتاح والمقام';
   @override
@@ -293,6 +430,98 @@ class StringsEn extends Strings {
   String get aboutVersion => 'Version';
   @override
   String get aboutLicence => 'Code and data are open';
+  @override
+  String get analyseTitle => 'Analyse a recording';
+  @override
+  String get analysePickPrompt => 'Pick an audio file from the phone';
+  @override
+  String get analyseWorkingBeat => 'Working out the beat and the chords…';
+  @override
+  String get analyseStopped => 'The analysis stopped';
+  @override
+  String get analyseCannotRead => 'Cannot read this file';
+  @override
+  String get analyseCorruptHint =>
+      'The file is damaged or is not audio. Convert it to MP3 or WAV and try again.';
+  @override
+  String get analyseOpeningFiles => 'Opening the phone files…';
+  @override
+  String get analyseCannotOpenFiles => 'Cannot open the phone files';
+  @override
+  String get analysePickerHint =>
+      'Close the app and open it again, or pick the file from the Files app.';
+  @override
+  String get analyseNoFile => 'No file chosen yet. Press "Pick an audio file" when you are ready.';
+  @override
+  String get analyseDecoding => 'Decoding the file…';
+  @override
+  String get analyseSilentTitle => 'This file has no sound';
+  @override
+  String get analyseSilentHint =>
+      'The file you chose is not audio, or there is no sound inside it. Try another file.';
+  @override
+  String get analyseFormatTitle => 'Cannot open this format';
+  @override
+  String analyseFormatHint(String format) =>
+      'The format ($format) is not supported on this phone, or the file is damaged. Convert it to MP3, M4A or WAV and try again.';
+  @override
+  String analyseLongFile(double minutes) =>
+      'A long file (${minutes.toStringAsFixed(1)} minutes). The analysis is running, leave the app open';
+  @override
+  String get analyseFindingBeat => 'Finding the beat…';
+  @override
+  String get analyseCannotStart => 'Cannot start the analysis';
+  @override
+  String get analyseRestartHint => 'Close the app, open it again and try.';
+  @override
+  String get analyseChords => 'Working out the chords…';
+  @override
+  String get analyseKeySections => 'Finding the maqam and the sections…';
+  @override
+  String get analyseIncomplete => 'The analysis did not finish';
+  @override
+  String get analyseRetryHint => 'Try again, and if it keeps failing try a shorter file.';
+  @override
+  String analyseDone(double seconds) => 'Done in ${seconds.toStringAsFixed(1)} s';
+  @override
+  String get analyseSongDefault => 'Song';
+  @override
+  String get analyseCancelled => 'Cancelled. Nothing was saved.';
+  @override
+  String get analyseGenericError => 'Something went wrong';
+  @override
+  String analyseFileLabel(String file) => 'File: $file';
+  @override
+  String get analyseCancel => 'Cancel';
+  @override
+  String get analysePickButton => 'Pick an audio file';
+  @override
+  String get analyseRetry => 'Try again';
+  @override
+  String get analysePickAnother => 'Pick another file';
+  @override
+  String get analyseLeaveTitle => 'The analysis is still running';
+  @override
+  String get analyseLeaveBody => 'If you leave now the analysis is cancelled and nothing is saved.';
+  @override
+  String get analyseStay => 'Let me finish';
+  @override
+  String get analyseLeave => 'Leave';
+  @override
+  String get analyseSeconds => 's';
+  @override
+  String get decodeEmptyTitle => 'The file is empty';
+  @override
+  String get decodeEmptyHint => 'The file you chose is empty, there is no sound in it. Try another file.';
+  @override
+  String get decodeSilentTitle => 'The file is silent';
+  @override
+  String get decodeSilentHint => 'The file came out silent, so it may be damaged or empty. Convert it to MP3 and try again.';
+  @override
+  String get decodeShortTitle => 'The file is too short';
+  @override
+  String decodeShortHint(double seconds) =>
+      'The file is under a second (${seconds.toStringAsFixed(2)} s). Pick a passage of at least a few seconds.';
   @override
   String get keySheetTitle => 'Key and maqam';
   @override
