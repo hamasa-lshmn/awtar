@@ -74,21 +74,15 @@ String? pictureFormatOf(List<int> bytes, String fileName) {
   return null;
 }
 
-/// The message for a picture of a score: it is not a refusal for its own sake, it is what to do next.
-String pictureMessage(String format) =>
-    'الـ $format ده صورة للنوتة، مش النوتة نفسها — عشان أعمل تاب محتاج النغمات نفسها مش شكلها. '
-    'حوّله الأول لـ MusicXML بأداة مجانية اسمها Audiveris (بتقرا الـ PDF والصور وتطلع MusicXML)، '
-    'وبعدين ارجع اختار الملف الجديد هنا.';
-
 /// Parse whatever he picked, handling .mxl containers and explaining pictures instead of failing.
 ParsedScore parseAnything({required List<int> bytes, required String fileName}) {
   final picture = pictureFormatOf(bytes, fileName);
-  if (picture != null) throw ParseException(pictureMessage(picture));
+  if (picture != null) throw ParseException(ParseErrorKind.picture, value: picture);
 
   // a ZIP container (.mxl): pull the score out of it first
   if (bytes.length > 4 && bytes[0] == 0x50 && bytes[1] == 0x4B) {
     final inner = unzipMxl(bytes);
-    if (inner == null) throw ParseException('الملف المضغوط ده مش فيه نوتة جواه.');
+    if (inner == null) throw ParseException(ParseErrorKind.zipEmpty);
     return parseScore(bytes: inner, fileName: fileName.replaceAll('.mxl', '.musicxml'));
   }
   return parseScore(bytes: bytes, fileName: fileName);
@@ -97,7 +91,3 @@ ParsedScore parseAnything({required List<int> bytes, required String fileName}) 
 /// For the picker: which extensions the app will offer to open.
 const scoreExtensions = ['musicxml', 'xml', 'mxl', 'mid', 'midi'];
 
-/// A one-line explanation shown under the picker, so the expectation is set before he picks.
-const scoreHint =
-    'بيقبل MusicXML (.musicxml أو .xml أو .mxl المضغوط) و MIDI (.mid أو .midi). '
-    'الـ PDF والصور مش هتشتغل مباشرة لأنها صورة للنوتة مش النوتة.';

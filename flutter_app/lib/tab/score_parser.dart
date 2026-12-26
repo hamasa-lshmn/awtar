@@ -19,11 +19,16 @@ class ParsedScore {
   final List<String> warnings;
 }
 
+/// Why a score could not be read. The words belong to the language on screen, so this carries the
+/// case and the one value the sentence needs.
+enum ParseErrorKind { badXml, wrongRoot, noNotes, badMidi, smpte, noNotesMidi, notAScore, picture, zipEmpty, failed }
+
 class ParseException implements Exception {
-  ParseException(this.messageAr);
-  final String messageAr;
+  ParseException(this.kind, {this.value = ''});
+  final ParseErrorKind kind;
+  final String value;
   @override
-  String toString() => messageAr;
+  String toString() => '$kind $value';
 }
 
 const _step = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11};
@@ -35,11 +40,11 @@ ParsedScore parseMusicXml(String xmlText) {
   try {
     doc = XmlDocument.parse(xmlText);
   } catch (e) {
-    throw ParseException('الملف مش MusicXML صالح — مش قادر أقراه.');
+    throw ParseException(ParseErrorKind.badXml);
   }
   final root = doc.rootElement;
   if (root.name.local != 'score-partwise') {
-    throw ParseException('الملف نوعه ${root.name.local}، والمدعوم score-partwise بس.');
+    throw ParseException(ParseErrorKind.wrongRoot, value: root.name.local);
   }
 
   final partNames = <String, String>{};
@@ -139,7 +144,7 @@ ParsedScore parseMusicXml(String xmlText) {
     }
   }
 
-  if (best.isEmpty) throw ParseException('الملف مفيهوش نوتات أصلًا.');
+  if (best.isEmpty) throw ParseException(ParseErrorKind.noNotes);
   return ParsedScore(partName: bestName, notes: best, bpm: tempo ?? 100, divisions: bestDivisions);
 }
 
@@ -166,7 +171,7 @@ class _RawNote {
 /// running status. Enough for a chart; it does not interpret controllers or pitch bends.
 ParsedScore parseMidi(List<int> bytes) {
   if (bytes.length < 14 || String.fromCharCodes(bytes.sublist(0, 4)) != 'MThd') {
-    throw ParseException('الملف مش MIDI صالح.');
+    throw ParseException(ParseErrorKind.badMidi);
   }
   int read16(int i) => (bytes[i] << 8) | bytes[i + 1];
   int read32(int i) => (bytes[i] << 24) | (bytes[i + 1] << 16) | (bytes[i + 2] << 8) | bytes[i + 3];
@@ -175,7 +180,7 @@ ParsedScore parseMidi(List<int> bytes) {
   final format = read16(8);
   final trackCount = read16(10);
   final division = read16(12);
-  if (division & 0x8000 != 0) throw ParseException('الملف بيستخدم SMPTE timecode — مش مدعوم.');
+  if (division & 0x8000 != 0) throw ParseException(ParseErrorKind.smpte);
   final ticksPerQuarter = division;
 
   var pos = 8 + headerLen;
@@ -261,7 +266,7 @@ ParsedScore parseMidi(List<int> bytes) {
     pos += 8 + trackLen;
   }
 
-  if (notes.isEmpty) throw ParseException('الملف مفيهوش نوتات.');
+  if (notes.isEmpty) throw ParseException(ParseErrorKind.noNotesMidi);
   notes.sort((a, b) => a.start.compareTo(b.start));
   final bpm = 60e6 / tempoUs;
   return ParsedScore(
@@ -285,5 +290,5 @@ ParsedScore parseScore({required List<int> bytes, required String fileName}) {
   final lower = fileName.toLowerCase();
   if (lower.endsWith('.mid') || lower.endsWith('.midi')) return parseMidi(bytes);
   if (lower.endsWith('.xml') || lower.endsWith('.musicxml')) return parseMusicXml(String.fromCharCodes(bytes));
-  throw ParseException('الملف ده مش MusicXML ولا MIDI. اختار ملف .musicxml أو .xml أو .mid.');
+  throw ParseException(ParseErrorKind.notAScore);
 }

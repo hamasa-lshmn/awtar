@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../analysis/platform_audio.dart';
+import '../l10n/strings.dart';
 import '../tab/score_container.dart';
 import '../tab/score_parser.dart';
 import '../tab/tab.dart' as tablib;
@@ -26,7 +27,7 @@ class TabScreen extends StatefulWidget {
 class _TabScreenState extends State<TabScreen> {
   String _tuningId = 'guitar';
   String? _fileName;
-  String? _error;
+  ParseException? _error;
   ParsedScore? _score;
   tablib.Tab? _tab;
   bool _busy = false;
@@ -66,7 +67,7 @@ class _TabScreenState extends State<TabScreen> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = e.messageAr;
+          _error = e;
           _score = null;
           _tab = null;
         });
@@ -75,7 +76,7 @@ class _TabScreenState extends State<TabScreen> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = 'حصل خطأ وأنا بقرا الملف. جرّب ملف تاني.';
+          _error = ParseException(ParseErrorKind.failed);
           _score = null;
           _tab = null;
         });
@@ -93,18 +94,24 @@ class _TabScreenState extends State<TabScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = L10n.of(context);
     final tablib.Tab? tab = _tab;
     final score = _score;
+    final error = _error;
+    final errorText = error == null
+        ? null
+        : s.tabParseError(
+            ParseErrorKindForUi.values.firstWhere((k) => k.name == error.kind.name), error.value);
     return Scaffold(
       backgroundColor: kPaper,
       appBar: AppBar(
         backgroundColor: kPaper,
         elevation: 0,
         foregroundColor: kInk,
-        title: const Text('تاب من نوتة', style: TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 22)),
+        title: Text(s.tabTitle, style: const TextStyle(fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 22)),
       ),
       body: Directionality(
-        textDirection: TextDirection.rtl,
+        textDirection: L10n.directionOf(context),
         child: ListView(
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
           children: [
@@ -114,8 +121,8 @@ class _TabScreenState extends State<TabScreen> {
                 child: Text(_fileName!, style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
               ),
             Text(
-              _error ?? (score == null ? scoreHint : '${score.partName} · ${score.notes.length} نوتة'),
-              style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: _error == null ? kInkSoft : kAccent),
+              errorText ?? (score == null ? s.tabAccepted : s.tabScoreLine(score.partName, score.notes.length)),
+              style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: errorText == null ? kInkSoft : kAccent),
             ),
             const SizedBox(height: 12),
             OutlinedButton(
@@ -126,7 +133,7 @@ class _TabScreenState extends State<TabScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
               ),
-              child: Text(_busy ? 'بقرا…' : 'اختار ملف النوتة',
+              child: Text(_busy ? s.tabReading : s.tabPickFile,
                   style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 14)),
             ),
             const SizedBox(height: 14),
@@ -144,18 +151,20 @@ class _TabScreenState extends State<TabScreen> {
                         border: Border.all(color: _tuningId == t.id ? kAccent : kRule, width: _tuningId == t.id ? 1.6 : 1),
                         borderRadius: BorderRadius.circular(3),
                       ),
-                      child: Text(t.nameAr,
-                          style: TextStyle(
-                              fontFamily: 'PlexArabic',
-                              fontSize: 11,
-                              color: _tuningId == t.id ? kAccent : kInk)),
+                      child: Text(
+                        L10n.langOf(context) == AppLang.ar ? t.nameAr : t.nameEn,
+                        style: TextStyle(
+                            fontFamily: 'PlexArabic',
+                            fontSize: 11,
+                            color: _tuningId == t.id ? kAccent : kInk),
+                      ),
                     ),
                   ),
               ],
             ),
             const SizedBox(height: 16),
             if (tab != null) ...[
-              Text('${tab.bars} بار · ${tab.noteCount} نوتة${tab.unplaced.isEmpty ? "" : " · ${tab.unplaced.length} نوتة خارج المدى"}',
+              Text(s.tabSummary(tab.bars, tab.noteCount, tab.unplaced.length),
                   style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
               const SizedBox(height: 8),
               Container(
@@ -174,8 +183,8 @@ class _TabScreenState extends State<TabScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-              const Text('التاب نص عادي بنفس صيغة الفرقة: e B G D A E، الأرقام على الخطوط، ~ للنغمة الممسوكة، | بين البارات.',
-                  style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
+              Text(s.tabLegend,
+                  style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
               const SizedBox(height: 24),
             ],
           ],

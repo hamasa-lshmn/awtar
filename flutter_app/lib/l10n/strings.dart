@@ -9,6 +9,9 @@ import 'package:flutter/services.dart' show MethodChannel, MissingPluginExceptio
 /// test/l10n_audit_test.dart lists the migrated files and fails if one of them grows a literal back.
 import '../app_info.dart';
 
+/// The parse failures the strings can word, mirroring ParseErrorKind without importing it.
+enum ParseErrorKindForUi { badXml, wrongRoot, noNotes, badMidi, smpte, noNotesMidi, notAScore, picture, zipEmpty, failed }
+
 enum AppLang { ar, en }
 
 abstract class Strings {
@@ -226,6 +229,28 @@ abstract class Strings {
   /// The answer labels the questions are scored by, in the language on screen.
   String earAnswer(String key);
   String earYourAnswer(String picked);
+
+  // ---- tab from a score
+  String get tabTitle;
+  String get tabReading;
+  String get tabPickFile;
+  String tabScoreLine(String part, int notes);
+  String tabSummary(int bars, int notes, int outside);
+  String get tabLegend;
+  String get tabError;
+  String get tabBadXml;
+  String tabWrongRoot(String root);
+  String get tabNoNotes;
+  String get tabBadMidi;
+  String get tabSmpte;
+  String get tabNoNotesMidi;
+  String get tabNotAScore;
+  String get tabPictureFormat;
+  String tabPictureHint(String format);
+  String get tabZipEmpty;
+  String get tabAccepted;
+  /// The sentence for a score that could not be read.
+  String tabParseError(ParseErrorKindForUi kind, String value);
 
   // ---- settings
   String get settingsLanguage;
@@ -570,6 +595,71 @@ class StringsAr extends Strings {
   String get settingsArabic => 'عربي';
   @override
   String get settingsEnglish => 'English';
+  @override
+  String get tabTitle => 'تاب من نوتة';
+  @override
+  String get tabReading => 'بقرا…';
+  @override
+  String get tabPickFile => 'اختار ملف النوتة';
+  @override
+  String tabScoreLine(String part, int notes) => '$part · $notes نوتة';
+  @override
+  String tabSummary(int bars, int notes, int outside) =>
+      '$bars بار · $notes نوتة${outside == 0 ? '' : ' · $outside نوتة خارج المدى'}';
+  @override
+  String get tabLegend =>
+      'التاب نص عادي بنفس صيغة الفرقة: e B G D A E، الأرقام على الخطوط، ~ للنغمة الممسوكة، | بين البارات.';
+  @override
+  String get tabError => 'حصل خطأ وأنا بقرا الملف. جرّب ملف تاني.';
+  @override
+  String get tabBadXml => 'الملف مش MusicXML صالح — مش قادر أقراه.';
+  @override
+  String tabWrongRoot(String root) => 'الملف نوعه $root، والمدعوم score-partwise بس.';
+  @override
+  String get tabNoNotes => 'الملف مفيهوش نوتات أصلًا.';
+  @override
+  String get tabBadMidi => 'الملف مش MIDI صالح.';
+  @override
+  String get tabSmpte => 'الملف بيستخدم SMPTE timecode — مش مدعوم.';
+  @override
+  String get tabNoNotesMidi => 'الملف مفيهوش نوتات.';
+  @override
+  String get tabNotAScore => 'الملف ده مش MusicXML ولا MIDI. اختار ملف .musicxml أو .xml أو .mid.';
+  @override
+  String get tabPictureFormat => 'صورة';
+  @override
+  String tabPictureHint(String format) =>
+      'الـ $format ده صورة للنوتة، مش النوتة نفسها — عشان أعمل تاب محتاج النغمات نفسها مش شكلها. حوّله الأول لـ MusicXML بأداة مجانية اسمها Audiveris (بتقرا الـ PDF والصور وتطلع MusicXML)، وبعدين ارجع اختار الملف الجديد هنا.';
+  @override
+  String get tabZipEmpty => 'الملف المضغوط ده مش فيه نوتة جواه.';
+  @override
+  String get tabAccepted =>
+      'بيقبل MusicXML (.musicxml أو .xml أو .mxl المضغوط) و MIDI (.mid أو .midi). الـ PDF والصور مش هتشتغل مباشرة لأنها صورة للنوتة مش النوتة.';
+  @override
+  String tabParseError(ParseErrorKindForUi kind, String value) {
+    switch (kind) {
+      case ParseErrorKindForUi.badXml:
+        return tabBadXml;
+      case ParseErrorKindForUi.wrongRoot:
+        return tabWrongRoot(value);
+      case ParseErrorKindForUi.noNotes:
+        return tabNoNotes;
+      case ParseErrorKindForUi.badMidi:
+        return tabBadMidi;
+      case ParseErrorKindForUi.smpte:
+        return tabSmpte;
+      case ParseErrorKindForUi.noNotesMidi:
+        return tabNoNotesMidi;
+      case ParseErrorKindForUi.notAScore:
+        return tabNotAScore;
+      case ParseErrorKindForUi.picture:
+        return tabPictureHint(value);
+      case ParseErrorKindForUi.zipEmpty:
+        return tabZipEmpty;
+      case ParseErrorKindForUi.failed:
+        return tabError;
+    }
+  }
   @override
   String get earAppName => 'أوتار';
   @override
@@ -971,6 +1061,71 @@ class StringsEn extends Strings {
   @override
   String get settingsEnglish => 'English';
   @override
+  String get tabTitle => 'Tab from a score';
+  @override
+  String get tabReading => 'Reading…';
+  @override
+  String get tabPickFile => 'Pick the score file';
+  @override
+  String tabScoreLine(String part, int notes) => '$part · $notes notes';
+  @override
+  String tabSummary(int bars, int notes, int outside) =>
+      '$bars bars · $notes notes${outside == 0 ? '' : ' · $outside notes outside the range'}';
+  @override
+  String get tabLegend =>
+      'The tab is plain text in the band format: e B G D A E, numbers on the lines, ~ for a held note, | between bars.';
+  @override
+  String get tabError => 'Something went wrong while reading the file. Try another file.';
+  @override
+  String get tabBadXml => 'The file is not valid MusicXML. I cannot read it.';
+  @override
+  String tabWrongRoot(String root) => 'The file is $root; only score-partwise is supported.';
+  @override
+  String get tabNoNotes => 'The file has no notes in it at all.';
+  @override
+  String get tabBadMidi => 'The file is not valid MIDI.';
+  @override
+  String get tabSmpte => 'The file uses SMPTE timecode, which is not supported.';
+  @override
+  String get tabNoNotesMidi => 'The file has no notes.';
+  @override
+  String get tabNotAScore => 'This file is neither MusicXML nor MIDI. Pick a .musicxml, .xml or .mid file.';
+  @override
+  String get tabPictureFormat => 'a picture';
+  @override
+  String tabPictureHint(String format) =>
+      'A $format file is a picture of a score, not the score: a tab needs the notes themselves, not their shape. Convert it to MusicXML first with a free tool called Audiveris (it reads PDFs and pictures and writes MusicXML), then pick the new file here.';
+  @override
+  String get tabZipEmpty => 'The zipped file has no score inside it.';
+  @override
+  String get tabAccepted =>
+      'It takes MusicXML (.musicxml, .xml or a zipped .mxl) and MIDI (.mid or .midi). PDFs and pictures will not work directly, because they are a picture of the score, not the score.';
+  @override
+  String tabParseError(ParseErrorKindForUi kind, String value) {
+    switch (kind) {
+      case ParseErrorKindForUi.badXml:
+        return tabBadXml;
+      case ParseErrorKindForUi.wrongRoot:
+        return tabWrongRoot(value);
+      case ParseErrorKindForUi.noNotes:
+        return tabNoNotes;
+      case ParseErrorKindForUi.badMidi:
+        return tabBadMidi;
+      case ParseErrorKindForUi.smpte:
+        return tabSmpte;
+      case ParseErrorKindForUi.noNotesMidi:
+        return tabNoNotesMidi;
+      case ParseErrorKindForUi.notAScore:
+        return tabNotAScore;
+      case ParseErrorKindForUi.picture:
+        return tabPictureHint(value);
+      case ParseErrorKindForUi.zipEmpty:
+        return tabZipEmpty;
+      case ParseErrorKindForUi.failed:
+        return tabError;
+    }
+  }
+  @override
   String get earAppName => 'Awtar';
   @override
   String get earTitle => 'Ear training';
@@ -1109,6 +1264,9 @@ class L10n extends InheritedNotifier<LanguageController> {
   /// does: the primary language is the honest default rather than an assert in a test run.
   static Strings of(BuildContext context) =>
       maybeControllerOf(context)?.strings ?? const StringsAr();
+
+  static AppLang langOf(BuildContext context) =>
+      maybeControllerOf(context)?.lang ?? AppLang.ar;
 
   static TextDirection directionOf(BuildContext context) =>
       maybeControllerOf(context)?.direction ?? TextDirection.rtl;
