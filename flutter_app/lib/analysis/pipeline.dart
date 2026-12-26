@@ -1506,6 +1506,10 @@ class Analyzer {
       names.add('${e.key}m');
       templates.add(m);
       roots.add(e.value[0]);
+      // A prior toward the minor reading was measured here and left off: the fifth partial of a
+      // minor chord's root sits a major third above it, so the two readings tie in the wrong
+      // direction, but nudging the minor template 3% up measured exact 63.1% against 63.9% on the
+      // dev half (7%: 61.9%), so the decoder keeps the equal prior.
       priors.add(1.0);
       // sevenths: the corpus (and most real charts) contain them, and without these templates an
       // exact chord name can never be right for a seventh chord.
