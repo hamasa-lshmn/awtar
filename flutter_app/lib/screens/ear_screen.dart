@@ -815,7 +815,9 @@ class _EarScreenState extends State<EarScreen> {
   /// answer does not switch to Latin letters in the middle of an Arabic sentence.
   String _answerAr(String value) {
     final i = _notes.indexOf(value);
-    if (i >= 0) return '${noteNamesAr[i]} ${_notes[i]}';
+    // one name, in the language on screen: the old line printed the Arabic name and the Latin one
+    // side by side, which in English read as "No, it was A# A".
+    if (i >= 0) return L10n.of(context).noteNames[i];
     return value;
   }
 
@@ -825,17 +827,28 @@ class _EarScreenState extends State<EarScreen> {
     final right = _picked == q.answer;
     return Padding(
       padding: const EdgeInsets.fromLTRB(22, 4, 22, 0),
+      // Expanded, not Spacer: a long answer sentence and the Next button used to be laid out on
+      // top of each other, because the Text took whatever width it wanted and the button followed
+      // it. The sentence now takes the room that is left and wraps.
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            right ? s.earCorrect : s.earWasAnswer(_answerAr(q.answer)),
-            style: TextStyle(
-                fontFamily: 'PlexArabic',
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: right ? kInk : kAccent),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                right ? s.earCorrect : s.earWasAnswer(_answerAr(q.answer)),
+                softWrap: true,
+                style: TextStyle(
+                    fontFamily: 'PlexArabic',
+                    fontSize: 13,
+                    height: 1.4,
+                    fontWeight: FontWeight.w500,
+                    color: right ? kInk : kAccent),
+              ),
+            ),
           ),
-          const Spacer(),
+          const SizedBox(width: 8),
           TextButton(
               onPressed: _next,
               child: Text(s.earNext,

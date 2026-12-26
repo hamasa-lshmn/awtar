@@ -214,10 +214,17 @@ class SongAnalysis {
       );
 
   /// The bar that contains [position], or the last bar before it.
+  /// The bar the playhead is in, clamped to the ends.
+  ///
+  /// A chart rarely starts at exactly 0: the demo's first bar starts at 0.023 s, so a playhead at
+  /// 0 was in no bar at all and this answered with the LAST bar, which is how a sheet could read
+  /// "Bar 8" at 0:00 and why the pen circle had nothing to sit on at the start of a song.
   Bar? barAt(double position) {
+    if (bars.isEmpty) return null;
+    if (position <= bars.first.start) return bars.first;
     for (final b in bars) {
       if (position >= b.start && position < b.end) return b;
     }
-    return bars.isEmpty ? null : bars.last;
+    return bars.last;
   }
 }

@@ -80,22 +80,47 @@ class ChordSynth {
   /// One plucked string at a frequency in hertz. Maqam degrees are not all on the equal-tempered
   /// grid — a half-flat is roughly 50 cents off a semitone — so the synth takes a frequency, and
   /// [note] is the equal-tempered convenience wrapper.
-  static Uint8List tone(double hz, {double duration = 1.2, double amp = 0.5}) {
-    final n = (_sampleRate * duration).round();
-    final f0 = hz;
+  /// A plucked string, by Karplus-Strong: a short burst of noise circulating in a delay line one
+  /// period long, averaged with its own last sample every round. The average is a low-pass, so the
+  /// top of the sound dies first and what is left is the string's own decaying series of partials.
+  /// That is what a plucked string does; a sum of sines at fixed amplitudes is a reed organ, which
+  /// is what the ear training was playing before.
+  static Float64List _pluck(double hz, int n, {double amp = 0.5, double brightness = 0.5}) {
     final mix = Float64List(n);
-    for (var k = 0; k < n; k++) {
-      final t = k / _sampleRate;
-      var v = 0.0;
-      for (var h = 1; h <= 5; h++) {
-        v += math.sin(2 * math.pi * f0 * h * t) / (h * h);
-      }
-      mix[k] = v * math.exp(-2.8 * t) * math.min(1.0, t / 0.005) * amp;
+    if (hz <= 0 || n <= 0) return mix;
+    final period = (_sampleRate / hz).round();
+    if (period < 3) return mix;
+    final line = Float64List(period);
+    final rnd = math.Random(7);
+    // the pluck's own noise: the pick's position and hardness decide how bright it starts
+    for (var i = 0; i < period; i++) {
+      line[i] = (rnd.nextDouble() * 2 - 1) * (1 - brightness * i / period);
     }
-    return _toWav(mix);
+    var idx = 0;
+    var last = 0.0;
+    // a little damping per period, so the string fades like a string and not like a loop
+    const damping = 0.996;
+    for (var k = 0; k < n; k++) {
+      final v = line[idx];
+      final next = line[(idx + 1) % period];
+      final filtered = 0.5 * (v + next) * damping;
+      line[idx] = filtered;
+      idx = (idx + 1) % period;
+      last = filtered;
+      mix[k] = v * amp;
+    }
+    if (last.isNaN) return Float64List(n);
+    return mix;
   }
 
-  /// One plucked string at a MIDI pitch, for the tuner's reference tone.
+  static Uint8List tone(double hz, {double duration = 1.2, double amp = 0.5}) {
+    final n = (_sampleRate * duration).round();
+    return _toWav(_pluck(hz, n, amp: amp));
+  }
+
+  /// One steady tone at a MIDI pitch, for the tuner's reference tone. Deliberately not a pluck: a
+  /// string's attack is broadband, and a tone you tune against should sit on one pitch from the
+  /// first moment. The ear training's notes are plucks, because there the sound is the question.
   static Uint8List note(int midi, {double duration = 1.2}) {
     final n = (_sampleRate * duration).round();
     final f0 = 440.0 * math.pow(2, (midi - 69) / 12);

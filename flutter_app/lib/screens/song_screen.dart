@@ -1885,11 +1885,25 @@ class SheetPainter extends CustomPainter {
         starts.add(pi == 0 ? x0 : starts[pi - 1] + widths[pi - 1]);
       }
 
+      // Which chord is sounding right now, decided once for the bar: the last part that has
+      // started, not the one whose range happens to contain the playhead. A part with a gap after
+      // it (or a boundary the floats land beside) used to leave the playhead on no chord at all,
+      // and the pen circle skipped those chords while the music kept playing.
+      var currentPart = -1;
+      // the bar the playhead is in, and only that one: the first bar also counts before its own
+      // start, because a chart rarely begins at exactly zero
+      final isCurrentBar = (position >= bar.start && position < bar.end) ||
+          (identical(bar, song.bars.first) && position < bar.start);
+      if (isCurrentBar) {
+        for (var i = 0; i < parts.length; i++) {
+          if (position >= parts[i].start) currentPart = i;
+        }
+        if (currentPart < 0) currentPart = 0;
+      }
       for (var pi = 0; pi < parts.length; pi++) {
         final part = parts[pi];
         final px0 = starts[pi];
         final pw = widths[pi];
-        final isCurrentPart = position >= part.start && position < part.end;
         final displayChord = shapeFor(part.chord, capo);
         final byHand = corrected.contains('${bar.index}:$pi');
         var chord = labels[pi];
@@ -1984,7 +1998,9 @@ class SheetPainter extends CustomPainter {
 
         // hand-drawn circle around the chord being played, or the one just tapped
         final isTapped = bar.index - 1 == tappedBar;
-        if ((isCurrentPart && playing) || (isTapped && pi == 0)) {
+        // the circle marks the chord the playhead is on, playing or not: a paused sheet still
+        // shows where you are
+        if (pi == currentPart || (isTapped && pi == 0)) {
           _pencilCircle(
               canvas,
               Rect.fromLTWH(

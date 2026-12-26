@@ -1685,7 +1685,9 @@ class LanguageController extends ChangeNotifier {
     } catch (_) {
       raw = null;
     }
-    return LanguageController(raw == 'en' ? AppLang.en : AppLang.ar);
+    // English is the app's default. A phone that has never chosen a language gets English; the
+    // switch is on the first screen for anyone who wants Arabic.
+    return LanguageController(raw == 'ar' ? AppLang.ar : AppLang.en);
   }
 
   Future<void> set(AppLang lang) async {
