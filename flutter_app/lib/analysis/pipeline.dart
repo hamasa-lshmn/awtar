@@ -304,6 +304,11 @@ class Analyzer {
 
     final frameRate = sampleRate / hop;
     final folded = _folded(pcm, fft);
+    // Not done here: subtracting each strong bin's fifth-partial energy from the bin a major third
+    // above it, to stop a minor chord's own root from lighting up the major third. It reads well and
+    // measures badly, because in a major chord the third IS that bin: on the 90-file dev half,
+    // exact 62.2% -> 55.9% at share 0.2 and 49.0% at 0.4, with plain majors read as minors 129 and
+    // 203 times. Separating a played third from a partial needs the spectrum, not the folded chroma.
     final chroma = folded.chroma;
     // the onset envelope: at the same frames as the chroma, or from a cheaper decimated pass
     late final List<double> onsets;
@@ -1006,7 +1011,14 @@ class Analyzer {
 
   /// Drop a seventh to its plain triad when the seventh's own chroma bin is below this share of the
   /// root's. Zero leaves the decoder's answer alone.
-  static double seventhDropRatio = 0.7;
+  ///
+  /// Measured on GuitarSet's 180 accompaniment takes against the instructed labels, full-chord exact:
+  /// 0.7 -> 54.4%, 0.85 -> 56.4%, 0.95 -> 57.5% (held-out player 44.4% / 46.6% / 48.3%), with the
+  /// root flat at 78.4-78.5% and the tempo untouched. Each step trades a few missed sevenths (67 ->
+  /// 72 segments) for many fewer invented ones (a plain triad printed as maj7 falls from 91 to 40
+  /// over the same range), which is the trade a player wants: a wrong "Cmaj7" is worse than a plain
+  /// "C" where the seventh was only ringing.
+  static double seventhDropRatio = 0.95;
 
   /// How periodic the half-tempo pulse has to be, relative to the beat the tracker found, before the
   /// slower pulse is taken as the beat.

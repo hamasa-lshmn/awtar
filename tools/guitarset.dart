@@ -133,6 +133,7 @@ void main(List<String> args) {
   if (sn != null) Analyzer.boundarySnapWindow = sn;
   final sd = double.tryParse(Platform.environment['SEVENTHDROP'] ?? '');
   if (sd != null) Analyzer.seventhDropRatio = sd;
+  if (Platform.environment['WIDE'] == '1') Analyzer.wideVocabulary = true;
   final tc = double.tryParse(Platform.environment['TC'] ?? '');
   if (tc != null) Analyzer.tempoPriorCentre = tc;
   final ts = double.tryParse(Platform.environment['TS'] ?? '');

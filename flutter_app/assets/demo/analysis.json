@@ -4,7 +4,7 @@
   "duration": 23.336,
   "bpm": 89.1,
   "tempoStable": true,
-  "tempoConfidence": 0.675043223634926,
+  "tempoConfidence": 0.8541170440872359,
   "beats": [
     0.023,
     0.627,
@@ -48,16 +48,10 @@
       "start": 0.023,
       "end": 2.624,
       "chord": "C",
-      "confidence": 0.72,
+      "confidence": 1.0,
       "chords": [
         {
           "start": 0.023,
-          "end": 1.277,
-          "chord": "C",
-          "confidence": 1.0
-        },
-        {
-          "start": 1.277,
           "end": 2.624,
           "chord": "C",
           "confidence": 1.0
@@ -84,13 +78,13 @@
       "start": 5.294,
       "end": 7.964,
       "chord": "Am",
-      "confidence": 0.61,
+      "confidence": 0.87,
       "chords": [
         {
           "start": 5.294,
           "end": 7.964,
           "chord": "Am",
-          "confidence": 0.54
+          "confidence": 0.76
         }
       ]
     },
@@ -99,7 +93,7 @@
       "start": 7.964,
       "end": 10.612,
       "chord": "F",
-      "confidence": 0.85,
+      "confidence": 0.86,
       "chords": [
         {
           "start": 7.964,
@@ -143,14 +137,20 @@
       "index": 7,
       "start": 15.952,
       "end": 18.622,
-      "chord": "Am7",
-      "confidence": 0.71,
+      "chord": "Am",
+      "confidence": 0.72,
       "chords": [
         {
           "start": 15.952,
+          "end": 17.276,
+          "chord": "Am",
+          "confidence": 1.0
+        },
+        {
+          "start": 17.276,
           "end": 18.622,
-          "chord": "Am7",
-          "confidence": 0.75
+          "chord": "Am",
+          "confidence": 1.0
         }
       ]
     },
@@ -189,7 +189,7 @@
     "F",
     "Em",
     "G",
-    "Am7",
+    "Am",
     "Am"
   ],
   "key": {
