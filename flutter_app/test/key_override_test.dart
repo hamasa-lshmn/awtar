@@ -190,14 +190,14 @@ void _overrideReachesTheSheet() {
   test('a bar that changes chord inside itself is renamed segment by segment', () {
     // the sheet prints the segments, so the override has to reach them; renaming only the bar's
     // first chord left the printed chords in the analysis' key while the degrees moved
-    final song = splitDemoSong().copyWith(bars: [
+    final song = splitDemoSong().copyWith(bars: const [
       Bar(
         index: 0,
         start: 0,
         end: 2,
         chord: 'C',
         confidence: 0.9,
-        chords: const [
+        chords: [
           BarChord(start: 0, end: 1, chord: 'C', confidence: 0.9),
           BarChord(start: 1, end: 2, chord: 'G', confidence: 0.9),
         ],
@@ -214,7 +214,7 @@ void _overrideReachesTheSheet() {
   test('a saved override comes back after the app is closed and reopened', () async {
     final song = splitDemoSong();
     final store = <String, String>{};
-    final channel = const MethodChannel('awtar/state');
+    const channel = MethodChannel('awtar/state');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
       final args = Map<String, dynamic>.from(call.arguments as Map);

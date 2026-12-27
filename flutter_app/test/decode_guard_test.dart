@@ -3,9 +3,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:awtar/analysis/decode_guard.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import '../lib/analysis/decode_guard.dart';
 
 Float32List tone(int samples, {double amplitude = 0.3, int rate = 22050}) {
   final out = Float32List(samples);

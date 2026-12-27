@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/strings.dart';
 
-import '../screens/song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
+import '../screens/song_screen.dart' show kPaper, kInk, kInkSoft;
 
 /// Launch: the paper starts empty, six strings draw themselves one at a time like a guitar
 /// being tuned, each one tightening and settling on its open pitch with a generated pluck.

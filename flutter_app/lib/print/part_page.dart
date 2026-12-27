@@ -96,8 +96,6 @@ Future<ui.Image> paintPartPage({
   final note = text(sheet.note, size: 28, family: 'PlexArabic', color: Palette.lightInkSoft, lineHeight: 1.8);
   final strokes = sheet.strokes.isNotEmpty && !sheet.chartOnly;
 
-  const strokeStrip = 108.0;
-  final bodyHeight = name.height + 26 + line.height + (strokes ? strokeStrip + 26 : 0) + 44 + note.height;
   final footer = text(s.printFooter,
       size: 24, family: 'PlexArabic', color: Palette.lightInkSoft);
   final footerTop = height - margin - footer.height - 24;

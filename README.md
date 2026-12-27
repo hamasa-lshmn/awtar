@@ -26,47 +26,38 @@ Android 8.0 (API 26) or newer. No account, no sign-in, no network connection nee
 
 ## What it does
 
-* **The song screen** — a lead-sheet layout: one column per bar, the chord symbol set in a book face, and a six-line tab staff carrying that chord's voicing as fret numbers on the lines.
-* **Confidence you can see** — each chord's certainty is printed as the chord's underline: solid for sure, dashed for medium, dotted for guessing. Never colour alone.
-* **Playback that moves the page** — the playhead is a pencil line, the chord being played is circled by hand, the string the strum is on lights in the tab, and the beat lifts the whole sheet.
-* **Launch** — six strings draw and tune themselves with synthesised plucks at their open pitches, the title writes itself, then the sheet opens.
-
-Not in this build yet: analysing your own audio, sheet-to-tab, the tuner, the maqam reference, and the arrangement screen. The arrangement model exists and is tested; it has no UI yet.
+* **Analyse a recording (`AnalyseScreen`)** — decode audio locally on the phone (`MediaCodec` with dynamic format/HE-AAC handling + anti-aliased resampling to 22.05 kHz mono), track beats, bars, chords, key/maqam candidates, and single-line tab in a background Dart Isolate, and persist recent songs locally.
+* **The song notebook (`SongScreen`)** — a lead-sheet layout with bar-by-bar chords, six-line tab staff, confidence underlines (solid / dashed / dotted — never colour alone), practice loop with pitch-preserving tempo control (`0.6×–1.0×`), capo transposition (`0..7` with automatic easiest-capo suggestion), key/maqam override, and full custom chord correction (`12 roots × 9 qualities`).
+* **Chromatic & multi-instrument tuner (`TunerScreen`)** — McLeod NSDF pitch detector (`38–1100 Hz`) with sub-sample parabolic interpolation and open-string presets for standard Guitar, Drop D, 4-string Bass (`E1 = 41.2 Hz`), and Arabic Oud (`C2 = 65.4 Hz`).
+* **Score to tab (`TabScreen`)** — converts MusicXML (`.musicxml` / `.xml`), compressed `.mxl` (`META-INF/container.xml`), and Standard MIDI (`.mid`) into playable tablature for Guitar, Drop D, Bass, or Oud, with one-tap clipboard export.
+* **Ear training (`EarScreen`)** — five progressive levels (note on the neck, ascending intervals, triad quality, diatonic degree, and microtonal Arabic maqamat with true quarter-tones via fractional-delay allpass Karplus-Strong synthesis).
+* **Band parts & export (`BandScreen`)** — per-instrument part sheets (flute, piano, rhythm guitar with envelope strokes, and vocal range selector) wired to both user recordings and demo charts, exportable as PNG cards or multi-page PDF.
+* **Maqamat & scales reference (`ReferenceScreen`)** — interactive Arabic maqamat (with exact cents offsets and true tonics) and Western modes on a live multi-tuning fretboard.
 
 ![The song screen: a printed sheet on warm paper, chord symbols in a book face, six-line tab staff per bar, a pencil playhead and a hand-drawn circle around the chord being played](docs/screenshot.png)
 
 ## How it works
 
-The pipeline, as built in the earlier web prototype and being ported to Dart:
+The pure-Dart DSP pipeline in `flutter_app/lib/analysis/` and `flutter_app/lib/audio/`:
 
-1. **Decode** the audio, resample to 22.05 kHz mono.
-2. **Beats and tempo** first, because everything else is placed on bars: a spectral-flux onset envelope, an autocorrelation tempo estimate with a log-normal prior around 110 BPM, then a dynamic-programming beat tracker whose beats snap to onset peaks. Downbeat phase from onset energy in 4/4.
-3. **Chroma** per frame: an FFT, harmonic salience per pitch, folded to twelve bins.
-4. **Chords** by template matching against a harmonic model of each chord, smoothed with a Viterbi pass so it does not flicker. Confidence is the gap between the best and second-best template plus how much of the bar agrees.
-5. **Key and sections** from the same chroma: Krumhansl-style profiles for key, beat-synchronous self-similarity and a novelty curve for sections.
-6. **Transcription** with Spotify's Basic Pitch on TensorFlow Lite, then **tab assignment**: each note to a string and fret, preferring a small fret span and open strings, in the chosen tuning.
-7. **Arrangement** — the chart becomes a suggested part per instrument: rhythm voicings with a capo suggestion, bass roots with walking approaches, keyboard pads above the guitar's register, oud inside its range, a 4/4 percussion pattern, vocal sections. Every part is labelled a suggestion, and a part that needs a melody says so when the melody is unknown.
+1. **Decode** on Android via `MediaCodec` (`AudioDecoder.kt`), streaming chunks with anti-aliased low-pass resampling to 22.05 kHz mono.
+2. **Beats and tempo** — spectral-flux onset envelope, autocorrelation tempo estimate with a log-normal prior around 110 BPM, dynamic-programming beat tracker snapped to onset peaks, and 4/4 downbeat phase alignment.
+3. **Full & bass chroma** — FFT harmonic salience folded to 12 pitch classes, paired with a low-register bass chroma (`≤ 261.6 Hz`, `E1–C4`) to disambiguate slash chords and inversions.
+4. **Chords** — template matching smoothed with a Viterbi pass; bar confidence combines template margin (best vs. second-best chord) with within-bar frame agreement.
+5. **Key and sections** — Krumhansl-style profiles for key/maqam candidates and 4-bar phrase cosine self-similarity clustering (`A, B, A, C…`) for structural sections.
+6. **Single-line melody transcription** — pure-Dart Harmonic Product Spectrum (HPS) monophonic pitch tracker (`melody.dart`, no TFLite/cloud dependency) + dynamic-programming fretboard tab assignment (`tab.dart`).
+7. **Synthesis** — all guitar strums, reference tones, and quarter-tone maqam degrees are synthesised in Dart (`ChordSynth`) using harmonic plucks and Jaffe-Smith 1st-order allpass fractional-delay Karplus-Strong.
 
-**On the device:** the interface, the animation, the fretboard, the arrangement logic, playback.
-**Precomputed:** the demo clip's analysis is generated offline and shipped as an asset, so the screen animates real data on the first frame instead of waiting on analysis. Live analysis is the next stage.
+**Stack:** Flutter and Dart (`audioplayers`, `record`, `xml`). Typefaces: Amiri, IBM Plex Sans Arabic, and JetBrains Mono (bundled with their SIL Open Font License 1.1 notices). Zero network calls at runtime.
 
-**Stack:** Flutter and Dart. The sheet, the strings and the fretboard are `CustomPainter`s on one canvas. Type is Amiri, IBM Plex Sans Arabic and JetBrains Mono. Playback is `audioplayers`; the launch plucks are synthesised in Dart as WAV bytes, not shipped clips. No network calls at runtime.
-
-**Builds:** every push to `main` runs `flutter analyze`, `flutter test`, builds a debug APK, then builds and signs both release APKs (arm64 and universal) with the app's key, verifies the signature, and attaches them to the rolling `latest` release. The same workflow builds a web bundle used only to record the interface on a machine without an Android device.
-
-## Tests
-
-`flutter test` covers the arrangement model (15 tests): bass roots match every chord, bass approach notes move by a step into the next root, keyboard stays above the guitar, guitar voicings are real playable shapes, the capo suggestion never makes the shapes harder, oud stays in range, percussion has a kick on every downbeat, and every part that needs a melody admits when it does not have one.
+**Builds:** every push and PR runs `flutter analyze --no-fatal-infos`, renders the public-domain MusicXML corpus, verifies `tools/make_demo_analysis.dart --check`, and runs `flutter test`; pushes to `main` build and sign both release APKs (`arm64` and `universal`) with signature verification.
 
 ## Limits, stated plainly
 
 * Chords are read from the recording: distortion, drums and vocals lower accuracy. The interface shows the confidence rather than hiding it.
-* Audio-to-tab goes through note detection — good on clean guitar, weak on a full mix.
-* The arrangement parts are musically valid but still generic patterns, not a transcription of the original arrangement.
-* The frame rate has been measured in a headless browser, not on a phone. No device number is claimed.
-* **Chord accuracy, measured, not claimed.** Six-case corpus (`tools/corpus.py`, exact ground truth
-  because each case is synthesised): clean acoustic, full band with drums and bass, minor key, slow
-  harmonic rhythm, sevenths, and a hijaz-flavoured progression. Measured with `dart run tools/measure.dart`:
+* Audio-to-tab uses monophonic HPS note detection — intended for single-line riffs/melodies, and automatically suppressed on strummed polyphonic mixes.
+* The band parts are playable suggestions derived from the chord chart and top line, not stem-separated transcriptions.
+* **Chord accuracy, measured, not claimed.** Six-case synthetic corpus (`flutter_app/test/corpus_test.dart`):
 
   | Case | Root | Maj/min | Exact | Bars | BPM |
   | --- | --- | --- | --- | --- | --- |
@@ -74,14 +65,11 @@ The pipeline, as built in the earlier web prototype and being ported to Dart:
   | full_band | 100% | 100% | 100% | 8/8 | 103/104 |
   | minor_key | 100% | 100% | 100% | 8/8 | 89/88 |
   | slow_harmony | 100% | 100% | 100% | 8/8 | 76/76 |
-  | sevenths | 75% | 75% | 75% | 8/8 | 112/112 |
+  | sevenths | 100% | 100% | 25% | 8/8 | 112/112 |
   | maqam_flavour | 100% | 100% | 100% | 8/8 | 83/84 |
-  | **mean** | **96%** | **96%** | **96%** | **8/8** | |
+  | **mean** | **100%** | **100%** | **88%** | **8/8** | |
 
-  Bar boundaries 100% and tempo within 1 BPM on every case. The corpus is synthesised, so the ground
-  truth is exact but the material is controlled rather than commercial: it proves the machinery, not
-  the product. Real recordings with confirmed charts are the next measurement. The one weak case is
-  the sevenths progression, where E7 is read as Dm — the seventh of the chord beating its root.
+  Root and major/minor quality reach 100% across all six synthetic cases, bar boundaries 100%, and tempo within 1 BPM; exact 7th-extension labelling on `sevenths` is 25% (triad templates outscore 4-note 7th templates on three of the four 7th chords).
 
 ## Repository layout
 

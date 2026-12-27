@@ -29,6 +29,14 @@ class BarChord {
         confidence: (json['confidence'] as num).toDouble(),
         degree: (json['degree'] as num?)?.toInt(),
       );
+
+  Map<String, dynamic> toJson() => {
+        'start': start,
+        'end': end,
+        'chord': chord,
+        'confidence': confidence,
+        if (degree != null) 'degree': degree,
+      };
 }
 
 /// One bar of the song: which chord, when, and how sure the analysis was.
@@ -88,6 +96,15 @@ class Bar {
             ?.map((e) => BarChord.fromJson(e as Map<String, dynamic>))
             .toList(),
       );
+
+  Map<String, dynamic> toJson() => {
+        'index': index,
+        'start': start,
+        'end': end,
+        'chord': chord,
+        'confidence': confidence,
+        if (chords != null) 'chords': [for (final c in chords!) c.toJson()],
+      };
 }
 
 enum ConfidenceBand { sure, unsure, guessing }
@@ -103,6 +120,12 @@ class Section {
         start: (json['start'] as num).toDouble(),
         end: (json['end'] as num).toDouble(),
       );
+
+  Map<String, dynamic> toJson() => {
+        'label': label,
+        'start': start,
+        'end': end,
+      };
 }
 
 class MaqamGuess {
@@ -118,6 +141,13 @@ class MaqamGuess {
         tonic: json['tonic'] as String,
         score: (json['score'] as num).toDouble(),
       );
+
+  Map<String, dynamic> toJson() => {
+        'ar': ar,
+        'en': en,
+        'tonic': tonic,
+        'score': score,
+      };
 }
 
 /// Precomputed analysis of the bundled demo clip.
@@ -176,6 +206,21 @@ class SongAnalysis {
         maqam: (json['maqam'] as List).map((e) => MaqamGuess.fromJson(e as Map<String, dynamic>)).toList(),
         note: json['note'] as String,
       );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'duration': duration,
+        'bpm': bpm,
+        'tempoStable': tempoStable,
+        'tempoConfidence': tempoConfidence,
+        'beats': beats,
+        'bars': [for (final b in bars) b.toJson()],
+        'key': {'name': key, 'confidence': keyConfidence},
+        'sections': [for (final s in sections) s.toJson()],
+        'maqam': [for (final m in maqam) m.toJson()],
+        'note': note,
+      };
 
   /// The same song with the player's key override applied: renamed bars, the chosen key, and the
   /// degree each bar sits on.

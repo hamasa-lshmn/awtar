@@ -44,6 +44,8 @@ flutter:
     - assets/demo/band_env.json
     - assets/demo/band_melody.json
     - assets/demo/envelope.json
-    - assets/demo/demo.wav
     - assets/demo/mono.wav
     - assets/data/maqamat.json
+    - assets/fonts/OFL-Amiri.txt
+    - assets/fonts/OFL-IBMPlexSansArabic.txt
+    - assets/fonts/OFL-JetBrainsMono.txt

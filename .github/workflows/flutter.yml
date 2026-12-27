@@ -6,6 +6,11 @@ on:
     paths:
       - 'flutter_app/**'
       - '.github/workflows/flutter.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'flutter_app/**'
+      - '.github/workflows/flutter.yml'
   workflow_dispatch:
 
 permissions:
@@ -86,7 +91,7 @@ jobs:
 
       - name: Analyse
         working-directory: flutter_app
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+        run: flutter analyze --no-fatal-infos
 
       - name: Render the public-domain chord corpus
         run: |
@@ -121,6 +126,7 @@ jobs:
             --dart-define=AWTAR_BUILT_AT="$AWTAR_BUILT_AT"
 
       - name: Build the release APKs (arm64 and universal)
+        if: github.event_name != 'pull_request'
         working-directory: flutter_app
         run: |
           set -euo pipefail
@@ -136,6 +142,7 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk /tmp/universal-unsigned.apk
 
       - name: Sign both release APKs with the app's own key
+        if: github.event_name != 'pull_request'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}

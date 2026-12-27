@@ -4,6 +4,8 @@
 /// Pure Dart: no Flutter imports, so it runs in an isolate and can be tested directly.
 library;
 
+import 'dart:math' as math;
+
 class Tuning {
   const Tuning({
     required this.id,
@@ -127,36 +129,72 @@ List<_Pos> _positionsFor(int midi, Tuning t) {
   return out;
 }
 
-List<TabNote>? _assignSlice(List<Note> notes, Tuning tuning, int? handPos) {
-  final used = <int>{};
-  final out = <TabNote>[];
-  final sorted = [...notes]..sort((a, b) => b.midi.compareTo(a.midi));
-  for (final n in sorted) {
-    final cands = _positionsFor(n.midi, tuning).where((p) => !used.contains(p.s)).toList();
+/// Assigns all simultaneous notes in [notes] to distinct strings using backtracking search with a
+/// comfortable hand-span preference (<= 5 frets), so valid chords are never dropped by a greedy
+/// string pick on an earlier note.
+List<({Note note, _Pos pos})>? _assignSlice(List<Note> notes, Tuning tuning, int? handPos) {
+  if (notes.isEmpty) return const [];
+  if (notes.length > tuning.strings.length) return null;
+
+  // Order notes with the fewest candidate string positions first so backtracking prunes fast.
+  final items = <({Note note, List<_Pos> cands})>[];
+  for (final n in notes) {
+    final cands = _positionsFor(n.midi, tuning);
     if (cands.isEmpty) return null;
-    _Pos? best;
-    var bestCost = double.infinity;
-    for (final c in cands) {
-      // low positions first: a note that fits near the nut belongs there. Fret 13 for a G#4 when
-      // the same note sits at fret 4 on the top string is a tab only a machine would write.
-      var cost = c.s * 0.02;
-      cost += c.fret <= 7 ? c.fret * 0.06 : 0.42 + (c.fret - 7) * 0.12;
-      if (c.fret > 0 && c.fret <= 4) cost -= 0.15;
-      // stay near the hand, but a short jump beats climbing the neck
-      if (handPos != null) {
-        final jump = (c.fret - handPos).abs();
-        cost += jump * 0.10;
-        if (jump > 5) cost += (jump - 5) * 0.05;
-      }
-      if (best == null || cost < bestCost) {
-        best = c;
-        bestCost = cost;
-      }
-    }
-    used.add(best!.s);
-    out.add(TabNote(stringIndex: best.s, fret: best.fret, midi: n.midi, length: 1));
+    items.add((note: n, cands: cands));
   }
-  return out;
+  items.sort((a, b) {
+    final cmp = a.cands.length.compareTo(b.cands.length);
+    return cmp != 0 ? cmp : b.note.midi.compareTo(a.note.midi);
+  });
+
+  double noteCost(_Pos c) {
+    // Low positions first: a note that fits near the nut belongs there.
+    var cost = c.s * 0.02;
+    cost += c.fret <= 7 ? c.fret * 0.06 : 0.42 + (c.fret - 7) * 0.12;
+    if (c.fret > 0 && c.fret <= 4) cost -= 0.15;
+    if (handPos != null) {
+      final jump = (c.fret - handPos).abs();
+      cost += jump * 0.10;
+      if (jump > 5) cost += (jump - 5) * 0.05;
+    }
+    return cost;
+  }
+
+  List<_Pos>? bestChosen;
+  var bestTotalCost = double.infinity;
+  final current = List<_Pos?>.filled(items.length, null);
+
+  void dfs(int idx, int usedMask, double costSoFar, int minFret, int maxFret) {
+    if (costSoFar >= bestTotalCost) return;
+    if (idx == items.length) {
+      var total = costSoFar;
+      if (maxFret > 0 && minFret <= maxFret) {
+        final span = maxFret - minFret;
+        if (span > 4) total += (span - 4) * 0.6;
+        if (span > 5) total += (span - 5) * 2.5;
+      }
+      if (total < bestTotalCost) {
+        bestTotalCost = total;
+        bestChosen = [for (final p in current) p!];
+      }
+      return;
+    }
+    for (final c in items[idx].cands) {
+      final bit = 1 << c.s;
+      if ((usedMask & bit) != 0) continue;
+      current[idx] = c;
+      final nMin = c.fret > 0 ? math.min(minFret, c.fret) : minFret;
+      final nMax = c.fret > 0 ? math.max(maxFret, c.fret) : maxFret;
+      dfs(idx + 1, usedMask | bit, costSoFar + noteCost(c), nMin, nMax);
+    }
+  }
+
+  dfs(0, 0, 0.0, 999, 0);
+  if (bestChosen == null) return null;
+  return [
+    for (var i = 0; i < items.length; i++) (note: items[i].note, pos: bestChosen![i]),
+  ];
 }
 
 /// Build a tab from notes in seconds. `subdivision` is sixteenths per beat.
@@ -169,9 +207,12 @@ Tab buildTab(
   double startOffset = 0,
 }) {
   final tuning = tunings[tuningId] ?? tunings['guitar']!;
-  final beat = 60 / bpm;
-  final slot = beat / subdivision;
-  final cols = subdivision * beatsPerBar;
+  final safeBpm = bpm > 0 ? bpm : 100.0;
+  final safeSub = subdivision > 0 ? subdivision : 4;
+  final safeBeats = beatsPerBar > 0 ? beatsPerBar : 4;
+  final beat = 60.0 / safeBpm;
+  final slot = beat / safeSub;
+  final cols = safeSub * safeBeats;
   final unplaced = <Note>[];
 
   final slots = <int, List<Note>>{};
@@ -199,27 +240,32 @@ Tab buildTab(
 
   for (final k in keys) {
     final slice = slots[k]!;
-    // simultaneous notes that are really the same pitch are one note
+    // Simultaneous notes that are really the same pitch are one note (keep longest duration).
     final uniq = <Note>[];
     for (final n in slice) {
-      if (!uniq.any((u) => u.midi == n.midi)) uniq.add(n);
+      final existing = uniq.indexWhere((u) => u.midi == n.midi);
+      if (existing < 0) {
+        uniq.add(n);
+      } else if (n.dur > uniq[existing].dur) {
+        uniq[existing] = n;
+      }
     }
     final assigned = _assignSlice(uniq, tuning, handPos);
     if (assigned == null) {
       unplaced.addAll(uniq);
       continue;
     }
-    final fretted = assigned.where((a) => a.fret > 0).toList();
+    final fretted = assigned.where((a) => a.pos.fret > 0).toList();
     if (fretted.isNotEmpty) {
-      handPos = (fretted.map((a) => a.fret).reduce((a, b) => a + b) / fretted.length).round();
+      handPos = (fretted.map((a) => a.pos.fret).reduce((a, b) => a + b) / fretted.length).round();
     }
     grid[k] = [
       for (final a in assigned)
         TabNote(
-          stringIndex: a.stringIndex,
-          fret: a.fret,
-          midi: a.midi,
-          length: (slice.first.dur / slot).round().clamp(1, cols),
+          stringIndex: a.pos.s,
+          fret: a.pos.fret,
+          midi: a.note.midi,
+          length: (a.note.dur / slot).round().clamp(1, cols),
         ),
     ];
   }
@@ -232,9 +278,9 @@ Tab buildTab(
     slot: slot,
     beat: beat,
     unplaced: unplaced,
-    bpm: bpm,
-    beatsPerBar: beatsPerBar,
-    subdivision: subdivision,
+    bpm: safeBpm,
+    beatsPerBar: safeBeats,
+    subdivision: safeSub,
   );
 }
 
@@ -255,10 +301,10 @@ String renderTabText(Tab tab) {
     final num = 'M${b + 1}';
     ruler += '$num${' ' * (cols * 3 - num.length).clamp(0, 999)}|';
   }
-  lines.add('$ruler|');
+  lines.add(ruler);
 
   for (var s = 0; s < tuning.strings.length; s++) {
-    var line = '${tuning.labels[s]} '.padRight(4, ' ') + '|';
+    var line = '${'${tuning.labels[s]} '.padRight(4, ' ')}|';
     for (var c = 0; c < bars * cols; c++) {
       final cell = grid[c] ?? const <TabNote>[];
       final note = cell.where((h) => h.stringIndex == s && !h.hold).toList();
@@ -266,7 +312,7 @@ String renderTabText(Tab tab) {
       var cellText = '---';
       if (note.isNotEmpty) {
         final n = note.first;
-        cellText = n.fret == 0 ? '0--' : '${n.fret}'.padLeft(2, ' ') + ' ';
+        cellText = n.fret == 0 ? '0--' : '${'${n.fret}'.padLeft(2, ' ')} ';
         for (var k = 1; k < n.length && c + k < bars * cols; k++) {
           final cc = c + k;
           final occupied = grid[cc]?.any((h) => h.stringIndex == s && !h.hold) ?? false;

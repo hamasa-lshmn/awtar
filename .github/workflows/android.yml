@@ -45,6 +45,7 @@ jobs:
           mkdir -p mobile/www
           rsync -a --delete \
             --exclude '.git' --exclude '.github' --exclude 'mobile' \
+            --exclude 'flutter_app' --exclude 'tools' --exclude 'docs' \
             --exclude 'tests' --exclude 'bench' --exclude 'node_modules' \
             ./ mobile/www/
           ls mobile/www | head -20

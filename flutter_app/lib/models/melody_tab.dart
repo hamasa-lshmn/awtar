@@ -31,6 +31,14 @@ class MelodyTabNote {
         midi: json['midi'] as int,
         onsetCertain: json['onsetCertain'] as bool? ?? true,
       );
+
+  Map<String, dynamic> toJson() => {
+        'start': start,
+        'string': string,
+        'fret': fret,
+        'midi': midi,
+        'onsetCertain': onsetCertain,
+      };
 }
 
 /// Tab read from the audio: the top line transcribed, then placed on the neck.
@@ -79,6 +87,13 @@ class MelodyTab {
             MelodyTabNote.fromJson(n as Map<String, dynamic>)
         ],
       );
+
+  Map<String, dynamic> toJson() => {
+        'bpm': bpm,
+        'tempoUncertain': tempoUncertain,
+        'singleLine': singleLine,
+        'notes': [for (final n in notes) n.toJson()],
+      };
 }
 
 /// The line under the tab that says what the reading is, and how many of its notes have no attack
@@ -86,7 +101,3 @@ class MelodyTab {
 String tabCaveat(MelodyTab tab, [Strings s = const StringsAr()]) {
   return s.tabCaveatLine(tab.tempoUncertain, tab.uncertainCount);
 }
-
-/// One numeral convention in the whole app: Latin digits. The tab, the tempo, the bar numbers and
-/// the counters all use them, so a count in a sentence must not switch to Arabic-Indic ones.
-String _arabicNumber(int n) => '$n';

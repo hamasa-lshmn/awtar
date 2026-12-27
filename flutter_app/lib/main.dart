@@ -1,30 +1,50 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show LicenseEntryWithLineBreaks, LicenseRegistry, kIsWeb;
 import 'package:flutter/material.dart';
-
 import 'package:flutter/services.dart' show rootBundle;
 
 import 'analysis/analyse_with_tab.dart';
 import 'analysis/pipeline.dart' show decodeWav;
 import 'analysis/to_song.dart';
 import 'l10n/strings.dart';
-import 'screens/launch_screen.dart';
-import 'screens/home_screen.dart';
-import 'screens/reference_screen.dart';
-import 'screens/long_song_demo.dart';
 import 'models/envelope.dart';
 import 'models/melody_tab.dart';
 import 'models/song_analysis.dart';
 import 'screens/analyse_screen.dart';
 import 'screens/band_screen.dart';
 import 'screens/ear_screen.dart';
+import 'screens/home_screen.dart';
+import 'screens/launch_screen.dart';
+import 'screens/long_song_demo.dart';
+import 'screens/reference_screen.dart';
 import 'screens/song_screen.dart';
 import 'screens/tab_screen.dart';
 import 'screens/tuner_screen.dart';
-import 'theory/keys.dart';
 import 'theme/palette.dart';
+import 'theory/keys.dart';
+
+void _registerFontLicenses() {
+  LicenseRegistry.addLicense(() async* {
+    const fonts = <(String, String)>[
+      ('Amiri', 'assets/fonts/OFL-Amiri.txt'),
+      ('IBM Plex Sans Arabic', 'assets/fonts/OFL-IBMPlexSansArabic.txt'),
+      ('JetBrains Mono', 'assets/fonts/OFL-JetBrainsMono.txt'),
+    ];
+    for (final (name, asset) in fonts) {
+      try {
+        final text = await rootBundle.loadString(asset);
+        yield LicenseEntryWithLineBreaks(<String>[name], text);
+      } catch (_) {}
+    }
+  });
+}
 
 // Awtar: the musician notebook. Paper, ink, one pencil red.
-void main() => runApp(const AwtarApp());
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  _registerFontLicenses();
+  runApp(const AwtarApp());
+}
 
 class AwtarApp extends StatefulWidget {
   const AwtarApp({super.key});

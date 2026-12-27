@@ -8,21 +8,22 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../audio/chord_synth.dart';
-import '../tab/capo.dart';
-import 'analyse_screen.dart';
-import 'tuner_screen.dart';
+import '../l10n/strings.dart';
 import '../models/chord_corrections.dart';
 import '../models/envelope.dart';
-import '../l10n/strings.dart';
 import '../models/melody_tab.dart';
 import '../models/song_analysis.dart';
 import '../storage/chord_correction_store.dart';
 import '../storage/song_key_store.dart';
+import '../tab/capo.dart';
 import '../theory/keys.dart';
 import '../theory/regrid.dart';
 import '../theory/scales.dart' show scales;
-import 'key_sheet.dart';
 import '../widgets/fretboard.dart';
+import 'analyse_screen.dart';
+import 'band_screen.dart';
+import 'key_sheet.dart';
+import 'tuner_screen.dart';
 
 // The musician's notebook: warm paper, ink, one pencil accent.
 // The palette lives in lib/theme/palette.dart and follows the mode; it is re-exported here because
@@ -97,6 +98,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   final AudioPlayer _player = AudioPlayer();
   final AudioPlayer _chordPlayer = AudioPlayer();
   StreamSubscription<Duration>? _posSub;
+  StreamSubscription<void>? _doneSub;
   late final Ticker _ticker;
   late final AnimationController _reveal;
   late final AnimationController _landing;
@@ -117,13 +119,18 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   double _smoothCentroid = 0;
   double _kick = 0;
   int _tappedBar = -1;
-  double _tappedAt = -1;
   String _lastChord = '';
   int _fps = 0;
   int _framesThisSecond = 0;
   double _fpsWindowStart = 0;
   double _lastTick = 0;
   bool _playing = false;
+
+  // Cached regrid output so 60–120 fps playback ticks never rebuild bar objects on every frame.
+  SongAnalysis? _regridSource;
+  int _regridBeats = 4;
+  int _regridDownbeat = 0;
+  SongAnalysis? _regridCached;
 
   // ---------- practice: a loop over a bar range, and the same music slower ----------
   bool _practice = false;
@@ -152,6 +159,20 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   DetectedKey? _detected;
   List<Map<String, dynamic>>? _maqamat;
 
+  void _syncTicker(bool shouldRun) {
+    if (shouldRun) {
+      if (!_ticker.isActive) {
+        _lastTick = 0;
+        _ticker.start();
+      }
+    } else {
+      if (_ticker.isActive) {
+        _ticker.stop();
+      }
+      _lastTick = 0;
+    }
+  }
+
   @override
   void initState() {
     _beatsPerBar = widget.initialBeatsPerBar;
@@ -161,7 +182,8 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
         vsync: this, duration: const Duration(milliseconds: 2200));
     _landing = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 260));
-    _ticker = createTicker(_onTick)..start();
+    // Do NOT start the 60/120 Hz ticker while paused — start it only when playback begins.
+    _ticker = createTicker(_onTick);
 
     _posSub = _player.onPositionChanged.listen((d) {
       final pos = d.inMicroseconds / 1e6;
@@ -172,6 +194,15 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
         return;
       }
       _position = pos;
+    });
+    _doneSub = _player.onPlayerComplete.listen((_) {
+      _syncTicker(false);
+      if (mounted) {
+        setState(() {
+          _playing = false;
+          _started = false;
+        });
+      }
     });
     _load();
   }
@@ -264,6 +295,19 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     }
   }
 
+  SongAnalysis? _computeDisplay(
+    SongAnalysis? raw,
+    ChordCorrections corrections,
+    KeyOverride? override,
+  ) {
+    if (raw == null || override == null) return null;
+    final mode = _modeById(override.modeId);
+    if (mode == null) return null;
+    final overridden =
+        _applyKeyTo(raw, mode, override.root, correct: override.correct);
+    return corrections.apply(overridden);
+  }
+
   /// Bring back the chords the player corrected for this file, before anything draws the chart.
   Future<void> _restoreCorrections() async {
     final raw = _rawSong;
@@ -279,6 +323,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
       _correctionId = id;
       _corrections = corrections;
       _song = corrections.apply(raw);
+      _display = _computeDisplay(raw, corrections, _keyOverride);
     });
   }
 
@@ -292,95 +337,212 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     setState(() {
       _corrections = next;
       _song = next.apply(raw);
+      _display = _computeDisplay(raw, next, _keyOverride);
     });
     final id = _correctionId;
     if (id != null) await ChordCorrectionStore.save(id, next);
   }
 
-  /// The picker: the analysis' own chord, the key's own chords, and the way back.
+  static const List<String> _customRoots = [
+    'C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B',
+  ];
+  static const List<String> _customQualities = [
+    '', 'm', '7', 'maj7', 'm7', 'dim', 'aug', 'sus2', 'sus4',
+  ];
+
+  /// The picker: the analysis' own chord, the key's own chords, a full custom root+quality builder,
+  /// and the way back.
   Future<void> _showChordPicker(int barIndex, int partIndex) async {
-    final song = _song;
-    if (song == null || barIndex < 0 || barIndex >= song.bars.length) return;
-    final bar = song.bars[barIndex];
+    final visibleSong = _display ?? _song;
+    if (visibleSong == null || barIndex < 0 || barIndex >= visibleSong.bars.length) return;
+    final bar = visibleSong.bars[barIndex];
     final parts = bar.parts;
     if (partIndex < 0 || partIndex >= parts.length) return;
     final current = parts[partIndex].chord;
     final analysed = (_rawSong != null && barIndex < _rawSong!.bars.length)
         ? _rawSong!.bars[barIndex].parts.elementAtOrNull(partIndex)?.chord ?? current
         : current;
-    // his own chord is offered too, first, so the picker shows what the bar says now
     final choices = [
       if (current != analysed) current,
-      ...chordChoices(current: analysed, key: song.key),
+      ...chordChoices(current: analysed, key: visibleSong.key),
     ];
     final corrected = _corrections.isCorrected(bar.index, partIndex);
+
+    var customRoot = 'C';
+    var customQual = '';
+    for (final r in _customRoots.reversed) {
+      if (current.startsWith(r)) {
+        customRoot = r;
+        final rest = current.substring(r.length).split('/').first;
+        if (_customQualities.contains(rest)) customQual = rest;
+        break;
+      }
+    }
+
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: kPaper,
       shape: const RoundedRectangleBorder(),
       builder: (sheetContext) {
         final s = L10n.of(sheetContext);
-        return Directionality(
-        textDirection: L10n.directionOf(sheetContext),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(s.sheetBarChord(bar.index),
-                  style: TextStyle(
-                      fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 20, color: kInk)),
-              const SizedBox(height: 2),
-              Text(s.sheetAnalysisSaid(analysed),
-                  style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final choice in choices)
-                    GestureDetector(
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        _correctChord(barIndex, partIndex,
-                            choice == current && !corrected ? null : choice);
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                              color: choice == current ? kAccent : kRule,
-                              width: choice == current ? 1.4 : 1),
-                        ),
-                        child: Text(choice,
-                            style: TextStyle(
-                                fontFamily: 'Amiri',
-                                fontWeight: FontWeight.w700,
-                                fontSize: 18,
-                                color: choice == current ? kAccent : kInk)),
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            final customChord = '$customRoot$customQual';
+            return Directionality(
+              textDirection: L10n.directionOf(sheetContext),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(s.sheetBarChord(bar.index),
+                        style: TextStyle(
+                            fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: 20, color: kInk)),
+                    const SizedBox(height: 2),
+                    Text(s.sheetAnalysisSaid(analysed),
+                        style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final choice in choices)
+                          GestureDetector(
+                            onTap: () {
+                              Navigator.of(sheetContext).pop();
+                              _correctChord(barIndex, partIndex,
+                                  choice == analysed && !corrected ? null : choice);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                              decoration: BoxDecoration(
+                                border: Border.all(
+                                    color: choice == current ? kAccent : kRule,
+                                    width: choice == current ? 1.4 : 1),
+                              ),
+                              child: Text(choice,
+                                  style: TextStyle(
+                                      fontFamily: 'Amiri',
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 18,
+                                      color: choice == current ? kAccent : kInk)),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Text(s.sheetCustomChord,
+                        style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
+                    const SizedBox(height: 6),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final r in _customRoots)
+                            GestureDetector(
+                              onTap: () => setSheetState(() => customRoot = r),
+                              child: Container(
+                                margin: const EdgeInsetsDirectional.only(end: 5),
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                    color: customRoot == r ? kAccent : kRule,
+                                    width: customRoot == r ? 1.4 : 1,
+                                  ),
+                                ),
+                                child: Text(
+                                  r,
+                                  style: TextStyle(
+                                    fontFamily: 'TabMono',
+                                    fontSize: 11,
+                                    color: customRoot == r ? kAccent : kInk,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                ],
-              ),
-              if (corrected) ...[
-                const SizedBox(height: 14),
-                GestureDetector(
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    _correctChord(barIndex, partIndex, null);
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                    decoration: BoxDecoration(border: Border.all(color: kRule)),
-                    child: Text(s.sheetBackToAnalysis,
-                        style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInk)),
-                  ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                for (final q in _customQualities)
+                                  GestureDetector(
+                                    onTap: () => setSheetState(() => customQual = q),
+                                    child: Container(
+                                      margin: const EdgeInsetsDirectional.only(end: 5),
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        border: Border.all(
+                                          color: customQual == q ? kAccent : kRule,
+                                          width: customQual == q ? 1.4 : 1,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        q.isEmpty ? 'maj' : q,
+                                        style: TextStyle(
+                                          fontFamily: 'TabMono',
+                                          fontSize: 10.5,
+                                          color: customQual == q ? kAccent : kInk,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        GestureDetector(
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            _correctChord(barIndex, partIndex, customChord);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: kInk,
+                              border: Border.all(color: kInk),
+                            ),
+                            child: Text(
+                              '${s.sheetApplyChord} $customChord',
+                              style: TextStyle(
+                                fontFamily: 'PlexArabic',
+                                fontSize: 11,
+                                color: kPaper,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (corrected) ...[
+                      const SizedBox(height: 14),
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          _correctChord(barIndex, partIndex, null);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                          decoration: BoxDecoration(border: Border.all(color: kRule)),
+                          child: Text(s.sheetBackToAnalysis,
+                              style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInk)),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-              ],
-            ],
-          ),
-        ),
+              ),
+            );
+          },
         );
       },
     );
@@ -389,18 +551,18 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   /// Bring back the key this song was last read in, if the player set one.
   Future<void> _restoreKey() async {
     final song = _song;
-    if (song == null) return;
-    final detected = DetectedKey.parse(song.key);
+    final raw = _rawSong;
+    if (song == null || raw == null) return;
+    final detected = DetectedKey.parse(raw.key);
     await _loadMaqamData();
-    final stored = widget.initialKey ?? await SongKeyStore.load(song);
+    final stored = widget.initialKey ?? await SongKeyStore.load(raw);
     final mode = stored == null ? null : _modeById(stored.modeId);
     if (!mounted) return;
     setState(() {
       _detected = detected;
       if (stored != null && mode != null) {
         _keyOverride = stored;
-        _display =
-            _applyKeyTo(song, mode, stored.root, correct: stored.correct);
+        _display = _computeDisplay(raw, _corrections, stored);
       }
     });
     if (widget.openKeySheetOnStart) {
@@ -416,9 +578,10 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
 
   Future<void> _chooseKey() async {
     final song = _song;
+    final raw = _rawSong ?? song;
     final detected =
-        _detected ?? (song == null ? null : DetectedKey.parse(song.key));
-    if (song == null || detected == null) return;
+        _detected ?? (raw == null ? null : DetectedKey.parse(raw.key));
+    if (song == null || raw == null || detected == null) return;
     await _loadMaqamData();
     if (!mounted) return;
     final choice = await showKeySheet(
@@ -434,21 +597,22 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
         _keyOverride = null;
         _display = null;
       });
-      await SongKeyStore.save(song, null);
+      await SongKeyStore.save(raw, null);
       return;
     }
     final mode = _modeById(chosen.modeId);
     if (mode == null) return;
     setState(() {
       _keyOverride = chosen;
-      _display = _applyKeyTo(song, mode, chosen.root, correct: chosen.correct);
+      _display = _computeDisplay(raw, _corrections, chosen);
     });
-    await SongKeyStore.save(song, chosen);
+    await SongKeyStore.save(raw, chosen);
   }
 
   @override
   void dispose() {
     _posSub?.cancel();
+    _doneSub?.cancel();
     _ticker.dispose();
     _pageCtrl.dispose();
     _reveal.dispose();
@@ -461,6 +625,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   Future<void> _toggle() async {
     if (_playing) {
       await _player.pause();
+      _syncTicker(false);
       if (mounted) setState(() => _playing = false);
       return;
     }
@@ -468,7 +633,6 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     final source =
         path == null ? AssetSource('demo/demo.m4a') : DeviceFileSource(path);
     if (!_started) {
-      // start where the playhead is, so a tap on a bar starts from that bar
       await _player.play(source,
           position: Duration(milliseconds: (_position * 1000).round()));
       _started = true;
@@ -480,6 +644,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     } catch (_) {
       // a player that refuses a rate must not break the screen
     }
+    _syncTicker(true);
     if (mounted) setState(() => _playing = true);
   }
 
@@ -487,16 +652,12 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     final song = _song;
     if (song == null) return;
     final target = seconds.clamp(0.0, song.duration);
-    // before anything is playing there is nothing to seek: moving the playhead is the whole job,
-    // and a seek on an unloaded player can wait for ever
     if (_started) {
       try {
         await _player
             .seek(Duration(milliseconds: (target * 1000).round()))
             .timeout(const Duration(seconds: 2));
-      } catch (_) {
-        // a player that refuses a seek, or never answers, must not break the screen
-      }
+      } catch (_) {}
     }
     if (mounted) setState(() => _position = target);
   }
@@ -514,19 +675,15 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     setState(() => _speed = speed);
     try {
       await _player.setPlaybackRate(speed);
-    } catch (_) {
-      // a player that refuses a rate must not break the screen
-    }
+    } catch (_) {}
   }
 
   Future<void> _setPractice(bool on) async {
     setState(() {
       _practice = on;
       if (on) {
-        // the loop starts on the bar the playhead is in, four bars long
         final song = _song;
         if (song != null && song.bars.isNotEmpty) {
-          // bar.index counts from 1; the loop is held as positions in the list, so subtract it
           final bar = song.barAt(_position);
           _loopFrom = ((bar?.index ?? 1) - 1).clamp(0, song.bars.length - 1);
           _loopTo = (_loopFrom + 3).clamp(_loopFrom, song.bars.length - 1);
@@ -538,21 +695,17 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   }
 
   Future<void> _playBar(int index) async {
-    final song = _song;
+    final song = _display ?? _song;
     if (song == null || index < 0 || index >= song.bars.length) return;
     final bar = song.bars[index];
     setState(() {
       _tappedBar = index;
-      _tappedAt = _position;
     });
-    // the strum says what the chord is; the seek puts the music where he pointed
     try {
       await _chordPlayer.stop();
       await _chordPlayer.play(BytesSource(ChordSynth.strum(bar.chord)),
           volume: 0.9);
-    } catch (_) {
-      // a device that refuses audio must not break the screen
-    }
+    } catch (_) {}
     await _seek(bar.start);
     if (!_playing) await _toggle();
     Future<void>.delayed(const Duration(milliseconds: 700), () {
@@ -574,11 +727,12 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
 
     var pos = _position;
     if (_playing) {
-      pos += dt;
+      pos += dt * _speed;
       final dur = _song?.duration ?? 0;
-      if (dur > 0 && pos > dur) {
+      if (dur > 0 && pos >= dur) {
         pos = dur;
         _playing = false;
+        _syncTicker(false);
       }
     }
     final env = _env;
@@ -587,20 +741,19 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
       _smoothRms += (target - _smoothRms) * math.min(1, dt * 18);
       _smoothCentroid +=
           (env.centroidAt(pos) - _smoothCentroid) * math.min(1, dt * 6);
-      // an onset (this frame louder than the recent average) is a pluck: kick the strings
       final attack = math.max(0.0, target - _smoothRms);
       _kick = math.max(_kick * (1 - dt * 6), attack * 3.2);
     }
-    final chordNow = _song?.barAt(pos)?.chord ?? '';
+    final activeSong = _display ?? _song;
+    final chordNow = activeSong?.barAt(pos)?.chord ?? '';
     if (chordNow.isNotEmpty && chordNow != _lastChord) {
       _lastChord = chordNow;
       _landing.forward(from: 0);
     }
-    final song = _song;
-    if (song != null && _playing && song.bars.isNotEmpty) {
-      final idx = song.bars.indexWhere((b) => pos >= b.start && pos < b.end);
+    if (activeSong != null && _playing && activeSong.bars.isNotEmpty) {
+      final idx = activeSong.bars.indexWhere((b) => pos >= b.start && pos < b.end);
       if (idx >= 0) {
-        final target = idx ~/ SheetPainter.barsPerPageFor(song);
+        final target = idx ~/ SheetPainter.barsPerPageFor(activeSong);
         if (target != _page) {
           _page = target;
           if (_pageCtrl.hasClients) {
@@ -614,16 +767,33 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     if (mounted) setState(() => _position = pos);
   }
 
+  SongAnalysis? _resolveSong() {
+    final base = _display ?? _song;
+    if (base == null) return null;
+    if (_beatsPerBar == 4 && _firstDownbeat == 0) return base;
+    if (identical(_regridSource, base) &&
+        _regridBeats == _beatsPerBar &&
+        _regridDownbeat == _firstDownbeat &&
+        _regridCached != null) {
+      return _regridCached;
+    }
+    final computed = regrid(
+      base,
+      beatsPerBar: _beatsPerBar,
+      firstDownbeat: _firstDownbeat,
+    );
+    _regridSource = base;
+    _regridBeats = _beatsPerBar;
+    _regridDownbeat = _firstDownbeat;
+    _regridCached = computed;
+    return computed;
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = L10n.of(context);
     final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final base = _display ?? _song;
-    final song = base == null
-        ? null
-        : (_beatsPerBar == 4 && _firstDownbeat == 0
-            ? base
-            : regrid(base, beatsPerBar: _beatsPerBar, firstDownbeat: _firstDownbeat));
+    final song = _resolveSong();
     final env = _env;
 
     return Scaffold(
@@ -699,6 +869,22 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
                           pageCtrl: _pageCtrl,
                           page: _page,
                           onPage: (p) => setState(() => _page = p),
+                          onOpenBand: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => BandScreen(
+                                  song: song,
+                                  envelope: env,
+                                  melody: _tab == null
+                                      ? const []
+                                      : [
+                                          for (final n in _tab!.notes)
+                                            (start: n.start, midi: n.midi),
+                                        ],
+                                ),
+                              ),
+                            );
+                          },
                         );
                       },
                     ),
@@ -800,6 +986,7 @@ class _Notebook extends StatelessWidget {
     required this.pageCtrl,
     required this.page,
     required this.onPage,
+    required this.onOpenBand,
   });
 
   final SongAnalysis song;
@@ -856,6 +1043,7 @@ class _Notebook extends StatelessWidget {
   final PageController pageCtrl;
   final int page;
   final void Function(int page) onPage;
+  final VoidCallback onOpenBand;
 
   /// The chord the playhead is on, as the shape to play (capo applied).
   String _chordUnderPlayhead() {
@@ -957,17 +1145,15 @@ class _Notebook extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              // bpm · the key this song is being read in · tempo. The key is a control: tap it to
-              // say which key or maqam the chords should be read against.
+              // bpm · the key this song is being read in · tempo · band parts.
               Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  // the grid: tap the reading to change it, step the first downbeat either way
                   GestureDetector(
                     onTap: onTempo,
                     behavior: HitTestBehavior.opaque,
                     child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: 2),
+                      padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Text(
                           s.sheetBpm(song.bpm.toStringAsFixed(0), gridLabel),
                           style: TextStyle(
@@ -984,7 +1170,7 @@ class _Notebook extends StatelessWidget {
                     onTap: () => onDownbeat(-1),
                     behavior: HitTestBehavior.opaque,
                     child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+                      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
                       child: Text('◀',
                           style: TextStyle(fontSize: 9, color: kInkSoft, height: 1.2)),
                     ),
@@ -993,7 +1179,7 @@ class _Notebook extends StatelessWidget {
                     onTap: () => onDownbeat(1),
                     behavior: HitTestBehavior.opaque,
                     child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+                      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
                       child: Text('▶',
                           style: TextStyle(fontSize: 9, color: kInkSoft, height: 1.2)),
                     ),
@@ -1007,7 +1193,7 @@ class _Notebook extends StatelessWidget {
                     onTap: onKey,
                     behavior: HitTestBehavior.opaque,
                     child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: 2),
+                      padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -1036,6 +1222,29 @@ class _Notebook extends StatelessWidget {
                           fontFamily: 'PlexArabic',
                           fontSize: 11,
                           color: kInkSoft)),
+                  Text(' · ',
+                      style: TextStyle(
+                          fontFamily: 'PlexArabic',
+                          fontSize: 11,
+                          color: kInkSoft)),
+                  GestureDetector(
+                    onTap: onOpenBand,
+                    behavior: HitTestBehavior.opaque,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Text(
+                        s.sheetBand,
+                        style: TextStyle(
+                          fontFamily: 'PlexArabic',
+                          fontSize: 11,
+                          color: kAccent,
+                          decoration: TextDecoration.underline,
+                          decorationStyle: TextDecorationStyle.dotted,
+                          decorationColor: kAccent,
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
               if (gridUnsure)
@@ -1294,6 +1503,31 @@ class _Notebook extends StatelessWidget {
                             fontSize: 9,
                             color: kInkSoft),
                       ),
+                    )
+                  else
+                    Builder(
+                      builder: (context) {
+                        if (song.bars.isEmpty) return const SizedBox.shrink();
+                        final best = suggestCapoFor([
+                          for (final b in song.bars)
+                            for (final p in b.parts) p.chord,
+                        ]);
+                        if (best.capo <= 0) return const SizedBox.shrink();
+                        return GestureDetector(
+                          onTap: () => onCapo(best.capo),
+                          child: Text(
+                            s.sheetBestCapo(best.capo),
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: 'PlexArabic',
+                              fontSize: 9.5,
+                              color: kAccent,
+                              decoration: TextDecoration.underline,
+                              decorationStyle: TextDecorationStyle.dotted,
+                            ),
+                          ),
+                        );
+                      },
                     ),
                 ],
               ),
@@ -1795,7 +2029,7 @@ class SheetPainter extends CustomPainter {
     final ruleY = m.rowH - 18;
     final overrideOn = bars.any((b) => b.degree != null);
     final tabH = tab == null ? 0.0 : _SheetMetrics.tabH;
-    final bandTop = top + barNoH;
+    const bandTop = top + barNoH;
     final bandH = math.max(24.0, ruleY - bandTop - 10 - tabH);
 
     for (var b = 0; b < bars.length; b++) {
