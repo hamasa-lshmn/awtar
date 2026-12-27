@@ -1,6 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
-/// Open-position voicings for the chords the demo uses, plus a few neighbours.
+import '../theory/chord_voicings.dart';
+
+/// Open-position and common voicings for the chords the demo uses, plus a few neighbours.
 /// Values are frets for strings e B G D A E, from the thin string to the thick one;
 /// null means the string is not played.
 const Map<String, List<int?>> kVoiceings = {
@@ -15,7 +19,7 @@ const Map<String, List<int?>> kVoiceings = {
   'A': [0, 2, 2, 2, 0, null],
   'A7': [0, 2, 0, 2, 0, null],
   'F': [1, 1, 2, 3, 3, 1],
-  'Fmaj7': [0, 1, 2, 3, 3, 0],
+  'Fmaj7': [0, 1, 2, 3, null, null],
   'D': [2, 3, 2, 0, null, null],
   'Dm': [1, 3, 2, 0, null, null],
   'D7': [2, 1, 2, 0, null, null],
@@ -28,14 +32,12 @@ const Map<String, List<int?>> kVoiceings = {
   'Gm': [3, 3, 3, 5, 5, 3],
 };
 
+/// Real playable voicing `[e, B, G, D, A, E]` for any chord (all 12 roots, qualities, and slash
+/// chords). Never falls back to C or Cm on unmapped roots like B, F#, C#, Ab, F#m, C#m, or Fm.
 List<int?> voicingFor(String chord) {
-  if (kVoiceings.containsKey(chord)) return kVoiceings[chord]!;
-  // fall back to the same quality on a nearby root rather than showing nothing
-  final quality = chord.replaceAll(RegExp(r'^[A-G][#b]?'), '');
-  for (final entry in kVoiceings.entries) {
-    if (entry.key.endsWith(quality)) return entry.value;
-  }
-  return kVoiceings['C']!;
+  final exact = kVoiceings[chord];
+  if (exact != null) return exact;
+  return voicingForChord(chord);
 }
 
 /// Six strings, a handful of frets, dots that spring from one chord shape to the next.
@@ -117,6 +119,11 @@ class _FretboardPainter extends CustomPainter {
     }
 
     final shape = voicingFor(chord);
+    final fretted = [for (final f in shape) if (f != null && f > 0) f];
+    final maxFret = fretted.isEmpty ? 0 : fretted.reduce(math.max);
+    final minFret = fretted.isEmpty ? 0 : fretted.reduce(math.min);
+    final baseFret = maxFret <= 6 ? 0 : minFret - 1;
+
     final eased = Curves.easeOutCubic.transform(progress.clamp(0.0, 1.0));
     for (var s = 0; s < strings; s++) {
       final fret = shape[s];
@@ -124,7 +131,7 @@ class _FretboardPainter extends CustomPainter {
       final stagger = (s * 0.06).clamp(0.0, 0.3);
       final local = ((eased - stagger) / (1 - stagger)).clamp(0.0, 1.0);
       final y = top + s * stringGap;
-      final targetX = fret == 0 ? left - 7 : left + (fret - 0.5) * fretW;
+      final targetX = fret == 0 ? left - 7 : left + (fret - baseFret - 0.5) * fretW;
       final x = left + (targetX - left) * local;
       final radius = 5.5 * (0.6 + 0.4 * local);
       if (fret == 0) {

@@ -4,18 +4,19 @@ import android.app.Activity
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
-import android.provider.Settings
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 /**
@@ -41,8 +42,22 @@ class MainActivity : FlutterActivity() {
     private val exportChannelName = "awtar/export"
     private val pickRequest = 4711
     private var pendingPick: MethodChannel.Result? = null
-    private val worker = Executors.newSingleThreadExecutor()
+
+    // Separate executors so a long audio decode never stalls state reads/writes or exports.
+    private val decodeWorker = Executors.newSingleThreadExecutor()
+    private val stateWorker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
+
+    companion object {
+        private const val MAX_PICKED_FILES = 10
+        private const val MAX_PICKED_BYTES = 150L * 1024 * 1024 // 150 MB
+    }
+
+    override fun onDestroy() {
+        decodeWorker.shutdownNow()
+        stateWorker.shutdownNow()
+        super.onDestroy()
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -58,12 +73,16 @@ class MainActivity : FlutterActivity() {
                             result.error("no_path", "no file path given", null)
                             return@setMethodCallHandler
                         }
-                        worker.execute {
+                        decodeWorker.execute {
                             try {
                                 val pcm = AudioDecoder.decodeToMono(path, rate)
                                 main.post { result.success(pcm) }
-                            } catch (e: Exception) {
-                                main.post { result.error("decode_failed", e.message ?: "decode failed", null) }
+                            } catch (oom: OutOfMemoryError) {
+                                main.post {
+                                    result.error("out_of_memory", "file is too large for device memory", null)
+                                }
+                            } catch (t: Throwable) {
+                                main.post { result.error("decode_failed", t.message ?: "decode failed", null) }
                             }
                         }
                     }
@@ -73,12 +92,12 @@ class MainActivity : FlutterActivity() {
                             result.error("no_path", "no file path given", null)
                             return@setMethodCallHandler
                         }
-                        worker.execute {
+                        decodeWorker.execute {
                             try {
                                 val info = AudioDecoder.describe(path)
                                 main.post { result.success(info) }
-                            } catch (e: Exception) {
-                                main.post { result.error("describe_failed", e.message ?: "describe failed", null) }
+                            } catch (t: Throwable) {
+                                main.post { result.error("describe_failed", t.message ?: "describe failed", null) }
                             }
                         }
                     }
@@ -106,28 +125,28 @@ class MainActivity : FlutterActivity() {
                     result.error("no_key", "no key given", null)
                     return@setMethodCallHandler
                 }
-                worker.execute {
+                stateWorker.execute {
                     try {
                         val file = File(filesDir, "awtar-state.json")
-                        val json = if (file.exists() && file.length() > 0) JSONObject(file.readText()) else JSONObject()
+                        val json = readStateJson(file)
                         when (call.method) {
                             "load" -> main.post {
                                 result.success(if (json.has(key)) json.getString(key) else null)
                             }
                             "save" -> {
                                 json.put(key, call.argument<String>("value") ?: "")
-                                file.writeText(json.toString())
+                                writeStateAtomically(file, json.toString())
                                 main.post { result.success(true) }
                             }
                             "remove" -> {
                                 json.remove(key)
-                                file.writeText(json.toString())
+                                writeStateAtomically(file, json.toString())
                                 main.post { result.success(true) }
                             }
                             else -> main.post { result.notImplemented() }
                         }
-                    } catch (e: Exception) {
-                        main.post { result.error("state_failed", e.message ?: "state failed", null) }
+                    } catch (t: Throwable) {
+                        main.post { result.error("state_failed", t.message ?: "state failed", null) }
                     }
                 }
             }
@@ -145,15 +164,42 @@ class MainActivity : FlutterActivity() {
                     result.error("no_bytes", "no image bytes given", null)
                     return@setMethodCallHandler
                 }
-                worker.execute {
+                stateWorker.execute {
                     try {
                         val saved = saveFile(bytes, name, mime)
                         main.post { result.success(saved) }
-                    } catch (e: Exception) {
-                        main.post { result.error("export_failed", e.message ?: "could not save the picture", null) }
+                    } catch (oom: OutOfMemoryError) {
+                        main.post {
+                            result.error("out_of_memory", "file is too large to save", null)
+                        }
+                    } catch (t: Throwable) {
+                        main.post { result.error("export_failed", t.message ?: "could not save the file", null) }
                     }
                 }
             }
+    }
+
+    private fun readStateJson(file: File): JSONObject {
+        if (!file.exists() || file.length() == 0L) return JSONObject()
+        return try {
+            JSONObject(file.readText())
+        } catch (_: Exception) {
+            // Recover cleanly if a previous crash left corrupt JSON on disk.
+            try {
+                file.delete()
+            } catch (_: Exception) {
+            }
+            JSONObject()
+        }
+    }
+
+    private fun writeStateAtomically(target: File, content: String) {
+        val tmp = File(target.parentFile, "${target.name}.tmp")
+        tmp.writeText(content)
+        if (!tmp.renameTo(target)) {
+            target.writeText(content)
+            tmp.delete()
+        }
     }
 
     private fun openPicker(result: MethodChannel.Result, mime: String) {
@@ -194,7 +240,7 @@ class MainActivity : FlutterActivity() {
             result?.success(null)
             return
         }
-        worker.execute {
+        decodeWorker.execute {
             try {
                 // The picked name can be anything: Arabic, spaces, dots in the middle. Keep the
                 // original extension at the END of a name we build ourselves, so anything that
@@ -209,11 +255,49 @@ class MainActivity : FlutterActivity() {
                 // named by the file, not by the moment it was picked: the chord corrections and the key
                 // override are stored against the path, so the same file opened again has to land on the
                 // same name or the player's fixes are lost every time he reopens it.
-                val stamp = contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
-                val out = File(cacheDir, "picked-$stamp-$base.$safeExt")
-                contentResolver.openInputStream(uri)?.use { input ->
-                    out.outputStream().use { output -> input.copyTo(output) }
-                } ?: throw IllegalStateException("cannot open the chosen file")
+                val length = try {
+                    contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+                } catch (_: Exception) {
+                    -1L
+                }
+                val out: File
+                if (length >= 0L) {
+                    out = File(cacheDir, "picked-$length-$base.$safeExt")
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        out.outputStream().use { output -> input.copyTo(output) }
+                    } ?: throw IllegalStateException("cannot open the chosen file")
+                } else {
+                    // When the provider does not report a byte length, hash the content while copying
+                    // so distinct files never collide and reopening the same file maps deterministically.
+                    val tmp = File.createTempFile("picked-tmp-", ".$safeExt", cacheDir)
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    try {
+                        contentResolver.openInputStream(uri)?.use { input ->
+                            tmp.outputStream().use { output ->
+                                val buf = ByteArray(16 * 1024)
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n <= 0) break
+                                    digest.update(buf, 0, n)
+                                    output.write(buf, 0, n)
+                                }
+                            }
+                        } ?: throw IllegalStateException("cannot open the chosen file")
+                        val hash = digest.digest().take(6).joinToString("") { "%02x".format(it) }
+                        val target = File(cacheDir, "picked-h$hash-$base.$safeExt")
+                        if (target.exists()) target.delete()
+                        if (!tmp.renameTo(target)) {
+                            tmp.copyTo(target, overwrite = true)
+                            tmp.delete()
+                        }
+                        out = target
+                    } catch (t: Throwable) {
+                        tmp.delete()
+                        throw t
+                    }
+                }
+                out.setLastModified(System.currentTimeMillis())
+                evictPickedCache(out)
                 main.post {
                     result?.success(mapOf(
                         "path" to out.absolutePath,
@@ -221,14 +305,34 @@ class MainActivity : FlutterActivity() {
                         "extension" to safeExt,
                     ))
                 }
-            } catch (e: Exception) {
-                main.post { result?.error("copy_failed", e.message ?: "could not read the file", null) }
+            } catch (oom: OutOfMemoryError) {
+                main.post { result?.error("out_of_memory", "file is too large to read", null) }
+            } catch (t: Throwable) {
+                main.post { result?.error("copy_failed", t.message ?: "could not read the file", null) }
+            }
+        }
+    }
+
+    private fun evictPickedCache(keep: File) {
+        val picked = cacheDir.listFiles { f ->
+            f.isFile && f.name.startsWith("picked-") && f.absolutePath != keep.absolutePath
+        }?.sortedByDescending { it.lastModified() } ?: return
+        var keptCount = 1 // counting `keep`
+        var keptBytes = keep.length()
+        for (file in picked) {
+            val size = file.length()
+            if (keptCount >= MAX_PICKED_FILES || keptBytes + size > MAX_PICKED_BYTES) {
+                file.delete()
+            } else {
+                keptCount++
+                keptBytes += size
             }
         }
     }
 
     /** Writes the file where the player will find it, and says where it went. */
     private fun saveFile(bytes: ByteArray, name: String, mime: String): Map<String, Any?> {
+        val safeName = File(name).name.ifBlank { "awtar" }
         val document = mime == "application/pdf"
         val folder = if (document) "Download/Awtar" else "Pictures/Awtar"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -238,28 +342,36 @@ class MainActivity : FlutterActivity() {
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI
             }
             val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
                 put(MediaStore.MediaColumns.MIME_TYPE, mime)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val uri = contentResolver.insert(collection, values)
                 ?: throw IllegalStateException("could not create the file")
-            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                ?: throw IllegalStateException("could not write the file")
-            values.clear()
-            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-            contentResolver.update(uri, values, null, null)
-            return mapOf("uri" to uri.toString(), "name" to name, "folder" to folder)
+            try {
+                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    ?: throw IllegalStateException("could not write the file")
+                values.clear()
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                contentResolver.update(uri, values, null, null)
+            } catch (t: Throwable) {
+                try {
+                    contentResolver.delete(uri, null, null)
+                } catch (_: Exception) {
+                }
+                throw t
+            }
+            return mapOf("uri" to uri.toString(), "name" to safeName, "folder" to folder)
         }
         val base = getExternalFilesDir(
             if (document) Environment.DIRECTORY_DOWNLOADS else Environment.DIRECTORY_PICTURES
         ) ?: filesDir
         val dir = File(base, "Awtar")
         if (!dir.exists()) dir.mkdirs()
-        val out = File(dir, name)
+        val out = File(dir, safeName)
         out.writeBytes(bytes)
-        return mapOf("uri" to out.absolutePath, "name" to name, "folder" to "Android/data/.../${dir.name}")
+        return mapOf("uri" to out.absolutePath, "name" to safeName, "folder" to "Android/data/.../${dir.name}")
     }
 
     private fun displayName(uri: Uri): String? {

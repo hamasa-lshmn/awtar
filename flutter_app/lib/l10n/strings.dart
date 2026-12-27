@@ -230,10 +230,34 @@ abstract class Strings {
   String earAnswer(String key);
   String earYourAnswer(String picked);
 
+  // ---- home recent songs
+  String get homeRecentSongs;
+
+  // ---- analyse on-device note
+  String get analyseOnDeviceNote;
+
+  // ---- sheet extras
+  String get sheetBand;
+  String sheetBestCapo(int capo);
+  String get sheetCustomChord;
+  String get sheetApplyChord;
+
+  // ---- tuner extras
+  String get tunerTuning;
+  String get tunerMicErrorGeneric;
+
+  // ---- band vocal range
+  String get bandVoiceRange;
+  String get bandVoiceBaritone;
+  String get bandVoiceTenor;
+  String get bandVoiceLow;
+
   // ---- tab from a score
   String get tabTitle;
   String get tabReading;
   String get tabPickFile;
+  String get tabCopy;
+  String get tabCopied;
   String tabScoreLine(String part, int notes);
   String tabSummary(int bars, int notes, int outside);
   String get tabLegend;
@@ -986,6 +1010,34 @@ class StringsAr extends Strings {
   @override
   String earYourAnswer(String picked) => 'جوابك كان $picked';
 
+  @override
+  String get homeRecentSongs => 'آخر التسجيلات اللي حلّلتها';
+  @override
+  String get analyseOnDeviceNote => 'التحليل شغال بالكامل على موبايلك بدون رفع أي ملف.';
+  @override
+  String get sheetBand => 'توزيع الفرقة';
+  @override
+  String sheetBestCapo(int capo) => 'أسهل كابو: $capo';
+  @override
+  String get sheetCustomChord => 'كورد مخصّص';
+  @override
+  String get sheetApplyChord => 'تطبيق';
+  @override
+  String get tunerTuning => 'الضبط';
+  @override
+  String get tunerMicErrorGeneric => 'حصلت مشكلة في قراءة المايك';
+  @override
+  String get bandVoiceRange => 'طبقة الصوت';
+  @override
+  String get bandVoiceBaritone => 'متوسط (باريتون)';
+  @override
+  String get bandVoiceTenor => 'عالي (تينور / مكتوب)';
+  @override
+  String get bandVoiceLow => 'أوكتاف تحت';
+  @override
+  String get tabCopy => 'نسخ التاب';
+  @override
+  String get tabCopied => 'اتنسخ التاب للحافظة';
 }
 
 class StringsEn extends Strings {
@@ -1654,6 +1706,8 @@ class StringsEn extends Strings {
       'حجاز': 'Hijaz',
       'صبا': 'Saba',
       'رست': 'Rast',
+      'راست': 'Rast',
+      'بياتي': 'Bayati',
       'مش مسافة من اللي فوق': 'not an interval from the note above',
     };
     return map[key] ?? key;
@@ -1662,6 +1716,34 @@ class StringsEn extends Strings {
   @override
   String earYourAnswer(String picked) => 'Your answer was $picked';
 
+  @override
+  String get homeRecentSongs => 'Recently analysed recordings';
+  @override
+  String get analyseOnDeviceNote => 'Analysis runs 100% on your phone without uploading any file.';
+  @override
+  String get sheetBand => 'Band parts';
+  @override
+  String sheetBestCapo(int capo) => 'Easiest capo: $capo';
+  @override
+  String get sheetCustomChord => 'Custom chord';
+  @override
+  String get sheetApplyChord => 'Apply';
+  @override
+  String get tunerTuning => 'Tuning';
+  @override
+  String get tunerMicErrorGeneric => 'Could not read from the microphone';
+  @override
+  String get bandVoiceRange => 'Vocal range';
+  @override
+  String get bandVoiceBaritone => 'Baritone (mid)';
+  @override
+  String get bandVoiceTenor => 'Tenor / as written';
+  @override
+  String get bandVoiceLow => 'One octave down';
+  @override
+  String get tabCopy => 'Copy tab';
+  @override
+  String get tabCopied => 'Tab copied to clipboard';
 }
 
 /// The chosen language, held for the whole app and written to the same small JSON file the key

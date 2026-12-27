@@ -174,17 +174,52 @@ void main() {
   </part>
 </score-partwise>''';
 
-    // KNOWN FAILURE: a sixteenth comes back as 0.5 of a beat instead of 0.25, so the score parser
-    // reads the wrong duration for short notes.
-    test('parses a small MusicXML score', skip: 'a sixteenth parses as 0.5 of a beat, should be 0.25', () {
+    test('parses a small MusicXML score (quarter and sixteenth durations)', () {
       final score = parseMusicXml(musicXml);
       expect(score.partName, 'Guitar');
       expect(score.notes.length, 2); // the rest is skipped
       expect(score.bpm, 120);
       expect(score.notes.first.midi, 60);
       expect(score.notes[1].midi, 64);
-      // divisions 2 at 120 BPM: one division is a quarter of a beat
-      expect(score.notes[1].start, closeTo(0.25, 0.001));
+      // divisions = 2 per quarter note at 120 BPM (0.5 s/beat): duration 2 = 1 beat = 0.5 s.
+      expect(score.notes[1].start, closeTo(0.5, 0.001));
+
+      // Sixteenth note check: divisions = 4 -> duration 1 = 0.25 beat = 0.125 s at 120 BPM.
+      const sixteenthXml = '''<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Guitar</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>4</divisions></attributes>
+      <direction><sound tempo="120"/></direction>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note>
+      <note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration></note>
+    </measure>
+  </part>
+</score-partwise>''';
+      final sixteenth = parseMusicXml(sixteenthXml);
+      expect(sixteenth.notes[0].dur, closeTo(0.125, 0.001));
+      expect(sixteenth.notes[1].start, closeTo(0.125, 0.001));
+    });
+
+    test('parses multi-voice MusicXML with <backup> so voices align at beat 0', () {
+      const twoVoiceXml = '''<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Guitar</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>4</divisions></attributes>
+      <direction><sound tempo="120"/></direction>
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice></note>
+      <backup><duration>4</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration><voice>2</voice></note>
+    </measure>
+  </part>
+</score-partwise>''';
+      final score = parseMusicXml(twoVoiceXml);
+      expect(score.notes.length, 2);
+      expect(score.notes[0].start, closeTo(0.0, 0.001));
+      expect(score.notes[1].start, closeTo(0.0, 0.001));
     });
 
     test('a non-MusicXML file is refused in Arabic', () {

@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/strings.dart';
+import '../storage/song_library_store.dart';
+import '../theme/palette.dart';
 import 'about_screen.dart';
 import 'analyse_screen.dart';
 import 'band_screen.dart';
 import 'ear_screen.dart';
 import 'reference_screen.dart';
-import '../l10n/strings.dart';
-import '../theme/palette.dart';
 import 'song_screen.dart';
 import 'tab_screen.dart';
 import 'tuner_screen.dart';
 
-/// The home screen: the four things the app does, the last song analysed, and a small way to try
-/// the example. The demo is no longer the front door.
+/// The home screen: the things the app does, the recordings recently analysed, and a small way to
+/// try the example. The demo is no longer the front door.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
   @override
@@ -20,10 +21,22 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  String? _lastFile;
+  List<SavedSongEntry> _recent = const [];
 
-  void _open(Widget screen) {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+  @override
+  void initState() {
+    super.initState();
+    _loadRecent();
+  }
+
+  Future<void> _loadRecent() async {
+    final list = await SongLibraryStore.loadAll();
+    if (mounted) setState(() => _recent = list);
+  }
+
+  Future<void> _open(Widget screen) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+    await _loadRecent();
   }
 
   @override
@@ -65,10 +78,73 @@ class _HomeScreenState extends State<HomeScreen> {
                 subtitle: s.homeAnalyseSubtitle,
                 icon: Icons.graphic_eq,
                 filled: true,
-                onTap: () => _open(AnalyseScreen(onResult: (r, name) {
-                  if (mounted) setState(() => _lastFile = name);
+                onTap: () => _open(AnalyseScreen(onResult: (_, __) {
+                  _loadRecent();
                 })),
               ),
+              if (_recent.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text(
+                  s.homeRecentSongs,
+                  style: TextStyle(
+                    fontFamily: 'PlexArabic',
+                    fontSize: 11,
+                    color: kInkSoft,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                for (final entry in _recent.take(4))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: InkWell(
+                      onTap: () => _open(
+                        SongScreen(
+                          initialSong: entry.song,
+                          initialEnvelope: entry.envelope,
+                          audioPath: entry.audioPath,
+                          initialTab: entry.tab,
+                          initialTabOffered: entry.tab != null,
+                        ),
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: kRule),
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.history, size: 16, color: kInkSoft),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                entry.song.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: 'PlexArabic',
+                                  fontSize: 13,
+                                  color: kInk,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '${entry.song.bpm.round()} BPM · ${entry.song.key}',
+                              style: TextStyle(
+                                fontFamily: 'TabMono',
+                                fontSize: 10,
+                                color: kInkSoft,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
               const SizedBox(height: 10),
               _Entry(
                 title: s.homeTunerTitle,
@@ -166,6 +242,7 @@ class _Entry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isRtl = L10n.directionOf(context) == TextDirection.rtl;
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -192,7 +269,11 @@ class _Entry extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(Icons.arrow_back_ios_new, size: 12, color: filled ? kPaper : kInkSoft),
+            Icon(
+              isRtl ? Icons.arrow_back_ios_new : Icons.arrow_forward_ios,
+              size: 12,
+              color: filled ? kPaper : kInkSoft,
+            ),
           ],
         ),
       ),

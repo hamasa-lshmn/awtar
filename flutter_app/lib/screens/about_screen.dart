@@ -43,6 +43,26 @@ class AboutScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
+            GestureDetector(
+              onTap: () => showLicensePage(
+                context: context,
+                applicationName: s.appName,
+                applicationVersion: AppInfo.version,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Text(
+                  s.aboutLicence,
+                  style: TextStyle(
+                    fontFamily: 'PlexArabic',
+                    fontSize: 11,
+                    color: kInk,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
             Text(s.homeOffline,
                 style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
           ],

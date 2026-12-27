@@ -1,16 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../audio/chord_synth.dart';
 import '../l10n/strings.dart';
 import '../theory/ear_curriculum.dart';
-import '../theory/keys.dart';
-import '../theory/scales.dart' show noteNamesAr;
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
 /// Ear training in five levels, each one kind of question, answered on the instrument.
@@ -79,6 +77,7 @@ class _Question {
     required this.kind,
     required this.midis,
     required this.answer,
+    this.centsOffsets,
     this.options = const [],
     this.hint,
     this.anchor,
@@ -86,6 +85,8 @@ class _Question {
 
   final _Kind kind;
   final List<int> midis;
+  /// Optional cents offsets from `midis.first` for microtonal maqam playback (e.g. 150c, 350c, 1050c).
+  final List<double>? centsOffsets;
   final String answer;
   final List<String> options;
   /// The line above the neck, built from the strings at paint time: a hint fixed in one language
@@ -191,17 +192,30 @@ class _EarScreenState extends State<EarScreen> {
 
   // ------------------------------------------------------------------ questions
 
+  /// Authentic maqam interval profiles in cents from tonic (matching maqamat.json / MaqamWorld),
+  /// preserving true neutral thirds/seconds/sevenths for Rast (350c, 1050c), Saba (150c, 400c),
+  /// and Bayati (150c) instead of 12-TET piano approximations.
+  static const List<List<double>> _maqamCents = [
+    [0, 200, 300, 500, 700, 800, 1100, 1200], // نهاوند (Nahawand)
+    [0, 100, 400, 500, 700, 800, 1000, 1200], // حجاز (Hijaz)
+    [0, 150, 300, 400, 600, 800, 1000, 1100], // صبا (Saba)
+    [0, 200, 350, 500, 700, 900, 1050, 1200], // رست (Rast — true neutral 3rd & 7th)
+    [0, 150, 300, 500, 700, 800, 1000, 1200], // بياتي (Bayati — true neutral 2nd)
+  ];
+
   _Question _make(_Kind kind) {
     final r = math.Random();
     switch (kind) {
       case _Kind.note:
         const degrees = [0, 2, 4, 5, 7, 9, 11];
-        final midi = 60 + degrees[r.nextInt(degrees.length)];
+        final midi = 52 + degrees[r.nextInt(degrees.length)];
         return _Question(kind: kind, midis: [midi], answer: _notes[midi % 12]);
       case _Kind.interval:
         final keys = _intervals.keys.toList();
         final semis = keys[r.nextInt(keys.length)];
-        final root = 60 + [0, 2, 5, 7][r.nextInt(4)];
+        // Anchor in C3..A3 (48..57) so both anchor and anchor + 12 (up to A4=69) sit comfortably
+        // within the 12-fret guitar neck (E2=40 .. E5=76).
+        final root = 48 + const [0, 2, 4, 5, 7, 9][r.nextInt(6)];
         return _Question(
           kind: kind,
           midis: [root, root + semis],
@@ -210,8 +224,8 @@ class _EarScreenState extends State<EarScreen> {
           hint: (s) => s.earFirstNoteMarked,
         );
       case _Kind.quality:
-        final root = 60 + [0, 2, 3, 5, 7, 9, 10][r.nextInt(7)];
-        final shapes = <List<int>>[
+        final root = 52 + const [0, 2, 3, 5, 7, 9, 10][r.nextInt(7)];
+        const shapes = <List<int>>[
           [0, 4, 7],
           [0, 3, 7],
           [0, 3, 6],
@@ -225,38 +239,36 @@ class _EarScreenState extends State<EarScreen> {
           options: _qualities,
         );
       case _Kind.degree:
-        final keyRoot = 60 + [0, 2, 3, 5, 7, 9, 10][r.nextInt(7)];
-        final major = [0, 2, 4, 5, 7, 9, 11];
-        final degrees = [0, 2, 4, 5, 7, 9, 11];
+        final keyRoot = 52 + const [0, 2, 3, 5, 7, 9, 10][r.nextInt(7)];
+        const major = [0, 2, 4, 5, 7, 9, 11];
         final degree = 1 + r.nextInt(7);
-        final root = keyRoot + degrees[degree - 1];
-        final third = major[(degree - 1 + 2) % 7] + (degree + 1 > 7 ? 12 : 0);
-        final fifth = major[(degree - 1 + 4) % 7] + (degree + 3 > 7 ? 12 : 0);
+        final idx = degree - 1;
+        final rootOffset = major[idx];
+        final thirdOffset = major[(idx + 2) % 7] + (idx + 2 >= 7 ? 12 : 0);
+        final fifthOffset = major[(idx + 4) % 7] + (idx + 4 >= 7 ? 12 : 0);
+        final root = keyRoot + rootOffset;
         return _Question(
           kind: kind,
           midis: [
             root,
-            root + (third - degrees[degree - 1]),
-            root + (fifth - degrees[degree - 1])
+            keyRoot + thirdOffset,
+            keyRoot + fifthOffset,
           ],
           answer: '$degree',
           options: const ['1', '2', '3', '4', '5', '6', '7'],
           hint: (s) => s.earKeyMajor(_notes[keyRoot % 12]),
         );
       case _Kind.maqam:
-        final which = r.nextInt(4);
-        const scales = <List<int>>[
-          [0, 2, 3, 5, 7, 8, 11], // nahawand
-          [0, 1, 4, 5, 7, 8, 11], // hijaz
-          [0, 1, 3, 4, 7, 8, 10], // saba
-          [0, 2, 4, 5, 7, 9, 11], // rast on the piano's equal temperament
-        ];
-        final root = 60 + [0, 2, 5, 7][r.nextInt(4)];
+        final count = math.min(_maqamNames.length, _maqamCents.length);
+        final which = r.nextInt(count);
+        final root = 55 + const [0, 2, 5, 7][r.nextInt(4)];
+        final cents = _maqamCents[which];
         return _Question(
           kind: kind,
-          midis: [for (final s in scales[which]) root + s],
+          midis: [for (final c in cents) root + (c / 100).round()],
+          centsOffsets: cents,
           answer: _maqamNames[which],
-          options: _maqamNames,
+          options: _maqamNames.sublist(0, count),
         );
     }
   }
@@ -290,14 +302,15 @@ class _EarScreenState extends State<EarScreen> {
   }
 
   /// The question on screen, so the next one cannot be the same one again: a question that repeats
-  //// reads as a bug even when the answer was right.
+  /// reads as a bug even when the answer was right.
   String? _lastSig;
 
   /// Where he pressed on the neck, so the tap lands visibly instead of vanishing.
   int? _tapString;
   int? _tapFret;
 
-  String _sig(_Question q) => '${q.kind}:${q.midis.join(",")}:${q.answer}';
+  String _sig(_Question q) =>
+      '${q.kind}:${q.midis.join(",")}:${q.centsOffsets?.join(",") ?? ""}:${q.answer}';
 
   void _next() {
     setState(() {
@@ -323,24 +336,35 @@ class _EarScreenState extends State<EarScreen> {
       await _player.stop();
       if (q.kind == _Kind.note || q.kind == _Kind.interval) {
         for (var i = 0; i < q.midis.length; i++) {
-          if (i > 0)
-            await Future<void>.delayed(const Duration(milliseconds: 800));
-          await _player
-              .play(BytesSource(_pluck(_hz(q.midis[i]), seconds: 1.0)));
+          if (i > 0) {
+            await Future<void>.delayed(const Duration(milliseconds: 750));
+          }
+          if (!mounted) return;
+          await _player.play(
+            BytesSource(ChordSynth.tone(_hz(q.midis[i]), duration: 1.0)),
+          );
         }
       } else if (q.kind == _Kind.maqam) {
-        for (var i = 0; i < q.midis.length; i++) {
-          await _player
-              .play(BytesSource(_pluck(_hz(q.midis[i]), seconds: 0.7)));
-          await Future<void>.delayed(const Duration(milliseconds: 330));
+        final rootMidi = q.midis.first;
+        final cents = q.centsOffsets;
+        final count = cents?.length ?? q.midis.length;
+        for (var i = 0; i < count; i++) {
+          if (!mounted) return;
+          final freq = cents != null
+              ? _hzWithCents(rootMidi, cents[i])
+              : _hz(q.midis[i]);
+          await _player.stop();
+          await _player.play(BytesSource(ChordSynth.tone(freq, duration: 0.72)));
+          await Future<void>.delayed(const Duration(milliseconds: 340));
         }
       } else {
-        // a chord is strummed, not stacked: that is how it is heard on the instrument
-        for (var i = 0; i < q.midis.length; i++) {
-          await _player
-              .play(BytesSource(_pluck(_hz(q.midis[i]), seconds: 1.2)));
-          await Future<void>.delayed(const Duration(milliseconds: 90));
-        }
+        // Mix all chord tones into ONE strummed WAV buffer so notes ring out together instead of
+        // cutting each other off after 90 ms on a single AudioPlayer.
+        await _player.play(
+          BytesSource(
+            ChordSynth.strumPitches(q.midis, duration: 1.5, strumGap: 0.032),
+          ),
+        );
       }
     } catch (_) {
       // a device that refuses audio must not block the question
@@ -350,55 +374,8 @@ class _EarScreenState extends State<EarScreen> {
 
   double _hz(int midi) => 440.0 * math.pow(2, (midi - 69) / 12).toDouble();
 
-  /// A plucked string, not the app's sustained generator: a burst of noise round the loop, a
-  /// lowpass in the feedback, and a decay that dies like a guitar does. Ear training on a
-  /// synthesizer pad teaches the pad; this is the sound he actually plays.
-  Uint8List _pluck(double hz, {double seconds = 1.0, double amp = 0.5}) {
-    const rate = 22050;
-    final n = (seconds * rate).round();
-    final period = math.max(2, (rate / hz).round());
-    final buf = Float64List(n);
-    final rnd = math.Random(11);
-    for (var i = 0; i < period && i < n; i++) {
-      buf[i] = (rnd.nextDouble() * 2 - 1) * 0.6;
-    }
-    for (var i = period; i < n; i++) {
-      final a = buf[i - period];
-      final b = i - period - 1 >= 0 ? buf[i - period - 1] : 0.0;
-      buf[i] = 0.5 * (a + b) * 0.997;
-    }
-    var peak = 1e-9;
-    for (final v in buf) {
-      if (v.abs() > peak) peak = v.abs();
-    }
-    final out = Uint8List(44 + n * 2);
-    void put32(int at, int v) {
-      out[at] = v & 0xff;
-      out[at + 1] = (v >> 8) & 0xff;
-      out[at + 2] = (v >> 16) & 0xff;
-      out[at + 3] = (v >> 24) & 0xff;
-    }
-
-    out.setAll(0, 'RIFF'.codeUnits);
-    put32(4, 36 + n * 2);
-    out.setAll(8, 'WAVE'.codeUnits);
-    out.setAll(12, 'fmt '.codeUnits);
-    put32(16, 16);
-    out[20] = 1;
-    out[22] = 1;
-    put32(24, rate);
-    put32(28, rate * 2);
-    out[32] = 2;
-    out[34] = 16;
-    out.setAll(36, 'data'.codeUnits);
-    put32(40, n * 2);
-    for (var i = 0; i < n; i++) {
-      final v = (buf[i] / peak * amp * 32767).clamp(-32768, 32767).toInt();
-      out[44 + i * 2] = v & 0xff;
-      out[45 + i * 2] = (v >> 8) & 0xff;
-    }
-    return out;
-  }
+  double _hzWithCents(int rootMidi, double cents) =>
+      440.0 * math.pow(2, (rootMidi - 69 + cents / 100.0) / 12.0).toDouble();
 
   // ------------------------------------------------------------------ answers
 
@@ -437,8 +414,8 @@ class _EarScreenState extends State<EarScreen> {
     } else if (q.kind == _Kind.interval) {
       final anchor = q.anchor;
       if (anchor == null) return;
-      final semis = (midi - anchor).abs();
-      _answer(_intervals[semis] ?? earNotAnInterval);
+      final semis = midi - anchor;
+      _answer(semis > 0 ? (_intervals[semis] ?? earNotAnInterval) : earNotAnInterval);
     }
   }
 
@@ -480,8 +457,6 @@ class _EarScreenState extends State<EarScreen> {
       ),
     );
   }
-
-  static String _arabic(int n) => '$n';
 
   Widget _header() {
     final s = L10n.of(context);
@@ -540,9 +515,12 @@ class _EarScreenState extends State<EarScreen> {
                       color: kAccent)),
             ),
           const SizedBox(height: 10),
-          Row(
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              for (var i = 1; i <= 5; i++) ...[
+              for (var i = 1; i <= 5; i++)
                 GestureDetector(
                   onTap: _unlocked(i - 1)
                       ? () => setState(() {
@@ -572,18 +550,18 @@ class _EarScreenState extends State<EarScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
-              ],
-              const Spacer(),
               if (_missed.isNotEmpty)
                 GestureDetector(
                   onTap: () => setState(() => _showReview = !_showReview),
-                  child: Text(
-                      _showReview ? s.earBack : s.earMisses(_missed.length),
-                      style: TextStyle(
-                          fontFamily: 'PlexArabic',
-                          fontSize: 10.5,
-                          color: kAccent)),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                    child: Text(
+                        _showReview ? s.earBack : s.earMisses(_missed.length),
+                        style: TextStyle(
+                            fontFamily: 'PlexArabic',
+                            fontSize: 10.5,
+                            color: kAccent)),
+                  ),
                 ),
             ],
           ),
@@ -703,12 +681,16 @@ class _EarScreenState extends State<EarScreen> {
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTapDown: (d) {
+                        final neckW = math.max(1.0, c.maxWidth - 18.0);
+                        final neckH = math.max(1.0, h - 16.0);
                         final fret =
-                            (d.localPosition.dx / (c.maxWidth - 18) * 13)
+                            (d.localPosition.dx / neckW * 13)
                                 .floor()
                                 .clamp(0, 12);
                         final string =
-                            (d.localPosition.dy / h * 6).floor().clamp(0, 5);
+                            (d.localPosition.dy / (neckH / 5))
+                                .round()
+                                .clamp(0, 5);
                         _answerAtNeck(string, fret);
                       },
                       child: CustomPaint(
@@ -815,8 +797,6 @@ class _EarScreenState extends State<EarScreen> {
   /// answer does not switch to Latin letters in the middle of an Arabic sentence.
   String _answerAr(String value) {
     final i = _notes.indexOf(value);
-    // one name, in the language on screen: the old line printed the Arabic name and the Latin one
-    // side by side, which in English read as "No, it was A# A".
     if (i >= 0) return L10n.of(context).noteNames[i];
     return value;
   }
@@ -827,9 +807,6 @@ class _EarScreenState extends State<EarScreen> {
     final right = _picked == q.answer;
     return Padding(
       padding: const EdgeInsets.fromLTRB(22, 4, 22, 0),
-      // Expanded, not Spacer: a long answer sentence and the Next button used to be laid out on
-      // top of each other, because the Text took whatever width it wanted and the button followed
-      // it. The sentence now takes the room that is left and wraps.
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -864,7 +841,7 @@ class _EarScreenState extends State<EarScreen> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(22, 2, 22, 12),
       child: Text(
-        _unlocked(_level) && _level < 5
+        _level < 5 && !_unlocked(_level)
             ? s.earLevelLocked
             : s.earFooter,
         style: TextStyle(
@@ -899,8 +876,8 @@ class _EarScreenState extends State<EarScreen> {
   }
 }
 
-/// The neck as it is drawn on paper: six strings, five fret spaces, a heavier nut, the fret numbers
-/// along the top, the string names down the side. No boxes.
+/// The neck as it is drawn on paper: six strings, open column + twelve fret spaces, a heavier nut,
+/// the fret numbers along the bottom, the string names down the side. No boxes.
 class _NeckPainter extends CustomPainter {
   _NeckPainter({
     required this.q,
@@ -922,9 +899,10 @@ class _NeckPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     const labelW = 18.0;
-    final width = size.width - labelW;
-    final step = width / 13;
-    final gap = size.height / 5;
+    const bottomPad = 16.0;
+    final width = math.max(1.0, size.width - labelW);
+    final step = width / 13; // col 0 = open string (0), cols 1..12 = frets 1..12
+    final gap = math.max(1.0, size.height - bottomPad) / 5;
 
     final wire = Paint()
       ..strokeWidth = 0.7
@@ -945,26 +923,26 @@ class _NeckPainter extends CustomPainter {
       )..layout();
       label.paint(canvas, Offset(width + 4, y - label.height / 2));
     }
-    for (var f = 0; f <= 13; f++) {
-      final x = f * step;
-      canvas.drawLine(Offset(x, 0), Offset(x, 5 * gap), f == 0 ? nut : wire);
-      if (f > 0 && f <= 12) {
-        final label = TextPainter(
-          text: TextSpan(
-              text: '$f',
-              style: TextStyle(
-                  fontFamily: 'TabMono', fontSize: 8, color: kInkSoft)),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        // the number sits under the fret space it belongs to, so a dot and its number line up
-        label.paint(
-            canvas, Offset((f - 0.5) * step - label.width / 2, 5 * gap + 3));
-      }
+    // Nut sits at col 1 (between open string col 0 and fret 1); fret wires at cols 2..13.
+    for (var col = 1; col <= 13; col++) {
+      final x = col * step;
+      canvas.drawLine(Offset(x, 0), Offset(x, 5 * gap), col == 1 ? nut : wire);
+    }
+    for (var f = 0; f <= 12; f++) {
+      final label = TextPainter(
+        text: TextSpan(
+            text: '$f',
+            style: TextStyle(
+                fontFamily: 'TabMono', fontSize: 8, color: kInkSoft)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      label.paint(
+          canvas, Offset((f + 0.5) * step - label.width / 2, 5 * gap + 3));
     }
 
-    // the position dots a player steers by
+    // the position dots a player steers by (inside fret cells 3, 5, 7, 9, 12)
     for (final f in const [3, 5, 7, 9, 12]) {
-      final x = (f - 0.5) * step;
+      final x = (f + 0.5) * step;
       if (f == 12) {
         canvas.drawCircle(Offset(x, gap * 1.6), 3,
             Paint()..color = kInk.withValues(alpha: 0.25));
@@ -979,23 +957,25 @@ class _NeckPainter extends CustomPainter {
     final target = q.kind == _Kind.note ? q.midis.first : q.midis.last;
     final anchor = q.anchor;
     for (var s = 0; s < 6; s++) {
-      for (var f = 0; f < 12; f++) {
+      for (var f = 0; f <= 12; f++) {
         final midi = _openStrings[s] + f;
         final x = (f + 0.5) * step;
         final y = s * gap;
         if (tapFret != null && tapString == s && f == tapFret) {
-      final x = (f + 0.5) * step;
-      canvas.drawCircle(
-          Offset(x, y),
-          6,
-          Paint()
-            ..color = kAccent
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2);
-    }
-    if (anchor != null && midi == anchor) {
+          canvas.drawCircle(
+              Offset(x, y),
+              6,
+              Paint()
+                ..color = kAccent
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 2);
+        }
+        if (anchor != null && midi == anchor) {
           canvas.drawCircle(Offset(x, y), 5, Paint()..color = kAccent);
-        } else if (answered && midi % 12 == target % 12) {
+        } else if (answered &&
+            (q.kind == _Kind.interval
+                ? midi == target
+                : midi % 12 == target % 12)) {
           canvas.drawCircle(
               Offset(x, y),
               4.5,

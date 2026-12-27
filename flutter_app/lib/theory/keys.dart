@@ -180,8 +180,9 @@ class DetectedKey {
 /// because the sheet prints the segments; renaming only the bar's first chord left the printed
 /// chords reading the analysis' original key while the degrees beside them moved.
 SongAnalysis applyKeyToSong(SongAnalysis song, Mode mode, int root,
-    {bool correct = false}) {
-  final keyed = applyKey([for (final b in song.bars) b.chord], mode, root, correct: correct);
+    {bool correct = false, Strings s = const StringsAr()}) {
+  final keyed = applyKey([for (final b in song.bars) b.chord], mode, root,
+      correct: correct, s: s);
   return song.copyWith(
     key: keyed.label,
     bars: [
@@ -339,7 +340,12 @@ List<String> spellMode(Mode mode, int root) {
     if (diff == 0) {
       out.add(letter);
     } else if (diff == 1) {
-      out.add('$letter#');
+      // B# and E# are C and F on the neck
+      out.add(switch ('$letter#') {
+        'B#' => 'C',
+        'E#' => 'F',
+        final name => name,
+      });
     } else if (diff == 11) {
       // Cb and Fb are correct and unreadable; a guitar player reads B and E
       out.add(switch ('${letter}b') {
@@ -347,9 +353,6 @@ List<String> spellMode(Mode mode, int root) {
         'Fb' => 'E',
         final name => name,
       });
-    } else if (diff == 1 && (letter == 'B' || letter == 'E')) {
-      // B# and E# likewise: they are C and F on the neck
-      out.add(letter == 'B' ? 'C' : 'F');
     } else {
       // not a letter a scale can use (a quarter-tone mode, or a mode that skips a letter):
       // fall back to the plain pitch-class name rather than print a double accidental

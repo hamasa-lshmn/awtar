@@ -15,7 +15,6 @@ import '../print/part_page.dart';
 import '../print/part_sheet.dart';
 import '../storage/image_export.dart';
 import 'pdf_preview_screen.dart';
-import '../widgets/fretboard.dart' show voicingFor;
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
 /// The band: what each player could take from the chart in front of them.
@@ -27,12 +26,16 @@ class BandScreen extends StatefulWidget {
   const BandScreen({
     super.key,
     this.song,
+    this.envelope,
+    this.melody,
     this.openPdfOnStart = false,
     this.debugPdfPage = 0,
     this.holdMelody = false,
   });
 
   final SongAnalysis? song;
+  final Envelope? envelope;
+  final List<({double start, int midi})>? melody;
 
   /// Open the PDF preview as soon as the parts are ready. Only the screenshot start
   /// (AWTAR_START=pdfpreview) sets it.
@@ -85,6 +88,12 @@ class _BandScreenState extends State<BandScreen> {
     super.initState();
     if (widget.song != null) {
       _song = widget.song;
+      _env = widget.envelope;
+      _melody = widget.holdMelody ? null : (widget.melody ?? const []);
+      _melodyLoading = widget.holdMelody;
+      if (widget.openPdfOnStart) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _openPdf());
+      }
     } else {
       _load();
     }
@@ -183,9 +192,6 @@ class _BandScreenState extends State<BandScreen> {
     );
   }
 
-  String _lineText(List<int> notes) =>
-      notes.take(16).map((n) => '${_noteNames[n % 12]}${n ~/ 12 - 1}').join(' ');
-
   String _rangeNote(Strings s, String id,
       ({List<int> notes, int shift, int span, int outside, bool tooWide, int outliers}) fit) {
     final range = id == 'voice' ? _voiceRanges[_voiceRange].$2 : _ranges[id]!;
@@ -215,20 +221,6 @@ class _BandScreenState extends State<BandScreen> {
     ].take(16).toList();
   }
 
-  /// The notes of the line that fall inside these bars, with their octave.
-  String _lineFor(List<Bar> bars) {
-    final melody = _melody;
-    if (melody == null || melody.isEmpty || bars.isEmpty) return '';
-    final start = bars.first.start;
-    final end = bars.last.end;
-    final inside = melody.where((n) => n.start >= start && n.start < end).toList();
-    if (inside.isEmpty) return '';
-    return inside
-        .take(16)
-        .map((n) => '${_noteNames[n.midi % 12]}${n.midi ~/ 12 - 1}')
-        .join(' ');
-  }
-
   /// Eight bars from the chart, which is what a player reads at a time.
   List<Bar> get _window {
     final song = _song;
@@ -236,16 +228,6 @@ class _BandScreenState extends State<BandScreen> {
     final start = _from.clamp(0, song.bars.isEmpty ? 0 : song.bars.length - 1);
     final end = (start + 8).clamp(0, song.bars.length);
     return song.bars.sublist(start, end);
-  }
-
-  String _chordsFor(List<Bar> bars) {
-    final out = <String>[];
-    for (final b in bars) {
-      for (final p in b.parts) {
-        if (out.isEmpty || out.last != p.chord) out.add(p.chord);
-      }
-    }
-    return out.join(' · ');
   }
 
   /// One entry per beat in the window: whether the analysis heard a stroke there, and which way the
@@ -324,11 +306,6 @@ class _BandScreenState extends State<BandScreen> {
             : s.bandVoiceFromTake(_rangeNote(s, 'voice', voiceFit)),
       ),
     ];
-  }
-
-  String _lowestRoot(List<Bar> bars) {
-    if (bars.isEmpty) return '—';
-    return bars.first.parts.first.chord;
   }
 
   @override
@@ -435,6 +412,45 @@ class _BandScreenState extends State<BandScreen> {
                 height: 30,
                 width: double.infinity,
                 child: CustomPaint(painter: _StrokePainter(bars: _window, strokes: strokes)),
+              ),
+            ),
+          if (part.id == 'voice' && !_capturing)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    '${s.bandVoiceRange}:',
+                    style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft),
+                  ),
+                  for (var idx = 0; idx < _voiceRanges.length; idx++)
+                    GestureDetector(
+                      onTap: () => setState(() => _voiceRange = idx),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: _voiceRange == idx ? kAccent : kRule,
+                            width: _voiceRange == idx ? 1.4 : 1,
+                          ),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                        child: Text(
+                          idx == 0
+                              ? s.bandVoiceBaritone
+                              : (idx == 1 ? s.bandVoiceTenor : s.bandVoiceLow),
+                          style: TextStyle(
+                            fontFamily: 'PlexArabic',
+                            fontSize: 9.5,
+                            color: _voiceRange == idx ? kAccent : kInk,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           GestureDetector(

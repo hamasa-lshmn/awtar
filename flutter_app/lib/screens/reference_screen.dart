@@ -1,12 +1,13 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../audio/note_sequence.dart';
-import '../tab/tab.dart' show tunings;
 import '../l10n/strings.dart';
+import '../tab/tab.dart' show tunings;
 import '../theory/scales.dart';
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
@@ -82,7 +83,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
   /// The sounding frequency of a pitch class, in the octave that reads best on the neck.
   double _hz(int pc, {int octave = 4}) {
     final midi = (octave + 1) * 12 + pc;
-    return 440.0 * (1 << 0) * _pow2((midi - 69) / 12);
+    return 440.0 * _pow2((midi - 69) / 12);
   }
 
   double _pow2(double x) => math.pow(2, x).toDouble();
@@ -95,7 +96,13 @@ class _ReferenceScreenState extends State<ReferenceScreen>
       _hz(_root, octave: 5),
       for (final pc in pcs.reversed.skip(1)) _hz(pc),
     ];
+    setState(() {});
     _seq.play(freqs);
+  }
+
+  void _stopSequence() {
+    _seq.stop();
+    if (mounted) setState(() {});
   }
 
   @override
@@ -144,9 +151,11 @@ class _ReferenceScreenState extends State<ReferenceScreen>
               style:
                   TextStyle(fontFamily: 'PlexArabic', color: kInkSoft)));
     }
-    if (_maqamat == null)
+    if (_maqamat == null) {
       return Center(child: CircularProgressIndicator(color: kInk));
+    }
     final chosen = _maqam;
+    final isEn = L10n.langOf(context) == AppLang.en;
     return ListView(
       controller: _maqScroll,
       padding: const EdgeInsets.fromLTRB(22, 10, 22, 40),
@@ -166,9 +175,9 @@ class _ReferenceScreenState extends State<ReferenceScreen>
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
               decoration: BoxDecoration(
-                border: Border(
+                border: BorderDirectional(
                   bottom: BorderSide(color: kRule),
-                  right: BorderSide(
+                  start: BorderSide(
                       color: chosen != null && chosen['id'] == m['id']
                           ? kAccent
                           : Colors.transparent,
@@ -181,13 +190,13 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(m['ar'] as String,
+                        Text((isEn ? m['en'] : m['ar']) as String,
                             style: TextStyle(
                                 fontFamily: 'Amiri',
                                 fontWeight: FontWeight.w700,
                                 fontSize: 22,
                                 color: kInk)),
-                        Text(m['en'] as String,
+                        Text((isEn ? m['ar'] : m['en']) as String,
                             style: TextStyle(
                                 fontFamily: 'PlexArabic',
                                 fontSize: 11,
@@ -219,6 +228,29 @@ class _ReferenceScreenState extends State<ReferenceScreen>
       if (m['id'] == id) return m;
     }
     return null;
+  }
+
+  /// Parses the pitch class (0..11) of a note spelling like `D`, `E♭`, `F♯`, `B♭`.
+  static int _pcFromNoteSpelling(String note) {
+    final trimmed = note.trim();
+    if (trimmed.isEmpty) return 0;
+    final base = switch (trimmed[0].toUpperCase()) {
+      'C' => 0,
+      'D' => 2,
+      'E' => 4,
+      'F' => 5,
+      'G' => 7,
+      'A' => 9,
+      'B' => 11,
+      _ => 0,
+    };
+    var delta = 0;
+    for (final ch in trimmed.substring(1).runes) {
+      final s = String.fromCharCode(ch);
+      if (s == '#' || s == '♯') delta += 1;
+      if (s == 'b' || s == '♭') delta -= 1;
+    }
+    return (base + delta + 12) % 12;
   }
 
   /// A maqam's degrees, with the ones that do not sit on a fret carrying their distance from it in
@@ -256,29 +288,53 @@ class _ReferenceScreenState extends State<ReferenceScreen>
   /// cannot play it and the app should not pretend the nearest fret is the same note.
   Widget _maqamPanel(BuildContext context, Map<String, dynamic> m) {
     final s = L10n.of(context);
+    final isEn = L10n.langOf(context) == AppLang.en;
     final degrees = (m['degrees'] as List).cast<Map<String, dynamic>>();
-    final tonicHz = (degrees.first['hz'] as num).toDouble();
+    final rawPcs = (m['pcs'] as List?)?.map((e) => (e as num).toInt() % 12).toList();
+    final rootPc = (rawPcs != null && rawPcs.isNotEmpty)
+        ? rawPcs.first
+        : _pcFromNoteSpelling('${degrees.first['note']}');
     final pcs = <int>[];
     final quarter = <int>{};
-    for (final d in degrees) {
-      final pc = ((d['semi'] as num).round()) % 12;
+    for (var i = 0; i < degrees.length; i++) {
+      final d = degrees[i];
+      final pc = (rawPcs != null && i < rawPcs.length)
+          ? rawPcs[i]
+          : (rootPc + (d['semi'] as num).round()) % 12;
       pcs.add(pc);
       if ((d['cents'] as num).abs() >= 25) quarter.add(pc);
     }
-    final rootPc = pcs.first;
-    final tonic = L10n.of(context).noteNames[rootPc];
+    final tonicCents = (degrees.first['cents'] as num).toDouble();
+    final baseTonicName = s.noteNames[rootPc];
+    final tonic = tonicCents.abs() >= 25
+        ? '$baseTonicName (${degrees.first['note']} ${tonicCents > 0 ? '+' : ''}${tonicCents.round()}c)'
+        : baseTonicName;
+    final maqamTitle = (isEn ? m['en'] : m['ar']) as String;
+    final maqamSubtitle = (isEn ? m['ar'] : m['en']) as String;
+
+    // Map ascending/descending sequence index back to degree index [0..degrees.length-1].
+    int? litPc;
+    if (_litIndex >= 0 && pcs.isNotEmpty) {
+      if (_litIndex < pcs.length) {
+        litPc = pcs[_litIndex];
+      } else {
+        final rev = pcs.length - 2 - (_litIndex - pcs.length);
+        if (rev >= 0 && rev < pcs.length) litPc = pcs[rev];
+      }
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 16),
-        Text(s.referenceMaqamOf('${m['ar']}', tonic),
+        Text(s.referenceMaqamOf(maqamTitle, tonic),
             style: TextStyle(
                 fontFamily: 'Amiri',
                 fontWeight: FontWeight.w700,
                 fontSize: 24,
                 color: kInk)),
         const SizedBox(height: 2),
-        Text(m['en'] as String,
+        Text(maqamSubtitle,
             style: TextStyle(
                 fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
         const SizedBox(height: 8),
@@ -295,11 +351,11 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                     borderRadius: BorderRadius.circular(3)),
               ),
               child: Text(s.referencePlayMaqam,
-                  style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12)),
+                  style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12)),
             ),
             const SizedBox(width: 8),
             TextButton(
-              onPressed: _seq.playing ? _seq.stop : null,
+              onPressed: _seq.playing ? _stopSequence : null,
               child: Text(s.referenceStop,
                   style: TextStyle(
                       fontFamily: 'PlexArabic', fontSize: 12, color: kAccent)),
@@ -314,11 +370,8 @@ class _ReferenceScreenState extends State<ReferenceScreen>
             for (var i = 0; i < degrees.length - 1; i++)
               GestureDetector(
                 onTap: () {
-                  _litIndex = i;
-                  playOneNote(tonicHz *
-                      _pow2(((degrees[i]['semi'] as num) +
-                              (degrees[i]['cents'] as num) / 100.0) /
-                          12));
+                  setState(() => _litIndex = i);
+                  playOneNote((degrees[i]['hz'] as num).toDouble());
                 },
                 child: Container(
                   padding:
@@ -359,9 +412,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
               tuningId: _tuningId,
               pitchClasses: pcs.take(7).toSet(),
               root: rootPc,
-              litPitchClass: _litIndex >= 0 && _litIndex < pcs.length
-                  ? pcs[_litIndex]
-                  : null,
+              litPitchClass: litPc,
               quarterPitchClasses: quarter,
             ),
           ),
@@ -381,7 +432,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                     border: Border.all(color: _tuningId == t.id ? kInk : kRule),
                     borderRadius: BorderRadius.circular(3),
                   ),
-                  child: Text(t.nameAr,
+                  child: Text(isEn ? t.nameEn : t.nameAr,
                       style: TextStyle(
                           fontFamily: 'PlexArabic',
                           fontSize: 11,
@@ -407,7 +458,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
     for (var i = freqs.length - 2; i >= 0; i--) {
       freqs.add(freqs[i]);
     }
-    _litIndex = -1;
+    setState(() => _litIndex = -1);
     _seq.play(freqs);
   }
 
@@ -428,10 +479,13 @@ class _ReferenceScreenState extends State<ReferenceScreen>
   }
 
   /// The scale's own notes from the chosen root, the way he would say them.
-  String _scaleNotes(Scale s) => spelledNotesAr(s, _root).join(' · ');
+  String _scaleNotes(Scale s, {required bool isEn}) => isEn
+      ? spelledDegrees(s, _root).map((d) => d.$2).join(' · ')
+      : spelledNotesAr(s, _root).join(' · ');
 
   Widget _scalesTab(BuildContext context) {
     final s = L10n.of(context);
+    final isEn = L10n.langOf(context) == AppLang.en;
     final scale = _scale;
     final pcs = scale.pitchClassesFrom(_root);
     final degrees = spelledDegrees(scale, _root);
@@ -443,8 +497,6 @@ class _ReferenceScreenState extends State<ReferenceScreen>
             style: TextStyle(
                 fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
         const SizedBox(height: 6),
-        // Twelve roots on one line: at 390 wide they used to wrap to a second row, which read as
-        // if a note had been printed twice. One scrolling line, in order, no wrap.
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -463,7 +515,10 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                             width: _root == pc ? 1.5 : 1),
                         borderRadius: BorderRadius.circular(3),
                       ),
-                      child: Text('${noteNamesAr[pc]} ${noteNamesEn[pc]}',
+                      child: Text(
+                          isEn
+                              ? noteNamesEn[pc]
+                              : '${noteNamesAr[pc]} ${noteNamesEn[pc]}',
                           style: TextStyle(
                               fontFamily: 'PlexArabic',
                               fontSize: 11,
@@ -494,15 +549,13 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                     width: _scaleId == scaleRow.id ? 1.4 : 1),
                 borderRadius: BorderRadius.circular(3),
               ),
-              // two short lines: the name gives way if it must, the notes never do, and the step
-              // pattern sits beside them the way it is written on paper (ك ك ن ك ك ك ن)
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
                     children: [
                       Flexible(
-                        child: Text(L10n.of(context).modeName(scaleRow.nameAr, scaleRow.nameEn),
+                        child: Text(s.modeName(scaleRow.nameAr, scaleRow.nameEn),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -511,29 +564,31 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                                 fontSize: 18,
                                 color: _scaleId == scaleRow.id ? kInk : kInkSoft)),
                       ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(scaleRow.nameEn,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.left,
-                            style: TextStyle(
-                                fontFamily: 'PlexArabic',
-                                fontSize: 10,
-                                color: kInkSoft)),
-                      ),
+                      if (!isEn) ...[
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(scaleRow.nameEn,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.left,
+                              style: TextStyle(
+                                  fontFamily: 'PlexArabic',
+                                  fontSize: 10,
+                                  color: kInkSoft)),
+                        ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 3),
                   Row(
                     children: [
-                      Text(_scaleNotes(scaleRow),
+                      Text(_scaleNotes(scaleRow, isEn: isEn),
                           style: TextStyle(
                               fontFamily: 'PlexArabic',
                               fontSize: 11,
                               color: kInk)),
                       const Spacer(),
-                      Text(scaleRow.patternAr,
+                      Text(isEn ? scaleRow.patternWh : scaleRow.patternAr,
                           style: TextStyle(
                               fontFamily: 'PlexArabic',
                               fontSize: 10,
@@ -566,11 +621,11 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                     borderRadius: BorderRadius.circular(3)),
               ),
               child: Text(s.referencePlayScale,
-                  style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12)),
+                  style: const TextStyle(fontFamily: 'PlexArabic', fontSize: 12)),
             ),
             const SizedBox(width: 8),
             TextButton(
-              onPressed: _seq.playing ? _seq.stop : null,
+              onPressed: _seq.playing ? _stopSequence : null,
               child: Text(s.referenceStop,
                   style: TextStyle(
                       fontFamily: 'PlexArabic', fontSize: 12, color: kAccent)),
@@ -595,19 +650,18 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                     border: Border.all(color: _litIndex == i ? kAccent : kRule),
                     borderRadius: BorderRadius.circular(3),
                   ),
-                  // the note he would say, and the step that got there, together: "كاملة" on its
-                  // own is a word about intervals, not a note he can play
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text('${degrees[i].$1} ${degrees[i].$2}',
+                      Text(
+                          isEn
+                              ? degrees[i].$2
+                              : '${degrees[i].$1} ${degrees[i].$2}',
                           style: TextStyle(
                               fontFamily: 'PlexArabic',
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                               color: _litIndex == i ? kAccent : kInk)),
-                      // the same meaning as the row's pattern: the step out of this note, so the
-                      // tonic has no step of its own and the last chip has none either
                       if (i < pcs.length - 1) ...[
                         const SizedBox(width: 4),
                         Text(_stepWord(context, scale.steps[i]),
@@ -623,7 +677,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
           ],
         ),
         const SizedBox(height: 2),
-        Text(scale.patternAr,
+        Text(isEn ? scale.patternWh : scale.patternAr,
             style: TextStyle(
                 fontFamily: 'PlexArabic', fontSize: 11.5, color: kInkSoft)),
         const SizedBox(height: 12),
@@ -662,7 +716,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
                         width: _tuningId == t.id ? 1.4 : 1),
                     borderRadius: BorderRadius.circular(3),
                   ),
-                  child: Text(t.nameAr,
+                  child: Text(isEn ? t.nameEn : t.nameAr,
                       style: TextStyle(
                           fontFamily: 'PlexArabic',
                           fontSize: 10,
@@ -672,7 +726,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
           ],
         ),
         const SizedBox(height: 8),
-        Text(scale.note,
+        Text(isEn && scale.noteEn.isNotEmpty ? scale.noteEn : scale.note,
             style: TextStyle(
                 fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
       ],
@@ -680,7 +734,7 @@ class _ReferenceScreenState extends State<ReferenceScreen>
   }
 }
 
-/// A small fretboard: six lines, twelve frets, the scale's notes marked, the root filled in pencil.
+/// A small fretboard: six lines, open column + twelve frets, the scale's notes marked, the root filled in pencil.
 class _ScaleFretboardPainter extends CustomPainter {
   _ScaleFretboardPainter({
     required this.tuningId,
@@ -694,8 +748,8 @@ class _ScaleFretboardPainter extends CustomPainter {
   final int root;
   final int? litPitchClass;
 
-  /// Pitch classes whose maqam degree is not on any fret. Drawn hollow: the fret beside it is the
-  /// nearest thing the instrument has, not the note itself.
+  /// Pitch classes whose maqam degree is not on any fret. Drawn with an outer accent ring: the fret
+  /// beside it is the nearest thing the instrument has, not the note itself.
   final Set<int> quarterPitchClasses;
 
   @override
@@ -703,25 +757,28 @@ class _ScaleFretboardPainter extends CustomPainter {
     final tuning = tunings[tuningId] ?? tunings['guitar']!;
     final strings = tuning.strings;
     const frets = 12;
-    final left = 14.0;
+    const cols = frets + 1; // column 0 = open strings, columns 1..12 = frets 1..12
+    const left = 14.0;
     final right = size.width - 8;
-    final top = 10.0;
+    const top = 10.0;
     final gap = (size.height - 20) / (strings.length - 1);
-    final fretW = (right - left) / frets;
+    final fretW = (right - left) / cols;
 
-    // the neck
+    // the neck (from the nut at left + fretW to fret 12 at right)
     canvas.drawRect(
-      Rect.fromLTRB(left, top - 6, right, top + gap * (strings.length - 1) + 6),
+      Rect.fromLTRB(left + fretW, top - 6, right, top + gap * (strings.length - 1) + 6),
       Paint()..color = kInk.withValues(alpha: 0.03),
     );
-    for (var f = 1; f <= frets; f++) {
-      final x = left + f * fretW;
+    // Nut at column boundary 1 (separating open string column 0 from fret 1), wires at 2..13
+    for (var col = 1; col <= cols; col++) {
+      final x = left + col * fretW;
+      final isNut = col == 1;
       canvas.drawLine(
         Offset(x, top - 6),
         Offset(x, top + gap * (strings.length - 1) + 6),
         Paint()
-          ..strokeWidth = f == 1 ? 2.0 : 0.7
-          ..color = kInk.withValues(alpha: f == 1 ? 0.5 : 0.28),
+          ..strokeWidth = isNut ? 2.2 : 0.7
+          ..color = kInk.withValues(alpha: isNut ? 0.65 : 0.28),
       );
     }
     for (var s = 0; s < strings.length; s++) {
@@ -739,10 +796,12 @@ class _ScaleFretboardPainter extends CustomPainter {
       for (var f = 0; f <= frets; f++) {
         final pc = (strings[s] + f) % 12;
         if (!pitchClasses.contains(pc)) continue;
-        final x = f == 0 ? left + fretW * 0.5 : left + f * fretW - fretW / 2;
+        // f == 0 sits at center of open-string column 0; f == 1..12 sits inside fret cell f.
+        final x = left + (f + 0.5) * fretW;
         final y = top + s * gap;
         final isRoot = pc == root;
         final isLit = litPitchClass != null && pc == litPitchClass;
+        final isQuarter = quarterPitchClasses.contains(pc);
         if (isLit) {
           canvas.drawCircle(Offset(x, y), 8.4,
               Paint()..color = kAccent.withValues(alpha: 0.18));
@@ -751,14 +810,16 @@ class _ScaleFretboardPainter extends CustomPainter {
           Offset(x, y),
           isRoot ? 5.2 : 3.4,
           Paint()
+            ..style = isQuarter && !isRoot ? PaintingStyle.stroke : PaintingStyle.fill
+            ..strokeWidth = 1.4
             ..color = isRoot
                 ? kAccent
-                : (isLit ? kAccent : kInk.withValues(alpha: 0.55)),
+                : (isLit || isQuarter ? kAccent : kInk.withValues(alpha: 0.55)),
         );
-        if (quarterPitchClasses.contains(pc) && !isRoot) {
+        if (isQuarter) {
           canvas.drawCircle(
             Offset(x, y),
-            6.6,
+            isRoot ? 9.2 : 6.6,
             Paint()
               ..style = PaintingStyle.stroke
               ..strokeWidth = 1.0
@@ -784,6 +845,6 @@ class _ScaleFretboardPainter extends CustomPainter {
       old.tuningId != tuningId ||
       old.root != root ||
       old.litPitchClass != litPitchClass ||
-      old.quarterPitchClasses.length != quarterPitchClasses.length ||
-      old.pitchClasses.length != pitchClasses.length;
+      !setEquals(old.quarterPitchClasses, quarterPitchClasses) ||
+      !setEquals(old.pitchClasses, pitchClasses);
 }

@@ -209,6 +209,20 @@ List<String> _all(Strings s) => [
       s.settingsLanguage,
       s.settingsArabic,
       s.settingsEnglish,
+      s.homeRecentSongs,
+      s.analyseOnDeviceNote,
+      s.sheetBand,
+      s.sheetBestCapo(2),
+      s.sheetCustomChord,
+      s.sheetApplyChord,
+      s.tunerTuning,
+      s.tunerMicErrorGeneric,
+      s.bandVoiceRange,
+      s.bandVoiceBaritone,
+      s.bandVoiceTenor,
+      s.bandVoiceLow,
+      s.tabCopy,
+      s.tabCopied,
     ];
 
 void main() {
@@ -227,7 +241,7 @@ void main() {
   test('both languages answer every string', () {
     for (final s in <Strings>[const StringsAr(), const StringsEn()]) {
       final all = _all(s);
-      expect(all.length, 183);
+      expect(all.length, 197);
       for (final value in all) {
         expect(value.trim(), isNotEmpty, reason: s.runtimeType.toString());
       }

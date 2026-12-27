@@ -17,6 +17,7 @@ class Scale {
     required this.nameEn,
     required this.steps,
     required this.note,
+    this.noteEn = '',
   });
 
   final String id;
@@ -26,6 +27,7 @@ class Scale {
   /// Semitone steps between consecutive degrees, seven of them, summing to 12.
   final List<int> steps;
   final String note;
+  final String noteEn;
 
   /// The pitch classes of the scale from a given root, in order.
   List<int> pitchClassesFrom(int root) {
@@ -52,17 +54,94 @@ List<int> _rotate(List<int> pattern, int by) => [
     ];
 
 final scales = <Scale>[
-  Scale(id: 'major', nameAr: 'ماچور', nameEn: 'Major (Ionian)', steps: _major, note: 'أساس كل السكيلز'),
-  Scale(id: 'ionian', nameAr: 'أيونيان', nameEn: 'Ionian', steps: _rotate(_major, 0), note: 'نفس الماچور'),
-  Scale(id: 'dorian', nameAr: 'دوريان', nameEn: 'Dorian', steps: _rotate(_major, 1), note: 'ماينور بسينسة كبيرة'),
-  Scale(id: 'phrygian', nameAr: 'فريجيان', nameEn: 'Phrygian', steps: _rotate(_major, 2), note: 'الدرجة التانية نص-درجة — طابع شرقي'),
-  Scale(id: 'lydian', nameAr: 'ليديان', nameEn: 'Lydian', steps: _rotate(_major, 3), note: 'الرابعة كبيرة'),
-  Scale(id: 'mixolydian', nameAr: 'ميكسوليديان', nameEn: 'Mixolydian', steps: _rotate(_major, 4), note: 'ماچور بسينسة صغيرة'),
-  Scale(id: 'aeolian', nameAr: 'إيوليان', nameEn: 'Aeolian (natural minor)', steps: _rotate(_major, 5), note: 'الماينور الطبيعي'),
-  Scale(id: 'locrian', nameAr: 'لوكريان', nameEn: 'Locrian', steps: _rotate(_major, 6), note: 'الخامسة ناقصة'),
-  Scale(id: 'minor', nameAr: 'ماينور طبيعي', nameEn: 'Natural minor', steps: [2, 1, 2, 2, 1, 2, 2], note: 'نفس الإيوليان'),
-  Scale(id: 'harmonic', nameAr: 'ماينور هارمونيك', nameEn: 'Harmonic minor', steps: [2, 1, 2, 2, 1, 3, 1], note: 'السبعة مرفوعة — طابع شرقي'),
-  Scale(id: 'melodic', nameAr: 'ماينور ميلوديك', nameEn: 'Melodic minor', steps: [2, 1, 2, 2, 2, 2, 1], note: 'الستة والسبعة مرفوعين طالع'),
+  const Scale(
+    id: 'major',
+    nameAr: 'ماچور',
+    nameEn: 'Major (Ionian)',
+    steps: _major,
+    note: 'أساس كل السكيلز',
+    noteEn: 'The basis of all modes',
+  ),
+  Scale(
+    id: 'ionian',
+    nameAr: 'أيونيان',
+    nameEn: 'Ionian',
+    steps: _rotate(_major, 0),
+    note: 'نفس الماچور',
+    noteEn: 'Same as major',
+  ),
+  Scale(
+    id: 'dorian',
+    nameAr: 'دوريان',
+    nameEn: 'Dorian',
+    steps: _rotate(_major, 1),
+    note: 'ماينور بسادسة كبيرة',
+    noteEn: 'Minor with a major sixth',
+  ),
+  Scale(
+    id: 'phrygian',
+    nameAr: 'فريجيان',
+    nameEn: 'Phrygian',
+    steps: _rotate(_major, 2),
+    note: 'الدرجة التانية نص-درجة — طابع شرقي',
+    noteEn: 'Minor second degree — Eastern character',
+  ),
+  Scale(
+    id: 'lydian',
+    nameAr: 'ليديان',
+    nameEn: 'Lydian',
+    steps: _rotate(_major, 3),
+    note: 'رابعة زائدة',
+    noteEn: 'Major with an augmented fourth',
+  ),
+  Scale(
+    id: 'mixolydian',
+    nameAr: 'ميكسوليديان',
+    nameEn: 'Mixolydian',
+    steps: _rotate(_major, 4),
+    note: 'ماچور بسابعة صغيرة',
+    noteEn: 'Major with a minor seventh',
+  ),
+  Scale(
+    id: 'aeolian',
+    nameAr: 'إيوليان',
+    nameEn: 'Aeolian (natural minor)',
+    steps: _rotate(_major, 5),
+    note: 'الماينور الطبيعي',
+    noteEn: 'Natural minor',
+  ),
+  Scale(
+    id: 'locrian',
+    nameAr: 'لوكريان',
+    nameEn: 'Locrian',
+    steps: _rotate(_major, 6),
+    note: 'الخامسة ناقصة',
+    noteEn: 'Diminished fifth',
+  ),
+  const Scale(
+    id: 'minor',
+    nameAr: 'ماينور طبيعي',
+    nameEn: 'Natural minor',
+    steps: [2, 1, 2, 2, 1, 2, 2],
+    note: 'نفس الإيوليان',
+    noteEn: 'Same as Aeolian',
+  ),
+  const Scale(
+    id: 'harmonic',
+    nameAr: 'ماينور هارمونيك',
+    nameEn: 'Harmonic minor',
+    steps: [2, 1, 2, 2, 1, 3, 1],
+    note: 'السبعة مرفوعة — طابع شرقي',
+    noteEn: 'Raised seventh — Eastern character',
+  ),
+  const Scale(
+    id: 'melodic',
+    nameAr: 'ماينور ميلوديك',
+    nameEn: 'Melodic minor',
+    steps: [2, 1, 2, 2, 2, 2, 1],
+    note: 'الستة والسبعة مرفوعين طالع',
+    noteEn: 'Raised sixth and seventh ascending',
+  ),
 ];
 
 /// The twelve note names in Arabic, as the app shows them.

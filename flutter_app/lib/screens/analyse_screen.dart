@@ -11,6 +11,7 @@ import '../analysis/pipeline.dart';
 import '../analysis/platform_audio.dart';
 import '../analysis/to_song.dart';
 import '../models/melody_tab.dart';
+import '../storage/song_library_store.dart';
 import 'song_screen.dart';
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
@@ -206,9 +207,21 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
     final completer = Completer<AnalysisResult?>();
     Map<String, dynamic>? tabJson;
     port.listen((message) {
-      if (message is Map && message['result'] != null) {
-        completer.complete(message['result'] as AnalysisResult);
-        tabJson = (message['tab'] as Map?)?.cast<String, dynamic>();
+      if (message is Map) {
+        if (message['stage'] == 'chords' && mounted && _stage == _Stage.analysing) {
+          setState(() {
+            _detail = (s) => s.analyseChords;
+            _progress = 0.65;
+          });
+        } else if (message['stage'] == 'tab' && mounted && _stage == _Stage.analysing) {
+          setState(() {
+            _detail = (s) => s.analyseKeySections;
+            _progress = 0.85;
+          });
+        } else if (message['result'] != null) {
+          completer.complete(message['result'] as AnalysisResult);
+          tabJson = (message['tab'] as Map?)?.cast<String, dynamic>();
+        }
       } else if (message is String && message == 'done') {
         if (!completer.isCompleted) completer.complete(null);
       }
@@ -223,20 +236,6 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
       _failText((s) => s.analyseCannotStart, (s) => s.analyseRestartHint);
       return;
     }
-
-    // name the later stages while the isolate works, so the user sees progress rather than a spinner
-    Timer(const Duration(milliseconds: 900), () {
-      if (mounted && _stage == _Stage.analysing)
-        setState(() => _detail = (s) => s.analyseChords);
-    });
-    Timer(const Duration(milliseconds: 2200), () {
-      if (mounted && _stage == _Stage.analysing) {
-        setState(() {
-          _detail = (s) => s.analyseKeySections;
-          _progress = 0.8;
-        });
-      }
-    });
 
     final result = await completer.future;
     _stopClock();
@@ -257,21 +256,29 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
       _result = result;
       _detail = (s) => s.analyseDone(_elapsed);
     });
-    widget.onResult?.call(result, _fileName ?? '');
 
-    // the result is playable, not a printed list: open the sheet on the file that was analysed
     final title = (_fileName ?? L10n.of(context).analyseSongDefault).replaceAll(
         RegExp(r'\.(mp3|m4a|wav|ogg|opus|flac|aac)$', caseSensitive: false),
         '');
+    final song = toSongAnalysis(result, title: title);
+    final env = toEnvelope(result);
+    final tab = tabJson == null ? null : MelodyTab.fromJson(tabJson!);
+    await SongLibraryStore.saveEntry(
+      song: song,
+      envelope: env,
+      audioPath: _pickedPath,
+      tab: tab,
+    );
+    widget.onResult?.call(result, _fileName ?? '');
+
     if (mounted) {
       Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => SongScreen(
-          initialSong: toSongAnalysis(result, title: title),
-          initialEnvelope: toEnvelope(result),
+          initialSong: song,
+          initialEnvelope: env,
           audioPath: _pickedPath,
-          // the tab the same pass read off the audio, or the reading that says there is no line
-          initialTab: tabJson == null ? null : MelodyTab.fromJson(tabJson!),
-          initialTabOffered: tabJson != null,
+          initialTab: tab,
+          initialTabOffered: tab != null,
         ),
       ));
     }
@@ -286,8 +293,9 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
     for (var i = 0; i < moved.length; i++) {
       pcm[i] = moved[i];
     }
-    // the analysis and the tab, in the one function the screenshot start runs too
+    send.send({'stage': 'chords'});
     final out = analyseWithTab(pcm);
+    send.send({'stage': 'tab'});
     send.send({'result': out.result, 'tab': out.tab});
     send.send('done');
   }
@@ -303,7 +311,6 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
       _stage = _Stage.failed;
       _errorTitle = title;
       _errorHint = hint;
-      // the line above the card must not still be the idle prompt: the file was read and refused
       _detail = (s) => s.analyseStopped;
       _progress = 0;
     });
@@ -377,7 +384,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
           elevation: 0,
           foregroundColor: kInk,
           title: Text(s.analyseTitle,
-              style: TextStyle(
+              style: const TextStyle(
                   fontFamily: 'Amiri',
                   fontWeight: FontWeight.w700,
                   fontSize: 22)),
@@ -402,6 +409,12 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                         fontFamily: 'PlexArabic',
                         fontSize: 12,
                         color: kInkSoft)),
+                const SizedBox(height: 4),
+                Text(s.analyseOnDeviceNote,
+                    style: TextStyle(
+                        fontFamily: 'PlexArabic',
+                        fontSize: 10.5,
+                        color: kInkSoft.withValues(alpha: 0.8))),
                 const SizedBox(height: 10),
                 if (_busy) ...[
                   LinearProgressIndicator(
@@ -425,9 +438,7 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                   ),
                 ],
                 const SizedBox(height: 12),
-                if (!_busy &&
-                    _stage != _Stage.failed &&
-                    _stage != _Stage.cancelled)
+                if (!_busy && _stage != _Stage.failed)
                   OutlinedButton(
                     onPressed: _pick,
                     style: OutlinedButton.styleFrom(
@@ -438,8 +449,8 @@ class _AnalyseScreenState extends State<AnalyseScreen> {
                           borderRadius: BorderRadius.circular(3)),
                     ),
                     child: Text(s.analysePickButton,
-                        style:
-                            TextStyle(fontFamily: 'PlexArabic', fontSize: 14)),
+                        style: const TextStyle(
+                            fontFamily: 'PlexArabic', fontSize: 14)),
                   ),
                 if (_stage == _Stage.failed) ...[
                   const SizedBox(height: 18),

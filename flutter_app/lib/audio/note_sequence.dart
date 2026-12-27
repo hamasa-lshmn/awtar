@@ -13,32 +13,39 @@ class NoteSequencePlayer {
 
   final AudioPlayer _player = AudioPlayer();
   Timer? _timer;
+  bool _playing = false;
   bool _stopped = false;
   bool _disposed = false;
 
-  bool get playing => _timer != null;
+  bool get playing => _playing;
 
   /// [frequencies] in hertz, [msPerNote] per note. Ascending then descending is the caller's job.
   Future<void> play(List<double> frequencies, {int msPerNote = 420}) async {
     stop();
     _stopped = false;
+    _playing = true;
     for (var i = 0; i < frequencies.length; i++) {
       if (_stopped) return;
       onIndex(i);
       try {
         await _player.stop();
-        await _player.play(BytesSource(ChordSynth.tone(frequencies[i], duration: msPerNote / 1000 * 1.4)), volume: 0.85);
+        await _player.play(
+          BytesSource(ChordSynth.tone(frequencies[i], duration: msPerNote / 1000 * 1.4)),
+          volume: 0.85,
+        );
       } catch (_) {
         // a device that refuses audio must not stop the sequence
       }
       await Future<void>.delayed(Duration(milliseconds: msPerNote));
     }
-    if (!_stopped) onIndex(-1);
+    _playing = false;
+    if (!_stopped && !_disposed) onIndex(-1);
     _timer = null;
   }
 
   void stop() {
     _stopped = true;
+    _playing = false;
     _timer?.cancel();
     _timer = null;
     _player.stop();

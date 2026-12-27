@@ -8,16 +8,13 @@ import 'package:flutter/services.dart' show MethodChannel;
 import 'package:record/record.dart';
 
 import '../audio/chord_synth.dart';
-import '../l10n/strings.dart';
 import '../audio/pitch_window.dart';
+import '../l10n/strings.dart';
+import '../tab/tab.dart' show tunings;
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
-/// The tuner: the phone microphone, a real pitch estimate, and the six open strings.
-///
-/// Pitch comes from a normalised autocorrelation over a 4096-sample window (about 93 ms at
-/// 44.1 kHz): find the first strong period in the 70–400 Hz range, refine it, and report the
-/// nearest note plus the error in cents. Nothing here is a demo value: if the microphone is
-/// silent or refused, the tuner says so.
+/// The tuner: the phone microphone, a real pitch estimate, and open strings for guitar, Drop D,
+/// bass, and oud.
 class TunerScreen extends StatefulWidget {
   const TunerScreen({super.key, this.debugHz});
 
@@ -31,14 +28,16 @@ class TunerScreen extends StatefulWidget {
 class _TunerScreenState extends State<TunerScreen> {
   static const _noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
-  static const _strings = [
-    ('E2', 40),
-    ('A2', 45),
-    ('D3', 50),
-    ('G3', 55),
-    ('B3', 59),
-    ('E4', 64),
-  ];
+  String _tuningId = 'guitar';
+
+  List<(String, int)> get _strings {
+    final t = tunings[_tuningId] ?? tunings['guitar']!;
+    // tunings[id].strings are thin-to-thick; reverse so low strings sit left-to-right like E2..E4.
+    final midis = t.strings.reversed.toList();
+    return [
+      for (final m in midis) ('${_noteNames[m % 12]}${m ~/ 12 - 1}', m),
+    ];
+  }
 
   final AudioRecorder _recorder = AudioRecorder();
   final AudioPlayer _tone = AudioPlayer();
@@ -75,10 +74,11 @@ class _TunerScreenState extends State<TunerScreen> {
       _note = '${_noteNames[midi % 12]}${midi ~/ 12 - 1}';
       final exact = 440 * math.pow(2, (midi - 69) / 12);
       _cents = (1200 * (math.log(hz / exact) / math.ln2)).round();
+      final strings = _strings;
       var best = -1;
       var bestDiff = 1e9.toDouble();
-      for (var i = 0; i < _strings.length; i++) {
-        final d = (midi - _strings[i].$2).abs().toDouble();
+      for (var i = 0; i < strings.length; i++) {
+        final d = (midi - strings[i].$2).abs().toDouble();
         if (d < bestDiff) {
           bestDiff = d;
           best = i;
@@ -88,8 +88,6 @@ class _TunerScreenState extends State<TunerScreen> {
       _level = 0.62;
       return;
     }
-    // the microphone is asked for when he opens the tuner, not after a second tap: the OS prompt
-    // is the first thing this screen needs, and a silent screen reads as a broken app
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _start();
     });
@@ -236,20 +234,63 @@ class _TunerScreenState extends State<TunerScreen> {
               const SizedBox(height: 6),
               Text(_statusText(s),
                   style: TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
-              const SizedBox(height: 18),
+              const SizedBox(height: 10),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    Text(
+                      '${s.tunerTuning}: ',
+                      style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft),
+                    ),
+                    const SizedBox(width: 4),
+                    for (final t in tunings.values)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 6),
+                        child: GestureDetector(
+                          onTap: () => setState(() {
+                            _tuningId = t.id;
+                            _nearestString = -1;
+                          }),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: _tuningId == t.id ? kAccent : kRule,
+                                width: _tuningId == t.id ? 1.5 : 1,
+                              ),
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                            child: Text(
+                              L10n.langOf(context) == AppLang.ar ? t.nameAr : t.nameEn,
+                              style: TextStyle(
+                                fontFamily: 'PlexArabic',
+                                fontSize: 10.5,
+                                color: _tuningId == t.id ? kAccent : kInk,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
               Expanded(
                 child: _TunerInstrument(
-                note: _note,
-                hz: hz,
-                cents: _cents,
-                active: hz != null,
-                level: _level,
-              ),
+                  note: _note,
+                  hz: hz,
+                  cents: _cents,
+                  active: hz != null,
+                  level: _level,
+                ),
               ),
               const SizedBox(height: 10),
-              // the six open strings: tap to hear the reference
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              // the open strings of the selected tuning: tap to hear the reference
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 6,
+                runSpacing: 6,
                 children: [
                   for (var i = 0; i < _strings.length; i++)
                     GestureDetector(
@@ -383,7 +424,7 @@ class _InstrumentPainter extends CustomPainter {
 
     const levelTop = 8.0;
     canvas.drawLine(
-      Offset(0, levelTop),
+      const Offset(0, levelTop),
       Offset(size.width, levelTop),
       Paint()
         ..strokeWidth = 3
@@ -391,7 +432,7 @@ class _InstrumentPainter extends CustomPainter {
     );
     if (active) {
       canvas.drawLine(
-        Offset(0, levelTop),
+        const Offset(0, levelTop),
         Offset(size.width * level.clamp(0.0, 1.0), levelTop),
         Paint()
           ..strokeWidth = 3

@@ -28,7 +28,7 @@ const earIntervals = <int, String>{
 const earQualities = <String>['كبير', 'صغير', 'ناقص', 'زائد'];
 
 /// The maqamat the last level asks about.
-const earMaqamat = <String>['نهاوند', 'حجاز', 'صبا', 'رست'];
+const earMaqamat = <String>['نهاوند', 'حجاز', 'صبا', 'رست', 'بياتي'];
 
 /// The answer for a press that is not an interval above the marked note.
 const earNotAnInterval = 'مش مسافة من اللي فوق';

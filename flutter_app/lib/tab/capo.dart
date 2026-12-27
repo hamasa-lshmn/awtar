@@ -9,6 +9,8 @@ import 'dart:math' as math;
 
 const _sharpNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const _flatNames = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+const _guitarMajorNames = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const _guitarMinorNames = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B'];
 
 /// Shapes that can be played open, with no barre, in first position.
 const openShapeNames = {
@@ -29,27 +31,44 @@ int pitchClassOf(String chord) {
   return flat >= 0 ? flat : 0;
 }
 
-String qualityOf(String chord) => chord.replaceFirst(RegExp(r'^[A-G][#b]?'), '');
+String qualityOf(String chord) =>
+    chord.split('/').first.replaceFirst(RegExp(r'^[A-G][#b]?'), '');
 
 /// The shape to finger for [chord] with a capo at [capo] frets: the same sounding chord, written as
-/// a shape that many semitones lower.
+/// a shape that many semitones lower. Slash bass notes are transposed alongside the root.
 String shapeFor(String chord, int capo) {
   if (capo == 0) return chord;
-  final pc = (pitchClassOf(chord) - capo + 120) % 12;
-  final quality = qualityOf(chord);
-  // prefer the spelling a guitarist would actually read
-  final name = _sharpNames[pc];
-  final flat = _flatNames[pc];
-  final candidates = ['$name$quality', '$flat$quality'];
-  for (final c in candidates) {
-    if (openShapeNames.contains(c)) return c;
+  final slashIdx = chord.indexOf('/');
+  final base = slashIdx >= 0 ? chord.substring(0, slashIdx) : chord;
+  final bass = slashIdx >= 0 ? chord.substring(slashIdx + 1) : null;
+
+  final pc = (pitchClassOf(base) - capo + 120) % 12;
+  final quality = qualityOf(base);
+  final isMinor = quality.startsWith('m') && !quality.startsWith('maj');
+
+  // Prefer an open-shape spelling first, then the spelling a guitarist reads naturally.
+  final sharp = '${_sharpNames[pc]}$quality';
+  final flat = '${_flatNames[pc]}$quality';
+  String transposedBase;
+  if (openShapeNames.contains(sharp)) {
+    transposedBase = sharp;
+  } else if (openShapeNames.contains(flat)) {
+    transposedBase = flat;
+  } else {
+    final preferred = isMinor ? _guitarMinorNames[pc] : _guitarMajorNames[pc];
+    transposedBase = '$preferred$quality';
   }
-  return candidates.first;
+
+  if (bass == null || bass.isEmpty) return transposedBase;
+  final bassPc = (pitchClassOf(bass) - capo + 120) % 12;
+  final bassName = isMinor ? _guitarMinorNames[bassPc] : _guitarMajorNames[bassPc];
+  return '$transposedBase/$bassName';
 }
 
 bool needsBarre(String chord) {
-  if (barreShapeNames.contains(chord)) return true;
-  return !openShapeNames.contains(chord);
+  final base = chord.split('/').first;
+  if (barreShapeNames.contains(base)) return true;
+  return !openShapeNames.contains(base);
 }
 
 class CapoSuggestion {
@@ -95,12 +114,13 @@ CapoSuggestion suggestCapoFor(List<String> chords) {
 }
 
 /// Fret numbers for the tab, measured from the capo: the tab says "3" when the finger is three
-/// frets above the capo, which is what a player reads.
+/// frets above the capo, which is what a player reads. A fret behind the capo (including an open
+/// string at fret 0 when capo > 0) cannot be played and maps to null rather than colliding with the
+/// capoed fret 0.
 List<int?> fretsAboveCapo(List<int?> frets, int capo) {
   if (capo == 0) return frets;
   return frets.map((f) {
     if (f == null) return null;
-    if (f == 0) return 0; // open string stays open, the capo does the transposing
     final above = f - capo;
     return above < 0 ? null : above;
   }).toList();

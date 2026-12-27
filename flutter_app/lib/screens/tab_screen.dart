@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import '../analysis/platform_audio.dart';
 import '../l10n/strings.dart';
@@ -164,8 +165,32 @@ class _TabScreenState extends State<TabScreen> {
             ),
             const SizedBox(height: 16),
             if (tab != null) ...[
-              Text(s.tabSummary(tab.bars, tab.noteCount, tab.unplaced.length),
-                  style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      s.tabSummary(tab.bars, tab.noteCount, tab.unplaced.length),
+                      style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(
+                        ClipboardData(text: tablib.renderTabText(tab)),
+                      );
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(s.tabCopied)),
+                      );
+                    },
+                    icon: Icon(Icons.copy_outlined, size: 14, color: kInk),
+                    label: Text(
+                      s.tabCopy,
+                      style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInk),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(10),
@@ -174,10 +199,10 @@ class _TabScreenState extends State<TabScreen> {
                 child: Directionality(
                   textDirection: TextDirection.ltr,
                   child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Text(
-                    tablib.renderTabText(tab),
-                    style: TextStyle(fontFamily: 'TabMono', fontSize: 10, height: 1.45, color: kInk),
+                    scrollDirection: Axis.horizontal,
+                    child: SelectableText(
+                      tablib.renderTabText(tab),
+                      style: TextStyle(fontFamily: 'TabMono', fontSize: 10, height: 1.45, color: kInk),
                     ),
                   ),
                 ),

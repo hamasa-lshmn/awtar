@@ -31,7 +31,8 @@ void main() {
     test('tabs onto the guitar and reports what does not fit', () {
       final score = load('schubert_das_wandern.musicxml');
       final tab = buildTab(score.notes, 'guitar', bpm: score.bpm);
-      expect(tab.bars, greaterThan(10));
+      // 20 measures of 2/4 = 40 beats = 10 four-beat tab bars once <backup> aligns both staves.
+      expect(tab.bars, greaterThanOrEqualTo(10));
       expect(tab.noteCount, greaterThan(150));
       // a piano part will not fit entirely on a guitar: some notes must be reported, not dropped
       expect(tab.unplaced.length, greaterThan(0));
@@ -71,7 +72,8 @@ void main() {
       final score = load('schubert_ungeduld.musicxml');
       expect(score.notes.length, greaterThan(400));
       final tab = buildTab(score.notes, 'guitar', bpm: score.bpm);
-      expect(tab.bars, greaterThan(30));
+      // 28 measures of 3/4 = 84 beats = 21 four-beat tab bars once <backup> aligns grand-staff voices.
+      expect(tab.bars, greaterThanOrEqualTo(20));
       expect(tab.noteCount, greaterThan(400));
     });
 

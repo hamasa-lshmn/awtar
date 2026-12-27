@@ -200,7 +200,6 @@ class ArrangementBuilder {
       final shapeName = _transposeName(b.chord, -capo);
       final pitches = voicingPitches(kVoiceings.containsKey(shapeName) ? shapeName : b.chord, capo: kVoiceings.containsKey(shapeName) ? capo : 0);
       final start = b.start;
-      final dur = b.end - b.start;
       // a strum pattern: on 1 and 3, plus an off-beat on the "and" of 2
       for (var hit = 0; hit < 3; hit++) {
         final t = start + (hit == 0 ? 0 : hit == 1 ? _beat * 2 : _beat * 3.5);

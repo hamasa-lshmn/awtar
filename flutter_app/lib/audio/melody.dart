@@ -103,7 +103,13 @@ List<TranscribedNote> foldOctaves(List<TranscribedNote> notes) {
           bestDistance = distance;
         }
       }
-      out.add(TranscribedNote(start: n.start, dur: n.dur, midi: best, cents: n.cents));
+      out.add(TranscribedNote(
+        start: n.start,
+        dur: n.dur,
+        midi: best,
+        cents: n.cents,
+        onsetCertain: n.onsetCertain,
+      ));
     }
     return out;
   }
@@ -129,18 +135,50 @@ List<TranscribedNote> foldOctaves(List<TranscribedNote> notes) {
           bestDistance = distance;
         }
       }
-      out[i] = TranscribedNote(start: n.start, dur: n.dur, midi: best, cents: n.cents);
+      out[i] = TranscribedNote(
+        start: n.start,
+        dur: n.dur,
+        midi: best,
+        cents: n.cents,
+        onsetCertain: n.onsetCertain,
+      );
     }
     return out;
   }
 
-  // forward, then backward, then the neighbours again: a line read left to right and right to left
-  // settles in a different place, so run both and settle the result once more
+  // Forward and backward passes can disagree near transitions. Where they agree, keep the consensus;
+  // where they disagree, pick whichever sits closer to the surrounding agreed context (or median).
   final forward = settle(pass(notes));
   final backward = settle(pass(notes.reversed.toList()).reversed.toList());
-  final merged = <TranscribedNote>[
-    for (var i = 0; i < notes.length; i++) forward[i].midi == backward[i].midi ? forward[i] : backward[i],
-  ];
+  final agreedMidis = [
+    for (var i = 0; i < notes.length; i++)
+      if (forward[i].midi == backward[i].midi) forward[i].midi,
+  ]..sort();
+  final fallbackMedian = agreedMidis.isNotEmpty
+      ? agreedMidis[agreedMidis.length ~/ 2].toDouble()
+      : ([for (final n in notes) n.midi]..sort())[notes.length ~/ 2].toDouble();
+
+  final merged = <TranscribedNote>[];
+  for (var i = 0; i < notes.length; i++) {
+    if (forward[i].midi == backward[i].midi) {
+      merged.add(forward[i]);
+      continue;
+    }
+    var refSum = 0.0;
+    var refCount = 0;
+    for (var d = -2; d <= 2; d++) {
+      final j = i + d;
+      if (d == 0 || j < 0 || j >= notes.length) continue;
+      if (forward[j].midi == backward[j].midi) {
+        refSum += forward[j].midi;
+        refCount++;
+      }
+    }
+    final ref = refCount > 0 ? refSum / refCount : fallbackMedian;
+    final distF = (forward[i].midi - ref).abs();
+    final distB = (backward[i].midi - ref).abs();
+    merged.add(distF <= distB ? forward[i] : backward[i]);
+  }
   return settle(merged);
 }
 
@@ -158,31 +196,31 @@ List<TranscribedNote> transcribeMelody(
   double gapSeconds = 0.05,
   double silenceFloor = 0.004,
 }) {
-  final spectra = Analyzer(win: win, hop: hop, sampleRate: sampleRate).spectra(pcm);
   final binHz = sampleRate / win;
   final frameSeconds = hop / sampleRate;
+  // Compensate Parseval scaling (1/win) and Hann window power gain (3/8) so RMS matches time-domain.
+  final rmsScale = math.sqrt(2.0 * (8.0 / 3.0)) / win;
 
   final frames = <({int midi, double cents, double rms})>[];
-  for (var i = 0; i < spectra.length; i++) {
-    final mag = spectra[i];
+  Analyzer(win: win, hop: hop, sampleRate: sampleRate).forEachSpectrum(pcm, (_, mag) {
     var energy = 0.0;
     for (var k = 1; k < mag.length; k++) {
       energy += mag[k] * mag[k];
     }
-    final rms = math.sqrt(energy / mag.length);
+    final rms = math.sqrt(energy) * rmsScale;
     if (rms < silenceFloor) {
       frames.add((midi: -1, cents: 0, rms: rms));
-      continue;
+      return;
     }
     final hz = _pitchOf(mag, binHz, minHz, maxHz);
     if (hz <= 0) {
       frames.add((midi: -1, cents: 0, rms: rms));
-      continue;
+      return;
     }
     final exact = 69 + 12 * (math.log(hz / 440.0) / math.ln2);
     final midi = exact.round();
     frames.add((midi: midi, cents: (exact - midi) * 100, rms: rms));
-  }
+  });
 
   // group equal consecutive notes into runs
   final runs = <({int midi, double start, double end, double cents})>[];
@@ -253,24 +291,28 @@ List<TranscribedNote> transcribeMelody(
 
 /// Attack times from a short-window spectral flux: 512-sample frames, 128-sample hop, Hann window,
 /// half-wave-rectified difference against the previous frame, three-frame median filter, adaptive
-/// threshold over 150 ms, and at least 40 ms between two attacks.
+/// threshold over 150 ms, and at least 40 ms between two attacks. Streamed frame-by-frame so long
+/// recordings never allocate hundreds of megabytes of spectra.
 List<double> _onsets(Float64List pcm, int sampleRate) {
   const win = 512;
   const hop = 128;
   if (pcm.length < win * 4) return const [];
-  final spectra = Analyzer(win: win, hop: hop, sampleRate: sampleRate).spectra(pcm);
   final hopSeconds = hop / sampleRate;
-  final flux = Float64List(math.max(0, spectra.length - 1));
-  for (var i = 1; i < spectra.length; i++) {
-    final a = spectra[i];
-    final b = spectra[i - 1];
-    var sum = 0.0;
-    for (var k = 1; k < a.length; k++) {
-      final d = a[k] - b[k];
-      if (d > 0) sum += d;
+  final prev = Float64List(win ~/ 2);
+  final fluxList = <double>[];
+  Analyzer(win: win, hop: hop, sampleRate: sampleRate).forEachSpectrum(pcm, (frameIdx, mag) {
+    if (frameIdx > 0) {
+      var sum = 0.0;
+      for (var k = 1; k < mag.length; k++) {
+        final d = mag[k] - prev[k];
+        if (d > 0) sum += d;
+      }
+      fluxList.add(sum);
     }
-    flux[i - 1] = sum;
-  }
+    prev.setAll(0, mag);
+  });
+  if (fluxList.length < 3) return const [];
+  final flux = Float64List.fromList(fluxList);
   final smooth = Float64List(flux.length);
   for (var i = 0; i < flux.length; i++) {
     final a = flux[math.max(0, i - 1)];
