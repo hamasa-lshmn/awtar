@@ -186,7 +186,7 @@ jobs:
       # One stable public download link: a rolling prerelease that always carries the
       # newest arm64 debug APK. Release assets are public and do not need a GitHub account.
       - name: Attach APK to the rolling release
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/refactor/architecture'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
