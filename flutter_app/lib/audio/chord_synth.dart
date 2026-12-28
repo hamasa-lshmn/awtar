@@ -3,12 +3,13 @@ import 'dart:typed_data';
 
 import '../theory/chord_voicings.dart';
 
-/// Synthesised chord audio.
+/// Synthesised acoustic guitar & oud audio using physical string modeling.
 ///
-/// A chord is a strummed voicing of its own notes, built from the same plucked-string model as the
-/// launch plucks: each string is a decaying harmonic series at its real pitch, the strings start a
-/// few milliseconds apart like a hand crossing them, and the low strings ring longer. Nothing is
-/// sampled, so C, G, Am and F are genuinely different sounds because they are different pitches.
+/// Each string is modeled via fractional-delay Karplus-Strong with a warm
+/// low-pass-shaped pluck excitation, pick-position comb filtering, frequency-
+/// compensated string damping, and a subtle acoustic body resonance filter so
+/// notes and chords sound warm and organic rather than buzzy or electronic,
+/// while staying tuned within <1 cent across all Arabic quarter-tones.
 class ChordSynth {
   static const int _sampleRate = 22050;
 
@@ -26,15 +27,15 @@ class ChordSynth {
     return out;
   }
 
-  /// A strummed chord as WAV bytes: `duration` seconds, one pluck per string, 18 ms apart.
+  /// A strummed chord as WAV bytes: `duration` seconds, physical-modeled strings strummed ~22 ms apart.
   static Uint8List strum(String chord, {double duration = 1.6, int baseMidi = 0}) {
     final pitches = pitchesFor(chord);
     if (pitches.isEmpty) return silence(duration);
-    return strumPitches(pitches, duration: duration, strumGap: 0.018);
+    return strumPitches(pitches, duration: duration, strumGap: 0.022);
   }
 
-  /// Mixes an arbitrary list of MIDI pitches into ONE strummed WAV buffer so simultaneous chord
-  /// notes ring together without interrupting each other on a single audio player.
+  /// Mixes an arbitrary list of MIDI pitches into ONE strummed acoustic guitar WAV buffer so
+  /// simultaneous chord notes ring together naturally without metallic sine-wave timbre.
   static Uint8List strumPitches(
     List<int> midis, {
     double duration = 1.6,
@@ -44,34 +45,48 @@ class ChordSynth {
     final sorted = [...midis]..sort();
     final n = (_sampleRate * duration).round();
     final mix = Float64List(n);
-    final gain = 0.24 * math.min(1.0, 5.0 / sorted.length);
+    final scale = 0.62 * math.min(1.0, 4.2 / sorted.length);
     for (var i = 0; i < sorted.length; i++) {
       final midi = sorted[i];
       final f0 = 440.0 * math.pow(2, (midi - 69) / 12.0).toDouble();
       final offset = (i * strumGap * _sampleRate).round();
-      // Low strings (i == 0) have a lower decay constant so they ring longer than high strings.
-      final decay = 1.8 + i * 0.45;
-      for (var k = 0; k + offset < n; k++) {
-        final t = k / _sampleRate;
-        var v = 0.0;
-        for (var h = 1; h <= 6; h++) {
-          v += math.sin(2 * math.pi * f0 * h * t + h * 0.7) / (h * h * 1.6);
-        }
-        final attack = math.min(1.0, t / 0.004);
-        mix[k + offset] += v * math.exp(-decay * t) * attack * gain;
+      final rem = n - offset;
+      if (rem <= 0) continue;
+      // Slightly warmer bass strings, slightly brighter treble strings, unique noise seed per string.
+      final brightness = (0.35 + 0.05 * i).clamp(0.30, 0.65);
+      final stringAmp = scale * (1.0 - i * 0.05).clamp(0.7, 1.0);
+      final plucked = _pluck(
+        f0,
+        rem,
+        amp: stringAmp,
+        brightness: brightness,
+        seed: 17 + i * 31 + midi,
+      );
+      for (var k = 0; k < rem; k++) {
+        mix[k + offset] += plucked[k];
       }
+    }
+    // Gentle soft-clipping headroom so dense 6-string strums stay warm and never harsh-clip.
+    for (var k = 0; k < n; k++) {
+      final x = mix[k];
+      mix[k] = x / (1.0 + 0.22 * x.abs());
     }
     return _toWav(mix);
   }
 
-  /// One plucked string at a frequency in hertz. Maqam degrees are not all on the equal-tempered
-  /// grid — a half-flat is roughly 50 cents off a semitone — so the synth takes a frequency, and
-  /// [note] is the equal-tempered convenience wrapper.
+  /// One plucked string at a frequency in hertz.
   ///
   /// Karplus-Strong with Jaffe-Smith 1st-order allpass fractional delay compensating for both the
-  /// non-integer period and the 0.5-sample phase delay of the two-point averaging filter, so high
-  /// notes and Arabic quarter-tones stay tuned within <1 cent.
-  static Float64List _pluck(double hz, int n, {double amp = 0.5, double brightness = 0.5}) {
+  /// non-integer period and the 0.5-sample phase delay of the two-point averaging filter, plus
+  /// warm low-pass pluck excitation, pick-position comb filtering, acoustic body resonance, and
+  /// click-free attack/release envelopes.
+  static Float64List _pluck(
+    double hz,
+    int n, {
+    double amp = 0.55,
+    double brightness = 0.45,
+    int seed = 7,
+  }) {
     final mix = Float64List(n);
     if (hz <= 0 || n <= 0) return mix;
     final exactPeriod = _sampleRate / hz;
@@ -93,25 +108,66 @@ class ChordSynth {
         ? (math.sin(0.5 * (1.0 - delta) * w0) / sinDen).clamp(-0.95, 0.95)
         : ((1.0 - delta) / (1.0 + delta)).clamp(-0.95, 0.95);
 
+    // 1. Warm finger-plucked excitation: 3-pass low-pass-smoothed noise plus pick-position comb
+    //    (plucked ~22% from the bridge) and a warm fundamental blend so pitched harmonics lead.
+    final raw = Float64List(delayLen);
+    final rnd = math.Random(seed);
+    for (var i = 0; i < delayLen; i++) {
+      raw[i] = rnd.nextDouble() * 2.0 - 1.0;
+    }
+    final smoothAlpha = (0.22 + 0.25 * brightness).clamp(0.18, 0.55);
+    var lpState = 0.0;
+    for (var pass = 0; pass < 3; pass++) {
+      for (var i = 0; i < delayLen; i++) {
+        lpState += smoothAlpha * (raw[i] - lpState);
+        raw[i] = lpState;
+      }
+    }
+    final pickDelay = math.max(1, (delayLen * 0.22).round());
     final line = Float64List(delayLen);
-    final rnd = math.Random(7);
-    // Zero-mean initial pluck noise so DC offset never biases the string or pitch detectors.
     var mean = 0.0;
     for (var i = 0; i < delayLen; i++) {
-      final v = (rnd.nextDouble() * 2 - 1) * (1 - brightness * i / delayLen);
+      final comb = raw[i] - 0.55 * raw[(i + pickDelay) % delayLen];
+      // Blend warm fundamental so bass and chords ring with rock-solid pitch identity.
+      final phase = 2.0 * math.pi * i / delayLen;
+      final v = comb * 0.70 + 0.38 * math.sin(phase);
       line[i] = v;
       mean += v;
     }
     mean /= delayLen;
+    var peak = 1e-6;
     for (var i = 0; i < delayLen; i++) {
       line[i] -= mean;
+      final a = line[i].abs();
+      if (a > peak) peak = a;
     }
+    for (var i = 0; i < delayLen; i++) {
+      line[i] /= peak;
+    }
+
+    // 2. Frequency-compensated string damping: bass strings ring longer (~2.2s), treble decays faster (~1.0s).
+    final targetDecaySec = (2.3 - 0.0022 * (hz - 110.0)).clamp(0.85, 2.5);
+    final damping = math.pow(0.02, 1.0 / (hz * targetDecaySec)).toDouble().clamp(0.985, 0.9985);
+
+    // 3. Mild acoustic body warmth filter (1-pole low-pass + subtle 190 Hz wood resonance).
+    var bodyLp = 0.0;
+    const bodyLpAlpha = 0.52;
+    var resY1 = 0.0;
+    var resY2 = 0.0;
+    const resFreq = 190.0;
+    const resR = 0.92;
+    final resCos = math.cos(2.0 * math.pi * resFreq / _sampleRate);
+    final resA1 = -2.0 * resR * resCos;
+    const resA2 = resR * resR;
+    final resMix = hz > 70.0 ? 0.008 : 0.0;
 
     var idx = 0;
     var prevRaw = line[delayLen - 1];
     var apPrevIn = 0.0;
     var apPrevOut = 0.0;
-    const damping = 0.996;
+    final attackSamples = math.max(1, (_sampleRate * 0.003).round());
+    final releaseSamples = math.min(n ~/ 4, (_sampleRate * 0.035).round());
+
     for (var k = 0; k < n; k++) {
       final cur = line[idx];
       final lp = 0.5 * (cur + prevRaw) * damping;
@@ -122,36 +178,57 @@ class ChordSynth {
       prevRaw = cur;
       idx++;
       if (idx == delayLen) idx = 0;
-      mix[k] = cur * amp;
+
+      // Apply acoustic body warmth + subtle wood resonance.
+      bodyLp += bodyLpAlpha * (cur - bodyLp);
+      final resOut = bodyLp - resA1 * resY1 - resA2 * resY2;
+      resY2 = resY1;
+      resY1 = resOut;
+      var sample = bodyLp * 0.92 + resOut * resMix;
+
+      // Click-free 3 ms attack and 35 ms cosine release tail.
+      var env = 1.0;
+      if (k < attackSamples) {
+        env = k / attackSamples;
+      } else if (releaseSamples > 0 && k >= n - releaseSamples) {
+        final t = (n - 1 - k) / releaseSamples;
+        env = 0.5 - 0.5 * math.cos(math.pi * t);
+      }
+      mix[k] = (sample * amp * env).clamp(-1.0, 1.0);
     }
     if (apPrevOut.isNaN) return Float64List(n);
     return mix;
   }
 
-  static Uint8List tone(double hz, {double duration = 1.2, double amp = 0.5}) {
+  static Uint8List tone(double hz, {double duration = 1.2, double amp = 0.65}) {
     final n = (_sampleRate * duration).round();
     return _toWav(_pluck(hz, n, amp: amp));
   }
 
-  /// One steady tone at a MIDI pitch, for the tuner's reference tone. Deliberately not a pluck: a
-  /// string's attack is broadband, and a tone you tune against should sit on one pitch from the
-  /// first moment. The ear training's notes are plucks, because there the sound is the question.
+  /// One steady warm reference tone at a MIDI pitch, for the tuner.
   static Uint8List note(int midi, {double duration = 1.2}) {
     final n = (_sampleRate * duration).round();
     final f0 = 440.0 * math.pow(2, (midi - 69) / 12.0).toDouble();
     final mix = Float64List(n);
+    final releaseSamples = math.min(n ~/ 4, (_sampleRate * 0.04).round());
     for (var k = 0; k < n; k++) {
       final t = k / _sampleRate;
       var v = 0.0;
       for (var h = 1; h <= 5; h++) {
-        v += math.sin(2 * math.pi * f0 * h * t) / (h * h);
+        v += math.sin(2 * math.pi * f0 * h * t) / (h * h * 1.15);
       }
-      mix[k] = v * math.exp(-2.8 * t) * math.min(1.0, t / 0.005) * 0.5;
+      var env = math.exp(-2.2 * t) * math.min(1.0, t / 0.008);
+      if (releaseSamples > 0 && k >= n - releaseSamples) {
+        final frac = (n - 1 - k) / releaseSamples;
+        env *= 0.5 - 0.5 * math.cos(math.pi * frac);
+      }
+      mix[k] = v * env * 0.55;
     }
     return _toWav(mix);
   }
 
-  static Uint8List silence(double duration) => _toWav(Float64List((_sampleRate * duration).round()));
+  static Uint8List silence(double duration) =>
+      _toWav(Float64List((_sampleRate * duration).round()));
 
   static Uint8List _toWav(Float64List samples) {
     final n = samples.length;

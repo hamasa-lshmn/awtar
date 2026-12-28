@@ -99,8 +99,21 @@ class _SheetMetrics {
   /// Room the tab staff takes under the chord line, when there is one.
   static const double tabH = 46.0;
 
+  static final Map<int, _SheetMetrics> _cache = <int, _SheetMetrics>{};
+
   static _SheetMetrics of(double width, double height, SongAnalysis song,
       {bool withTab = false, int capo = 0}) {
+    final key = Object.hash(
+      identityHashCode(song),
+      song.bars.length,
+      capo,
+      withTab,
+      width.round(),
+      height.round(),
+    );
+    final hit = _cache[key];
+    if (hit != null) return hit;
+
     final perRow = SheetPainter.perRowFor(song, width, capo);
     final slotW = (width - left * 2) / perRow;
     var mostParts = 1;
@@ -119,13 +132,16 @@ class _SheetMetrics {
     final fits = (height / rowNeed).floor().clamp(1, 4);
     final rows = math.max(1, math.min(wanted, fits));
     final rowH = math.min(height / rows, 122.0);
-    return _SheetMetrics(
+    final result = _SheetMetrics(
       perRow: perRow,
       rows: rows,
       slotW: slotW,
       chordSize: chordSize,
       rowH: rowH,
     );
+    if (_cache.length > 24) _cache.clear();
+    _cache[key] = result;
+    return result;
   }
 }
 

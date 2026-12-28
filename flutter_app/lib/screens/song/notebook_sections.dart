@@ -344,11 +344,12 @@ extension _NotebookSections on _Notebook {
                   const SizedBox(width: 14),
                   _LegendMark(kind: 2, label: s.sheetUnsure),
                   const Spacer(),
-                  Text('fps $fps',
-                      style: TextStyle(
-                          fontFamily: 'TabMono',
-                          fontSize: 10,
-                          color: kInkSoft)),
+                  if (kDebugMode)
+                    Text('fps $fps',
+                        style: TextStyle(
+                            fontFamily: 'TabMono',
+                            fontSize: 10,
+                            color: kInkSoft)),
                 ],
               ),
               const SizedBox(height: 6),

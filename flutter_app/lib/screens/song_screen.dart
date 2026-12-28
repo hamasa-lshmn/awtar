@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -164,6 +165,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   bool _started = false;
   int _capo = 0;
   int _page = 0;
+  int _barsPerPage = 6;
   final PageController _pageCtrl = PageController();
 
   /// The player's key/maqam override, the mode it resolves to, and the song as it is drawn once
@@ -350,6 +352,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
                           pageCtrl: _pageCtrl,
                           page: _page,
                           onPage: (p) => setState(() => _page = p),
+                          onBarsPerPage: (n) => _barsPerPage = n,
                           onOpenBand: () {
                             Navigator.of(context).push(
                               MaterialPageRoute(

@@ -39,6 +39,7 @@ class _Notebook extends StatelessWidget {
     required this.pageCtrl,
     required this.page,
     required this.onPage,
+    required this.onBarsPerPage,
     required this.onOpenBand,
   });
 
@@ -96,6 +97,7 @@ class _Notebook extends StatelessWidget {
   final PageController pageCtrl;
   final int page;
   final void Function(int page) onPage;
+  final void Function(int barsPerPage) onBarsPerPage;
   final VoidCallback onOpenBand;
 
   /// The chord the playhead is on, as the shape to play (capo applied).
@@ -178,15 +180,21 @@ class _Notebook extends StatelessWidget {
         Expanded(
           child: LayoutBuilder(builder: (context, box) {
             final pageSize = Size(box.maxWidth, box.maxHeight);
+            final perPage = SheetPainter.barsPerPageAt(
+              song,
+              pageSize,
+              withTab: tab != null,
+              capo: capo,
+            );
+            onBarsPerPage(perPage);
+            final cw = SheetPainter.contentWidth(box.maxWidth, song, capo,
+                withTab: tab != null);
             return PageView.builder(
               controller: pageCtrl,
               onPageChanged: onPage,
-              itemCount: SheetPainter.pageCount(song, pageSize, withTab: tab != null),
+              itemCount: SheetPainter.pageCount(song, pageSize,
+                  withTab: tab != null, capo: capo),
               itemBuilder: (context, i) {
-                // the page is as wide as its busiest bar needs; a row that is wider than the
-                // screen scrolls instead of squeezing its last bar off the edge
-                final cw = SheetPainter.contentWidth(box.maxWidth, song, capo,
-                    withTab: tab != null);
                 return SingleChildScrollView(
                   // a new width is a new row: it opens at its beginning, never mid-bar
                   key: ValueKey('sheet-row-${cw.round()}'),
@@ -198,46 +206,46 @@ class _Notebook extends StatelessWidget {
                     width: cw,
                     height: box.maxHeight,
                     child: GestureDetector(
-                  // a tap always plays the bar it lands on, in practice too: the player's finger
-                  // does the same thing whatever mode the screen is in
-                  onTapDown: (details) {
-                    final box = context.findRenderObject() as RenderBox?;
-                    if (box == null) return;
-                    final idx = SheetPainter.barIndexAt(
-                        details.localPosition, box.size, song, i, capo: capo);
-                    if (idx >= 0) onPlayBar(idx);
-                  },
-                  // correcting a chord is a deliberate act, so it is a long press
-                  onLongPressStart: (details) {
-                    if (!practice) return;
-                    final box = context.findRenderObject() as RenderBox?;
-                    if (box == null) return;
-                    final hit = SheetPainter.chordAt(
-                        details.localPosition, box.size, song, i,
-                        withTab: tab != null);
-                    if (hit != null) onChordTap(hit.$1, hit.$2);
-                  },
-                  behavior: HitTestBehavior.opaque,
-                  child: CustomPaint(
-                    painter: SheetPainter(
-                      song: song,
-                      tappedBar: tappedBar,
-                      page: i,
-                      capo: capo,
-                      position: position,
-                      reveal: reveal,
-                      playing: playing,
-                      landing: landing,
-                      beatPhase: _beatPhase(song, position),
-                      isDownbeat: _beatIndex(song, position) % 4 == 0,
-                      tab: tab,
-                      loopFrom: practice ? loopFrom : null,
-                      loopTo: practice ? loopTo : null,
-                      corrected: corrected,
+                      onTapDown: (details) {
+                        final rbox = context.findRenderObject() as RenderBox?;
+                        if (rbox == null) return;
+                        final idx = SheetPainter.barIndexAt(
+                            details.localPosition, rbox.size, song, i,
+                            withTab: tab != null, capo: capo);
+                        if (idx >= 0) onPlayBar(idx);
+                      },
+                      onLongPressStart: (details) {
+                        if (!practice) return;
+                        final rbox = context.findRenderObject() as RenderBox?;
+                        if (rbox == null) return;
+                        final hit = SheetPainter.chordAt(
+                            details.localPosition, rbox.size, song, i,
+                            withTab: tab != null, capo: capo);
+                        if (hit != null) onChordTap(hit.$1, hit.$2);
+                      },
+                      behavior: HitTestBehavior.opaque,
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          painter: SheetPainter(
+                            song: song,
+                            tappedBar: tappedBar,
+                            page: i,
+                            capo: capo,
+                            position: position,
+                            reveal: reveal,
+                            playing: playing,
+                            landing: landing,
+                            beatPhase: _beatPhase(song, position),
+                            isDownbeat: _beatIndex(song, position) % 4 == 0,
+                            tab: tab,
+                            loopFrom: practice ? loopFrom : null,
+                            loopTo: practice ? loopTo : null,
+                            corrected: corrected,
+                          ),
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
                     ),
-                    child: const SizedBox.expand(),
-                  ),
-                  ),
                   ),
                 );
               },

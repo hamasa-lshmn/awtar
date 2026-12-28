@@ -128,11 +128,9 @@ class _EarScreenState extends State<EarScreen> {
     }
   }
 
-  bool _unlocked(int level) {
-    if (level == 0) return true;
-    final prev = _score[level - 1]!;
-    return prev[1] >= 10 && prev[0] / prev[1] >= 0.7;
-  }
+  /// All five levels stay open so players can practice chords, intervals, or Arabic maqamat
+  /// immediately without being gated behind single-note pitch identification.
+  bool _unlocked(int level) => true;
 
   // ------------------------------------------------------------------ questions
 
@@ -151,9 +149,19 @@ class _EarScreenState extends State<EarScreen> {
     final r = math.Random();
     switch (kind) {
       case _Kind.note:
+        // Natural C-major scale (C3..B3) with C3 (48) played first as a marked reference anchor
+        // so Level 1 trains real musical relative pitch instead of impossible perfect pitch.
         const degrees = [0, 2, 4, 5, 7, 9, 11];
-        final midi = 52 + degrees[r.nextInt(degrees.length)];
-        return _Question(kind: kind, midis: [midi], answer: _notes[midi % 12]);
+        const anchorMidi = 48; // C3 (A-string fret 3)
+        final midi = anchorMidi + degrees[r.nextInt(degrees.length)];
+        return _Question(
+          kind: kind,
+          midis: [midi],
+          answer: _notes[midi % 12],
+          anchor: anchorMidi,
+          options: const ['C', 'D', 'E', 'F', 'G', 'A', 'B'],
+          hint: (s) => s.earFirstNoteMarked,
+        );
       case _Kind.interval:
         final keys = _intervals.keys.toList();
         final semis = keys[r.nextInt(keys.length)];
@@ -278,7 +286,17 @@ class _EarScreenState extends State<EarScreen> {
     setState(() => _playing = true);
     try {
       await _player.stop();
-      if (q.kind == _Kind.note || q.kind == _Kind.interval) {
+      if (q.kind == _Kind.note && q.anchor != null) {
+        await _player.play(
+          BytesSource(ChordSynth.tone(_hz(q.anchor!), duration: 0.65)),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 620));
+        if (!mounted) return;
+        await _player.stop();
+        await _player.play(
+          BytesSource(ChordSynth.tone(_hz(q.midis.first), duration: 1.1)),
+        );
+      } else if (q.kind == _Kind.note || q.kind == _Kind.interval) {
         for (var i = 0; i < q.midis.length; i++) {
           if (i > 0) {
             await Future<void>.delayed(const Duration(milliseconds: 750));

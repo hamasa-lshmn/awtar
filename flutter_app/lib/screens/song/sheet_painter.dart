@@ -114,11 +114,19 @@ class SheetPainter extends CustomPainter {
     return (bar, 0);
   }
 
+  /// Actual number of bars rendered on one page at [size] (`perRow * rows`).
+  static int barsPerPageAt(SongAnalysis song, Size size,
+      {bool withTab = false, int capo = 0}) {
+    final m = _SheetMetrics.of(size.width, size.height, song,
+        withTab: withTab, capo: capo);
+    return math.max(1, m.perRow * m.rows);
+  }
+
   /// How many pages the song needs at this size: systems of bars, not one wall of slivers.
   static int pageCount(SongAnalysis song, Size size,
       {bool withTab = false, int capo = 0}) {
-    final m = _SheetMetrics.of(size.width, size.height, song, withTab: withTab, capo: capo);
-    return (song.bars.length / (m.perRow * m.rows)).ceil().clamp(1, 9999);
+    final perPage = barsPerPageAt(song, size, withTab: withTab, capo: capo);
+    return (song.bars.length / perPage).ceil().clamp(1, 9999);
   }
 
   /// Which bar sits under a tap on this page.
@@ -261,7 +269,18 @@ class SheetPainter extends CustomPainter {
 
   /// The largest type size at which the widest chord name fits a slot [maxWidth] wide.
   /// How wide the widest bar is at [size]: every chord shape in it, plus the gap between them.
+  static final Map<int, double> _widestCache = <int, double>{};
+
   static double widestNeed(SongAnalysis song, int capo, double size) {
+    final key = Object.hash(
+      identityHashCode(song),
+      song.bars.length,
+      capo,
+      (size * 2).round(),
+    );
+    final hit = _widestCache[key];
+    if (hit != null) return hit;
+
     var widest = 0.0;
     for (final b in song.bars) {
       var need = 0.0;
@@ -279,6 +298,8 @@ class SheetPainter extends CustomPainter {
       }
       if (need > widest) widest = need;
     }
+    if (_widestCache.length > 96) _widestCache.clear();
+    _widestCache[key] = widest;
     return widest;
   }
 

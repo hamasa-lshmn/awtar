@@ -27,8 +27,31 @@ extension _SongPlayback on _SongScreenState {
     if (mounted) _update(() => _playing = true);
   }
 
+  void _syncPageForPosition(double pos, {bool animate = true}) {
+    final activeSong = _resolveSong();
+    if (activeSong == null || activeSong.bars.isEmpty) return;
+    final idx = activeSong.bars.indexWhere((b) => pos >= b.start && pos < b.end);
+    if (idx < 0) return;
+    final perPage = math.max(1, _barsPerPage);
+    final target = idx ~/ perPage;
+    if (target != _page) {
+      _page = target;
+      if (_pageCtrl.hasClients) {
+        if (animate) {
+          _pageCtrl.animateToPage(
+            target,
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+          );
+        } else {
+          _pageCtrl.jumpToPage(target);
+        }
+      }
+    }
+  }
+
   Future<void> _seek(double seconds) async {
-    final song = _song;
+    final song = _resolveSong() ?? _song;
     if (song == null) return;
     final target = seconds.clamp(0.0, song.duration);
     if (_started) {
@@ -38,12 +61,13 @@ extension _SongPlayback on _SongScreenState {
             .timeout(const Duration(seconds: 2));
       } catch (_) {}
     }
+    _syncPageForPosition(target);
     if (mounted) _update(() => _position = target);
   }
 
   /// The loop as seconds, or null when the song has no bars or practice is off.
   (double, double)? get _loopSeconds {
-    final song = _song;
+    final song = _resolveSong() ?? _song;
     if (song == null || song.bars.isEmpty) return null;
     final from = _loopFrom.clamp(0, song.bars.length - 1);
     final to = _loopTo.clamp(from, song.bars.length - 1);
@@ -61,8 +85,8 @@ extension _SongPlayback on _SongScreenState {
     _update(() {
       _practice = on;
       if (on) {
-        final song = _song;
-        if (song != null && song.bars.isNotEmpty) {
+        final song = _resolveSong() ?? _song;
+        if (song != null && song.bars.isEmpty == false) {
           final bar = song.barAt(_position);
           _loopFrom = ((bar?.index ?? 1) - 1).clamp(0, song.bars.length - 1);
           _loopTo = (_loopFrom + 3).clamp(_loopFrom, song.bars.length - 1);
@@ -74,7 +98,7 @@ extension _SongPlayback on _SongScreenState {
   }
 
   Future<void> _playBar(int index) async {
-    final song = _display ?? _song;
+    final song = _resolveSong();
     if (song == null || index < 0 || index >= song.bars.length) return;
     final bar = song.bars[index];
     _update(() {
@@ -123,25 +147,14 @@ extension _SongPlayback on _SongScreenState {
       final attack = math.max(0.0, target - _smoothRms);
       _kick = math.max(_kick * (1 - dt * 6), attack * 3.2);
     }
-    final activeSong = _display ?? _song;
+    final activeSong = _resolveSong();
     final chordNow = activeSong?.barAt(pos)?.chord ?? '';
     if (chordNow.isNotEmpty && chordNow != _lastChord) {
       _lastChord = chordNow;
       _landing.forward(from: 0);
     }
-    if (activeSong != null && _playing && activeSong.bars.isNotEmpty) {
-      final idx = activeSong.bars.indexWhere((b) => pos >= b.start && pos < b.end);
-      if (idx >= 0) {
-        final target = idx ~/ SheetPainter.barsPerPageFor(activeSong);
-        if (target != _page) {
-          _page = target;
-          if (_pageCtrl.hasClients) {
-            _pageCtrl.animateToPage(target,
-                duration: const Duration(milliseconds: 280),
-                curve: Curves.easeOutCubic);
-          }
-        }
-      }
+    if (_playing) {
+      _syncPageForPosition(pos);
     }
     if (mounted) _update(() => _position = pos);
   }

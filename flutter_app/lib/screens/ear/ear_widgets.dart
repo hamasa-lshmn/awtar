@@ -215,61 +215,118 @@ extension _EarWidgets on _EarScreenState {
                       color: kInkSoft)),
             ),
           Expanded(
-            child: LayoutBuilder(builder: (context, c) {
-              final h = math.min(c.maxHeight, 430.0);
-              return Column(
-                children: [
-                  SizedBox(
-                    height: h,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapDown: (d) {
-                        final neckW = math.max(1.0, c.maxWidth - 18.0);
-                        final neckH = math.max(1.0, h - 16.0);
-                        final fret =
-                            (d.localPosition.dx / neckW * 13)
+            child: Column(
+              children: [
+                Expanded(
+                  child: LayoutBuilder(builder: (context, c) {
+                    final h = math.max(120.0, math.min(c.maxHeight, 320.0));
+                    return Center(
+                      child: SizedBox(
+                        width: c.maxWidth,
+                        height: h,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTapDown: (d) {
+                            const topPad = 14.0;
+                            const bottomPad = 18.0;
+                            final neckW = math.max(1.0, c.maxWidth - 18.0);
+                            final neckH =
+                                math.max(1.0, h - topPad - bottomPad);
+                            final fret = (d.localPosition.dx / neckW * 13)
                                 .floor()
                                 .clamp(0, 12);
-                        final string =
-                            (d.localPosition.dy / (neckH / 5))
-                                .round()
-                                .clamp(0, 5);
-                        _answerAtNeck(string, fret);
-                      },
-                      child: CustomPaint(
-                        size: Size(c.maxWidth, h),
-                        painter: _NeckPainter(
-                            q: q,
-                            answered: answered,
-                            picked: _picked,
-                            tapString: _tapString,
-                            tapFret: _tapFret),
+                            final string =
+                                ((d.localPosition.dy - topPad) / (neckH / 5))
+                                    .round()
+                                    .clamp(0, 5);
+                            _answerAtNeck(string, fret);
+                          },
+                          child: CustomPaint(
+                            size: Size(c.maxWidth, h),
+                            painter: _NeckPainter(
+                              q: q,
+                              answered: answered,
+                              picked: _picked,
+                              tapString: _tapString,
+                              tapFret: _tapFret,
+                              noteLabels: s.noteNames,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
+                    );
+                  }),
+                ),
+                if (q.kind == _Kind.note && q.options.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.center,
                     children: [
-                      Text(_streak >= 2 ? s.earStreak(_streak) : s.earStreakNone,
-                          style: TextStyle(
-                              fontFamily: 'PlexArabic',
-                              fontSize: 10.5,
-                              color: _streak >= 2 ? kAccent : kInkSoft)),
-                      const Spacer(),
-                      if (_missed.isNotEmpty)
+                      for (final option in q.options)
                         GestureDetector(
-                          onTap: () => _play(_missed.last.q),
-                          child: Text(s.earListenLastMiss,
+                          onTap: () => _answer(option),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 11, vertical: 7),
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: !answered
+                                    ? kRule
+                                    : option == q.answer
+                                        ? kAccent
+                                        : kRule,
+                                width: answered && option == q.answer ? 1.5 : 1,
+                              ),
+                              color: !answered
+                                  ? kPaper
+                                  : option == q.answer
+                                      ? kAccent.withValues(alpha: 0.14)
+                                      : option == _picked
+                                          ? kInk.withValues(alpha: 0.08)
+                                          : kPaper,
+                            ),
+                            child: Text(
+                              _answerAr(option),
                               style: TextStyle(
-                                  fontFamily: 'PlexArabic',
-                                  fontSize: 10.5,
-                                  color: kInk)),
+                                fontFamily: 'PlexArabic',
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                                color: !answered
+                                    ? kInk
+                                    : option == q.answer
+                                        ? kAccent
+                                        : kInkSoft,
+                              ),
+                            ),
+                          ),
                         ),
                     ],
                   ),
                 ],
-              );
-            }),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Text(_streak >= 2 ? s.earStreak(_streak) : s.earStreakNone,
+                        style: TextStyle(
+                            fontFamily: 'PlexArabic',
+                            fontSize: 10.5,
+                            color: _streak >= 2 ? kAccent : kInkSoft)),
+                    const Spacer(),
+                    if (_missed.isNotEmpty)
+                      GestureDetector(
+                        onTap: () => _play(_missed.last.q),
+                        child: Text(s.earListenLastMiss,
+                            style: TextStyle(
+                                fontFamily: 'PlexArabic',
+                                fontSize: 10.5,
+                                color: kInk)),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ],
       ),

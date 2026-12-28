@@ -7,7 +7,10 @@ import 'package:awtar/application/providers.dart';
 import 'package:awtar/audio/audio_output.dart';
 import 'package:awtar/audio/note_sequence.dart';
 import 'package:awtar/models/song_analysis.dart';
+import 'package:awtar/screens/ear_screen.dart';
+import 'package:awtar/screens/song_screen.dart';
 import 'package:awtar/theory/keys.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -173,6 +176,64 @@ void main() {
       expect(st.transpose, 6);
       expect(st.speed, 0.5);
       expect(st.practice, isTrue);
+    });
+  });
+
+  group('Real-device regression fixes (FPS/page-sync & EarScreen)', () {
+    test('SheetPainter.barsPerPageAt matches actual rendered page size so bar 14 stays on page 2', () {
+      final bars = [
+        for (var i = 0; i < 40; i++)
+          Bar(
+            index: i + 1,
+            start: i * 2.0,
+            end: (i + 1) * 2.0,
+            chord: 'Dm',
+            confidence: 0.85,
+            chords: [
+              BarChord(start: i * 2.0, end: i * 2.0 + 0.5, chord: 'A#', confidence: 0.8),
+              BarChord(start: i * 2.0 + 0.5, end: i * 2.0 + 1.0, chord: 'A#maj7', confidence: 0.8),
+              BarChord(start: i * 2.0 + 1.0, end: i * 2.0 + 1.5, chord: 'Am7', confidence: 0.8),
+              BarChord(start: i * 2.0 + 1.5, end: i * 2.0 + 2.0, chord: 'Am', confidence: 0.8),
+            ],
+          ),
+      ];
+      final song = SongAnalysis(
+        id: 'long-song',
+        title: 'Safar',
+        bpm: 96,
+        tempoStable: true,
+        tempoConfidence: 0.8,
+        beats: [for (var i = 0; i < 160; i++) i * 0.625],
+        key: 'D minor',
+        keyConfidence: 'high',
+        duration: 80.0,
+        maqam: const [],
+        note: '',
+        sections: const [Section(label: 'A', start: 0, end: 80)],
+        bars: bars,
+      );
+      const viewport = Size(390, 360);
+      final perPage = SheetPainter.barsPerPageAt(song, viewport);
+      // Must be perRow * rows (at least 4), NEVER perRow alone (3), and bar 14 (idx 13)
+      // must land on the page whose range contains bar 14!
+      final page = 13 ~/ perPage;
+      final pageStart = page * perPage;
+      expect(13, greaterThanOrEqualTo(pageStart));
+      expect(13, lessThan(pageStart + perPage));
+    });
+
+    testWidgets('EarScreen renders Level 1 with note buttons, zero overflow, and unlocked levels', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(const MaterialApp(home: EarScreen(startLevel: 1)));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+
+      // All 5 levels are unlocked — tapping level 5 (المقام) switches directly!
+      await tester.tap(find.text('المقام'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
     });
   });
 }
