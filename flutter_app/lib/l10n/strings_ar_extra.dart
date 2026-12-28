@@ -295,7 +295,9 @@ mixin StringsArExtra on Strings {
   @override
   String get earFirstNoteMarked => 'النغمة الأولى معلّمة على المدرج. دوس على التانية.';
   @override
-  String earKeyMajor(String root) => 'المفتاح $root كبير';
+  String earKeyMajor(String root) => 'السلم $root كبير — بيسمعك كورد القرار (1) الأول ثم كورد السؤال';
+  @override
+  String earKeyMinor(String root) => 'السلم $root صغير (نهاوند) — بيسمعك كورد القرار (1) الأول ثم كورد السؤال';
   @override
   String get earOnce => 'مرة واحدة';
   @override
@@ -321,6 +323,8 @@ mixin StringsArExtra on Strings {
   String get sheetCustomChord => 'كورد مخصّص';
   @override
   String get sheetApplyChord => 'تطبيق';
+  @override
+  String get sheetMetronome => 'ميترونوم';
   @override
   String get tunerTuning => 'الضبط';
   @override

@@ -289,7 +289,9 @@ mixin StringsEnExtra on Strings {
   @override
   String get earFirstNoteMarked => 'The first note is marked on the neck. Press the second one.';
   @override
-  String earKeyMajor(String root) => 'Key of $root major';
+  String earKeyMajor(String root) => 'Key of $root major — plays tonic (1) first, then the chord';
+  @override
+  String earKeyMinor(String root) => 'Key of $root minor (Nahawand) — plays tonic (1) first, then the chord';
   @override
   String get earOnce => 'once';
   @override
@@ -302,10 +304,13 @@ mixin StringsEnExtra on Strings {
   String earAnswer(String key) {
     // the scoring keys stay as they are; only the label he reads is translated
     const map = {
-      'ثانية': 'second',
-      'ثالثة كبيرة': 'major third',
-      'رابعة': 'fourth',
-      'خامسة': 'fifth',
+      'ثانية': 'major 2nd',
+      'ثالثة صغيرة': 'minor 3rd',
+      'ثالثة كبيرة': 'major 3rd',
+      'رابعة': 'perfect 4th',
+      'خامسة': 'perfect 5th',
+      'سادسة صغيرة': 'minor 6th',
+      'سادسة كبيرة': 'major 6th',
       'أوكتاف': 'octave',
       'كبير': 'major',
       'صغير': 'minor',
@@ -337,6 +342,8 @@ mixin StringsEnExtra on Strings {
   String get sheetCustomChord => 'Custom chord';
   @override
   String get sheetApplyChord => 'Apply';
+  @override
+  String get sheetMetronome => 'Click';
   @override
   String get tunerTuning => 'Tuning';
   @override

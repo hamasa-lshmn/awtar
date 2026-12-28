@@ -258,18 +258,54 @@ class SongAnalysis {
         note: note,
       );
 
-  /// The bar that contains [position], or the last bar before it.
+  /// Binary-search index of the bar containing [position], or -1 when [bars] is empty.
+  int barIndexAt(double position) {
+    final len = bars.length;
+    if (len == 0) return -1;
+    if (position < bars.first.start) return 0;
+    if (position >= bars.last.end) return len - 1;
+    var lo = 0;
+    var hi = len - 1;
+    while (lo <= hi) {
+      final mid = (lo + hi) >> 1;
+      final b = bars[mid];
+      if (position < b.start) {
+        hi = mid - 1;
+      } else if (position >= b.end) {
+        lo = mid + 1;
+      } else {
+        return mid;
+      }
+    }
+    return hi.clamp(0, len - 1);
+  }
+
+  /// Binary-search index of the latest beat at or before [position].
+  int beatIndexAt(double position) {
+    final len = beats.length;
+    if (len == 0) return 0;
+    if (position <= beats.first) return 0;
+    if (position >= beats.last) return len - 1;
+    var lo = 0;
+    var hi = len - 1;
+    while (lo <= hi) {
+      final mid = (lo + hi) >> 1;
+      if (beats[mid] <= position) {
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return hi.clamp(0, len - 1);
+  }
+
   /// The bar the playhead is in, clamped to the ends.
   ///
   /// A chart rarely starts at exactly 0: the demo's first bar starts at 0.023 s, so a playhead at
   /// 0 was in no bar at all and this answered with the LAST bar, which is how a sheet could read
   /// "Bar 8" at 0:00 and why the pen circle had nothing to sit on at the start of a song.
   Bar? barAt(double position) {
-    if (bars.isEmpty) return null;
-    if (position <= bars.first.start) return bars.first;
-    for (final b in bars) {
-      if (position >= b.start && position < b.end) return b;
-    }
-    return bars.last;
+    final idx = barIndexAt(position);
+    return idx < 0 ? null : bars[idx];
   }
 }

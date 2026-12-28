@@ -66,10 +66,10 @@ extension _EarWidgets on _EarScreenState {
               for (var i = 1; i <= 5; i++)
                 GestureDetector(
                   onTap: _unlocked(i - 1)
-                      ? () => _update(() {
-                            _level = i;
-                            _next();
-                          })
+                      ? () {
+                          _update(() => _level = i);
+                          _next(autoPlay: true);
+                        }
                       : null,
                   child: Container(
                     padding:
@@ -126,15 +126,15 @@ extension _EarWidgets on _EarScreenState {
             Expanded(
               flex: 2,
               child: GestureDetector(
-                onTap: _next,
+                onTap: () => _next(autoPlay: true),
                 child: Container(
-                  height: 66,
+                  height: 62,
                   alignment: Alignment.center,
                   color: kInk,
                   child: Text(s.earNextQuestion,
                       style: TextStyle(
                           fontFamily: 'PlexArabic',
-                          fontSize: 18,
+                          fontSize: 17,
                           color: kPaper,
                           fontWeight: FontWeight.w500)),
                 ),
@@ -147,7 +147,7 @@ extension _EarWidgets on _EarScreenState {
                   if (q != null) _play(q);
                 },
                 child: Container(
-                  height: 66,
+                  height: 62,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(border: Border.all(color: kInk, width: 1.2)),
                   child: Text(s.earPlayAgain,
@@ -169,13 +169,13 @@ extension _EarWidgets on _EarScreenState {
           if (q != null) _play(q);
         },
         child: Container(
-          height: 74,
+          height: 68,
           alignment: Alignment.center,
           color: _playing ? kInk.withValues(alpha: 0.85) : kInk,
           child: Text(s.earListen,
               style: TextStyle(
                   fontFamily: 'PlexArabic',
-                  fontSize: 19,
+                  fontSize: 18,
                   color: kPaper,
                   fontWeight: FontWeight.w500)),
         ),
@@ -183,8 +183,8 @@ extension _EarWidgets on _EarScreenState {
     );
   }
 
-  /// The neck, six strings by five frets, is the answer sheet for the first two levels: a player
-  /// answers where on the instrument the note is, not which letter looks familiar.
+  /// The neck, six strings by twelve frets, plus clear choice buttons below for both notes and
+  /// intervals so players can answer directly on the neck OR with readable buttons.
   Widget _neck(_Question q, bool answered, String? picked) {
     final s = L10n.of(context);
     return Padding(
@@ -207,8 +207,9 @@ extension _EarWidgets on _EarScreenState {
           ),
           if (q.hint != null)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(bottom: 6),
               child: Text(q.hint!(s),
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                       fontFamily: 'PlexArabic',
                       fontSize: 10.5,
@@ -219,7 +220,7 @@ extension _EarWidgets on _EarScreenState {
               children: [
                 Expanded(
                   child: LayoutBuilder(builder: (context, c) {
-                    final h = math.max(120.0, math.min(c.maxHeight, 320.0));
+                    final h = math.max(110.0, math.min(c.maxHeight, 300.0));
                     return Center(
                       child: SizedBox(
                         width: c.maxWidth,
@@ -257,7 +258,7 @@ extension _EarWidgets on _EarScreenState {
                     );
                   }),
                 ),
-                if (q.kind == _Kind.note && q.options.isNotEmpty) ...[
+                if (q.options.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 6,
@@ -269,7 +270,7 @@ extension _EarWidgets on _EarScreenState {
                           onTap: () => _answer(option),
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 11, vertical: 7),
+                                horizontal: 10, vertical: 6),
                             decoration: BoxDecoration(
                               border: Border.all(
                                 color: !answered
@@ -288,10 +289,10 @@ extension _EarWidgets on _EarScreenState {
                                           : kPaper,
                             ),
                             child: Text(
-                              _answerAr(option),
+                              _answerLabel(s, option),
                               style: TextStyle(
                                 fontFamily: 'PlexArabic',
-                                fontSize: 12.5,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w500,
                                 color: !answered
                                     ? kInk
@@ -344,6 +345,7 @@ extension _EarWidgets on _EarScreenState {
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Text(q.hint!(s),
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                       fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
             ),
@@ -371,7 +373,7 @@ extension _EarWidgets on _EarScreenState {
                                     : kPaper,
                       ),
                       child: Text(
-                        s.earAnswer(option),
+                        _answerLabel(s, option),
                         style: TextStyle(
                           fontFamily: 'PlexArabic',
                           fontWeight: FontWeight.w500,
@@ -393,12 +395,12 @@ extension _EarWidgets on _EarScreenState {
     );
   }
 
-  /// The answer as he says it: the same Arabic note names the reference screen uses, so a wrong
-  /// answer does not switch to Latin letters in the middle of an Arabic sentence.
-  String _answerAr(String value) {
+  /// Localized answer label for notes (`C..B` -> `دو..سي` in Arabic) as well as intervals, chord
+  /// qualities, and maqamat (`s.earAnswer`) so English mode never leaks raw Arabic keys.
+  String _answerLabel(Strings s, String value) {
     final i = _notes.indexOf(value);
-    if (i >= 0) return L10n.of(context).noteNames[i];
-    return value;
+    if (i >= 0) return s.noteNames[i];
+    return s.earAnswer(value);
   }
 
   Widget _feedback(_Question? q, bool answered) {
@@ -406,32 +408,17 @@ extension _EarWidgets on _EarScreenState {
     if (!answered || q == null) return const SizedBox(height: 6);
     final right = _picked == q.answer;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 4, 22, 0),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text(
-                right ? s.earCorrect : s.earWasAnswer(_answerAr(q.answer)),
-                softWrap: true,
-                style: TextStyle(
-                    fontFamily: 'PlexArabic',
-                    fontSize: 13,
-                    height: 1.4,
-                    fontWeight: FontWeight.w500,
-                    color: right ? kInk : kAccent),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          TextButton(
-              onPressed: _next,
-              child: Text(s.earNext,
-                  style: TextStyle(
-                      fontFamily: 'PlexArabic', fontSize: 13, color: kInk))),
-        ],
+      padding: const EdgeInsets.fromLTRB(22, 6, 22, 2),
+      child: Text(
+        right ? s.earCorrect : s.earWasAnswer(_answerLabel(s, q.answer)),
+        softWrap: true,
+        style: TextStyle(
+          fontFamily: 'PlexArabic',
+          fontSize: 13.5,
+          height: 1.4,
+          fontWeight: FontWeight.w600,
+          color: right ? kInk : kAccent,
+        ),
       ),
     );
   }

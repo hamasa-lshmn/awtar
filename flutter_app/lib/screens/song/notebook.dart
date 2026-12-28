@@ -5,15 +5,14 @@ class _Notebook extends StatelessWidget {
     required this.song,
     this.tab,
     this.tabOffered = false,
-    required this.position,
-    required this.rms,
-    required this.kick,
-    required this.centroid,
-    required this.reveal,
-    required this.landing,
+    required this.clock,
+    required this.revealAnim,
+    required this.landingAnim,
+    required this.reduceMotion,
     required this.playing,
-    required this.fps,
     required this.practice,
+    required this.metronome,
+    required this.onMetronome,
     required this.loopFrom,
     required this.loopTo,
     required this.speed,
@@ -50,17 +49,16 @@ class _Notebook extends StatelessWidget {
 
   /// True when a tab was attempted and not offered: the sheet says why in one line.
   final bool tabOffered;
-  final double position;
-  final double rms;
-  final double kick;
-  final double landing;
-  final double centroid;
-  final double reveal;
+  final _PlaybackClock clock;
+  final Animation<double> revealAnim;
+  final Animation<double> landingAnim;
+  final bool reduceMotion;
   final bool playing;
-  final int fps;
 
   /// Practice: a loop over two bars and the recording slowed without moving the pitch.
   final bool practice;
+  final bool metronome;
+  final void Function(bool on) onMetronome;
   final int loopFrom;
   final int loopTo;
   final double speed;
@@ -100,42 +98,13 @@ class _Notebook extends StatelessWidget {
   final void Function(int barsPerPage) onBarsPerPage;
   final VoidCallback onOpenBand;
 
-  /// The chord the playhead is on, as the shape to play (capo applied).
-  String _chordUnderPlayhead() {
-    for (final b in song.bars) {
-      if (position >= b.start && position < b.end) {
-        for (final p in b.parts) {
-          if (position >= p.start && position < p.end) {
-            return shapeFor(p.chord, capo);
-          }
-        }
-        return shapeFor(b.chord, capo);
-      }
-    }
-    return song.bars.isEmpty ? 'C' : shapeFor(song.bars.first.chord, capo);
-  }
-
-  /// The same chord as it sounds, which is what the capo line names.
-  String _soundingUnderPlayhead() {
-    for (final b in song.bars) {
-      if (position >= b.start && position < b.end) {
-        for (final p in b.parts) {
-          if (position >= p.start && position < p.end) return p.chord;
-        }
-        return b.chord;
-      }
-    }
-    return song.bars.isEmpty ? 'C' : song.bars.first.chord;
-  }
-
   @override
   Widget build(BuildContext context) {
     final s = L10n.of(context);
-    final bar = song.barAt(position);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildMasthead(context, s, bar),
+        _buildMasthead(context, s),
 
         // ---------- a tab was read and not offered: say why, in one line ----------
         if (tab == null && tabOffered)
@@ -179,20 +148,20 @@ class _Notebook extends StatelessWidget {
         // ---------- the sheet: one readable window at a time, never the whole song ----------
         Expanded(
           child: LayoutBuilder(builder: (context, box) {
-            final pageSize = Size(box.maxWidth, box.maxHeight);
+            final cw = SheetPainter.contentWidth(box.maxWidth, song, capo,
+                withTab: tab != null);
+            final canvasSize = Size(cw, box.maxHeight);
             final perPage = SheetPainter.barsPerPageAt(
               song,
-              pageSize,
+              canvasSize,
               withTab: tab != null,
               capo: capo,
             );
             onBarsPerPage(perPage);
-            final cw = SheetPainter.contentWidth(box.maxWidth, song, capo,
-                withTab: tab != null);
             return PageView.builder(
               controller: pageCtrl,
               onPageChanged: onPage,
-              itemCount: SheetPainter.pageCount(song, pageSize,
+              itemCount: SheetPainter.pageCount(song, canvasSize,
                   withTab: tab != null, capo: capo),
               itemBuilder: (context, i) {
                 return SingleChildScrollView(
@@ -231,12 +200,11 @@ class _Notebook extends StatelessWidget {
                             tappedBar: tappedBar,
                             page: i,
                             capo: capo,
-                            position: position,
-                            reveal: reveal,
+                            clock: clock,
+                            revealAnim: revealAnim,
+                            landingAnim: landingAnim,
+                            reduceMotion: reduceMotion,
                             playing: playing,
-                            landing: landing,
-                            beatPhase: _beatPhase(song, position),
-                            isDownbeat: _beatIndex(song, position) % 4 == 0,
                             tab: tab,
                             loopFrom: practice ? loopFrom : null,
                             loopTo: practice ? loopTo : null,
@@ -257,32 +225,18 @@ class _Notebook extends StatelessWidget {
         // not on a single line: the chord names there are a guess from one note at a time, and a
         // diagram of a guessed chord is worse than no diagram
         if (tab == null)
-          _NeckPanel(
-          chord: _chordUnderPlayhead(),
-          capo: capo,
-          sounding: _soundingUnderPlayhead(),
-        ),
+          ValueListenableBuilder<({String shape, String sounding})>(
+            valueListenable: clock.chordUnderCursor,
+            builder: (context, active, _) => _NeckPanel(
+              chord: active.shape,
+              capo: capo,
+              sounding: active.sounding,
+            ),
+          ),
 
-        _buildFooter(context, s, bar),
+        _buildFooter(context, s),
       ],
     );
-  }
-
-  static int _beatIndex(SongAnalysis song, double position) {
-    var i = 0;
-    for (var k = 0; k < song.beats.length; k++) {
-      if (position >= song.beats[k]) i = k;
-    }
-    return i;
-  }
-
-  static double _beatPhase(SongAnalysis song, double position) {
-    final i = _beatIndex(song, position);
-    if (i >= song.beats.length) return 0;
-    final start = song.beats[i];
-    final end = i + 1 < song.beats.length ? song.beats[i + 1] : start + 0.66;
-    return ((position - start) / (end - start).clamp(0.05, 2.0))
-        .clamp(0.0, 1.0);
   }
 
   static String _fmt(double s) {

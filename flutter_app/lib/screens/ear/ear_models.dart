@@ -44,6 +44,7 @@ class _Question {
     required this.kind,
     required this.midis,
     required this.answer,
+    this.contextMidis,
     this.centsOffsets,
     this.options = const [],
     this.hint,
@@ -52,6 +53,8 @@ class _Question {
 
   final _Kind kind;
   final List<int> midis;
+  /// Optional tonic chord played first to establish the tonal center (Level 4).
+  final List<int>? contextMidis;
   /// Optional cents offsets from `midis.first` for microtonal maqam playback (e.g. 150c, 350c, 1050c).
   final List<double>? centsOffsets;
   final String answer;

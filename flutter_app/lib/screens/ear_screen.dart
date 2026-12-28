@@ -173,6 +173,7 @@ class _EarScreenState extends State<EarScreen> {
           midis: [root, root + semis],
           answer: _intervals[semis]!,
           anchor: root,
+          options: _intervals.values.toList(),
           hint: (s) => s.earFirstNoteMarked,
         );
       case _Kind.quality:
@@ -192,23 +193,29 @@ class _EarScreenState extends State<EarScreen> {
         );
       case _Kind.degree:
         final keyRoot = 52 + const [0, 2, 3, 5, 7, 9, 10][r.nextInt(7)];
-        const major = [0, 2, 4, 5, 7, 9, 11];
+        final isMinor = r.nextBool();
+        final scale = isMinor
+            ? const [0, 2, 3, 5, 7, 8, 10] // Natural minor / Nahawand
+            : const [0, 2, 4, 5, 7, 9, 11]; // Major
         final degree = 1 + r.nextInt(7);
         final idx = degree - 1;
-        final rootOffset = major[idx];
-        final thirdOffset = major[(idx + 2) % 7] + (idx + 2 >= 7 ? 12 : 0);
-        final fifthOffset = major[(idx + 4) % 7] + (idx + 4 >= 7 ? 12 : 0);
-        final root = keyRoot + rootOffset;
+        final rootOffset = scale[idx];
+        final thirdOffset = scale[(idx + 2) % 7] + (idx + 2 >= 7 ? 12 : 0);
+        final fifthOffset = scale[(idx + 4) % 7] + (idx + 4 >= 7 ? 12 : 0);
+        final tonicChord = [keyRoot, keyRoot + scale[2], keyRoot + scale[4]];
         return _Question(
           kind: kind,
+          contextMidis: tonicChord,
           midis: [
-            root,
+            keyRoot + rootOffset,
             keyRoot + thirdOffset,
             keyRoot + fifthOffset,
           ],
           answer: '$degree',
           options: const ['1', '2', '3', '4', '5', '6', '7'],
-          hint: (s) => s.earKeyMajor(_notes[keyRoot % 12]),
+          hint: (s) => isMinor
+              ? s.earKeyMinor(_notes[keyRoot % 12])
+              : s.earKeyMajor(_notes[keyRoot % 12]),
         );
       case _Kind.maqam:
         final count = math.min(_maqamNames.length, _maqamCents.length);
@@ -264,7 +271,8 @@ class _EarScreenState extends State<EarScreen> {
   String _sig(_Question q) =>
       '${q.kind}:${q.midis.join(",")}:${q.centsOffsets?.join(",") ?? ""}:${q.answer}';
 
-  void _next() {
+  void _next({bool autoPlay = false}) {
+    late final _Question created;
     setState(() {
       var q = _makeWeighted(_levels[_level - 1]);
       for (var i = 0; i < 12 && _sig(q) == _lastSig; i++) {
@@ -272,11 +280,15 @@ class _EarScreenState extends State<EarScreen> {
       }
       _lastSig = _sig(q);
       _q = q;
+      created = q;
       _picked = null;
       _tapString = null;
       _tapFret = null;
       _showReview = false;
     });
+    if (autoPlay) {
+      unawaited(_play(created));
+    }
   }
 
   // ------------------------------------------------------------------ sound
@@ -286,48 +298,41 @@ class _EarScreenState extends State<EarScreen> {
     setState(() => _playing = true);
     try {
       await _player.stop();
+      Uint8List wav;
       if (q.kind == _Kind.note && q.anchor != null) {
-        await _player.play(
-          BytesSource(ChordSynth.tone(_hz(q.anchor!), duration: 0.65)),
-        );
-        await Future<void>.delayed(const Duration(milliseconds: 620));
-        if (!mounted) return;
-        await _player.stop();
-        await _player.play(
-          BytesSource(ChordSynth.tone(_hz(q.midis.first), duration: 1.1)),
+        wav = ChordSynth.noteSequence(
+          [_hz(q.anchor!), _hz(q.midis.first)],
+          stepSec: 0.65,
+          noteDur: 1.05,
         );
       } else if (q.kind == _Kind.note || q.kind == _Kind.interval) {
-        for (var i = 0; i < q.midis.length; i++) {
-          if (i > 0) {
-            await Future<void>.delayed(const Duration(milliseconds: 750));
-          }
-          if (!mounted) return;
-          await _player.play(
-            BytesSource(ChordSynth.tone(_hz(q.midis[i]), duration: 1.0)),
-          );
-        }
+        wav = ChordSynth.noteSequence(
+          [for (final m in q.midis) _hz(m)],
+          stepSec: 0.68,
+          noteDur: 1.05,
+        );
       } else if (q.kind == _Kind.maqam) {
         final rootMidi = q.midis.first;
         final cents = q.centsOffsets;
-        final count = cents?.length ?? q.midis.length;
-        for (var i = 0; i < count; i++) {
-          if (!mounted) return;
-          final freq = cents != null
-              ? _hzWithCents(rootMidi, cents[i])
-              : _hz(q.midis[i]);
-          await _player.stop();
-          await _player.play(BytesSource(ChordSynth.tone(freq, duration: 0.72)));
-          await Future<void>.delayed(const Duration(milliseconds: 340));
-        }
-      } else {
-        // Mix all chord tones into ONE strummed WAV buffer so notes ring out together instead of
-        // cutting each other off after 90 ms on a single AudioPlayer.
-        await _player.play(
-          BytesSource(
-            ChordSynth.strumPitches(q.midis, duration: 1.5, strumGap: 0.032),
-          ),
+        final freqs = cents != null
+            ? [for (final c in cents) _hzWithCents(rootMidi, c)]
+            : [for (final m in q.midis) _hz(m)];
+        wav = ChordSynth.noteSequence(
+          freqs,
+          stepSec: 0.34,
+          noteDur: 0.72,
         );
+      } else if (q.kind == _Kind.degree && q.contextMidis != null) {
+        // Play the tonic I chord first so the ear hears the tonal center, then the target degree.
+        wav = ChordSynth.chordSequence(
+          [q.contextMidis!, q.midis],
+          stepSec: 1.05,
+          chordDur: 1.25,
+        );
+      } else {
+        wav = ChordSynth.strumPitches(q.midis, duration: 1.5, strumGap: 0.032);
       }
+      await _player.play(BytesSource(wav));
     } catch (_) {
       // a device that refuses audio must not block the question
     }

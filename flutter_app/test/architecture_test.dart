@@ -5,10 +5,13 @@ import 'package:awtar/analysis/analysis_service.dart';
 import 'package:awtar/analysis/pipeline.dart';
 import 'package:awtar/application/providers.dart';
 import 'package:awtar/audio/audio_output.dart';
+import 'package:awtar/audio/chord_synth.dart';
 import 'package:awtar/audio/note_sequence.dart';
+import 'package:awtar/l10n/strings.dart';
 import 'package:awtar/models/song_analysis.dart';
 import 'package:awtar/screens/ear_screen.dart';
 import 'package:awtar/screens/song_screen.dart';
+import 'package:awtar/tab/capo.dart';
 import 'package:awtar/theory/keys.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -234,6 +237,100 @@ void main() {
       await tester.tap(find.text('المقام'));
       await tester.pump();
       expect(tester.takeException(), isNull);
+    });
+
+    test('key-aware enharmonic spelling prints Bb and Ebmaj7 in D minor while preserving sharp keys', () {
+      expect(keyPrefersFlats('D minor'), isTrue);
+      expect(keyPrefersFlats('F major'), isTrue);
+      expect(keyPrefersFlats('A major'), isFalse);
+      expect(spellChordForKey('A#', 'D minor'), 'Bb');
+      expect(spellChordForKey('A#maj7', 'D minor'), 'Bbmaj7');
+      expect(spellChordForKey('D#maj7', 'D minor'), 'Ebmaj7');
+      expect(shapeFor('D#maj7', 0, key: 'D minor'), 'Ebmaj7');
+      expect(spellChordForKey('F#m', 'A major'), 'F#m');
+    });
+
+    test('SongAnalysis binary search barIndexAt and beatIndexAt match across 200 bars', () {
+      final bars = [
+        for (var i = 0; i < 200; i++)
+          Bar(index: i + 1, start: i * 2.0, end: (i + 1) * 2.0, chord: 'Dm', confidence: 0.8),
+      ];
+      final beats = [for (var i = 0; i < 800; i++) i * 0.5];
+      final song = SongAnalysis(
+        id: 'bin-test',
+        title: 'Test',
+        bpm: 120,
+        tempoStable: true,
+        tempoConfidence: 0.9,
+        beats: beats,
+        key: 'D minor',
+        keyConfidence: 'high',
+        duration: 400.0,
+        maqam: const [],
+        note: '',
+        sections: const [],
+        bars: bars,
+      );
+      expect(song.barIndexAt(0.0), 0);
+      expect(song.barIndexAt(27.3), 13);
+      expect(song.barIndexAt(399.9), 199);
+      expect(song.beatIndexAt(0.0), 0);
+      expect(song.beatIndexAt(10.25), 20);
+      expect(song.beatIndexAt(399.8), 799);
+    });
+
+    test('ChordSynth noteSequence, chordSequence, and click emit valid non-silent WAVs', () {
+      final seq = ChordSynth.noteSequence([261.63, 329.63, 392.0]);
+      final chords = ChordSynth.chordSequence([
+        [48, 52, 55],
+        [53, 57, 60],
+      ]);
+      final accent = ChordSynth.click(accent: true);
+      final beat = ChordSynth.click(accent: false);
+      for (final wav in [seq, chords, accent, beat]) {
+        expect(wav.length, greaterThan(44));
+        expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
+        final bd = ByteData.sublistView(wav, 44);
+        var maxAbs = 0;
+        for (var i = 0; i < bd.lengthInBytes ~/ 2; i++) {
+          final v = bd.getInt16(i * 2, Endian.little).abs();
+          if (v > maxAbs) maxAbs = v;
+        }
+        expect(maxAbs, greaterThan(500));
+      }
+    });
+
+    testWidgets('EarScreen Level 2 shows interval buttons and English mode never leaks Arabic feedback', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final ctrl = LanguageController(AppLang.en);
+      await tester.pumpWidget(
+        L10n(
+          controller: ctrl,
+          child: const MaterialApp(home: EarScreen(startLevel: 2)),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('perfect 5th'), findsOneWidget);
+      expect(find.text('minor 3rd'), findsOneWidget);
+
+      // Tap a choice button and verify feedback contains zero Arabic characters in English mode.
+      await tester.tap(find.text('perfect 5th'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      final arabicRe = RegExp(r'[\u0600-\u06FF]');
+      for (final widget in tester.widgetList<Text>(find.byType(Text))) {
+        final txt = widget.data ?? '';
+        expect(arabicRe.hasMatch(txt), isFalse, reason: 'Leaked Arabic in EN mode: "$txt"');
+      }
+
+      // Level 4 renders tonic-first context hint cleanly without overflow.
+      await tester.tap(find.text('A chord in a maqam'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('plays tonic (1) first'), findsOneWidget);
     });
   });
 }

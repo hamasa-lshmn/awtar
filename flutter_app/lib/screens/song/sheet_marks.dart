@@ -145,6 +145,102 @@ class _SheetMetrics {
   }
 }
 
+/// Pre-indexed per-song structures computed ONCE per song (not 60-120x/sec during playback):
+/// - beats grouped by bar index in O(beats + bars) so `_paintRow` never scans all beats per row
+/// - best capo suggestion cached once instead of running `suggestCapoFor` every frame
+/// - bounded `TextPainter` layout cache for chord symbols and bar numbers
+class _SongRenderCache {
+  _SongRenderCache({
+    required this.beatsByBar,
+    required this.bestCapo,
+  });
+
+  final List<List<({int index, double time})>> beatsByBar;
+  final CapoSuggestion? bestCapo;
+
+  static final Map<int, _SongRenderCache> _bySong = <int, _SongRenderCache>{};
+  static final Map<int, TextPainter> _textCache = <int, TextPainter>{};
+
+  static _SongRenderCache of(SongAnalysis song) {
+    final key = Object.hash(
+      identityHashCode(song),
+      song.bars.length,
+      song.beats.length,
+    );
+    final hit = _bySong[key];
+    if (hit != null) return hit;
+
+    final barCount = song.bars.length;
+    final beatsByBar = List<List<({int index, double time})>>.generate(
+      barCount,
+      (_) => <({int index, double time})>[],
+    );
+    var bIdx = 0;
+    for (var i = 0; i < song.beats.length && barCount > 0; i++) {
+      final t = song.beats[i];
+      while (bIdx < barCount - 1 && t >= song.bars[bIdx].end) {
+        bIdx++;
+      }
+      final bar = song.bars[bIdx];
+      if (t >= bar.start && t < bar.end) {
+        beatsByBar[bIdx].add((index: i, time: t));
+      }
+    }
+
+    CapoSuggestion? bestCapo;
+    if (barCount > 0) {
+      bestCapo = suggestCapoFor([
+        for (final b in song.bars)
+          for (final p in b.parts) p.chord,
+      ]);
+    }
+
+    final result = _SongRenderCache(
+      beatsByBar: beatsByBar,
+      bestCapo: bestCapo,
+    );
+    if (_bySong.length > 16) _bySong.clear();
+    _bySong[key] = result;
+    return result;
+  }
+
+  static TextPainter text({
+    required String value,
+    required String fontFamily,
+    required double fontSize,
+    required Color color,
+    FontWeight fontWeight = FontWeight.w400,
+  }) {
+    final key = Object.hash(
+      value,
+      fontFamily,
+      (fontSize * 4).round(),
+      color.toARGB32(),
+      fontWeight.value,
+    );
+    final hit = _textCache[key];
+    if (hit != null) return hit;
+
+    final tp = TextPainter(
+      text: TextSpan(
+        text: value,
+        style: TextStyle(
+          fontFamily: fontFamily,
+          fontWeight: fontWeight,
+          fontSize: fontSize,
+          color: color,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+
+    if (_textCache.length > 512) _textCache.clear();
+    _textCache[key] = tp;
+    return tp;
+  }
+}
+
 /// The sheet: bar numbers, chord symbols in Amiri, a six-line tab staff carrying each chord's
 /// voicing, confidence as the chord's underline (solid / dashed / dotted), the playhead in
 /// pencil red, and a hand-drawn circle around the chord being played.

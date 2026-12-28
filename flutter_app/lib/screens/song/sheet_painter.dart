@@ -6,17 +6,16 @@ class SheetPainter extends CustomPainter {
     required this.tappedBar,
     required this.page,
     this.capo = 0,
-    required this.position,
-    required this.reveal,
+    required this.clock,
+    required this.revealAnim,
+    required this.landingAnim,
+    this.reduceMotion = false,
     required this.playing,
-    required this.landing,
-    required this.beatPhase,
-    required this.isDownbeat,
     this.tab,
     this.loopFrom,
     this.loopTo,
     this.corrected = const <String>{},
-  });
+  }) : super(repaint: Listenable.merge([clock, revealAnim, landingAnim]));
 
   final SongAnalysis song;
   final int tappedBar;
@@ -25,12 +24,19 @@ class SheetPainter extends CustomPainter {
   /// readably on a phone; a 157-bar song is 40 pages, not one wall of slivers.
   final int page;
   final int capo;
-  final double position;
-  final double reveal;
+  final _PlaybackClock clock;
+  final Animation<double> revealAnim;
+  final Animation<double> landingAnim;
+  final bool reduceMotion;
   final bool playing;
-  final double landing;
-  final double beatPhase;
-  final bool isDownbeat;
+
+  double get position => clock.position;
+  double get beatPhase => clock.beatPhase;
+  bool get isDownbeat => clock.isDownbeat;
+  double get reveal =>
+      reduceMotion ? 1.0 : Curves.easeOutCubic.transform(revealAnim.value);
+  double get landing =>
+      reduceMotion ? 1.0 : Curves.easeOutBack.transform(landingAnim.value);
 
   /// Tab read from the audio, drawn on the same bar grid as the chords. Null on a strummed song.
   final MelodyTab? tab;
@@ -261,11 +267,16 @@ class SheetPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant SheetPainter old) =>
       old.song != song ||
-      old.position != position ||
-      old.reveal != reveal ||
+      old.page != page ||
       old.playing != playing ||
       old.tappedBar != tappedBar ||
-      old.capo != capo;
+      old.capo != capo ||
+      old.loopFrom != loopFrom ||
+      old.loopTo != loopTo ||
+      old.tab != tab ||
+      old.corrected != corrected ||
+      old.clock != clock ||
+      old.reduceMotion != reduceMotion;
 
   /// The largest type size at which the widest chord name fits a slot [maxWidth] wide.
   /// How wide the widest bar is at [size]: every chord shape in it, plus the gap between them.
@@ -275,6 +286,7 @@ class SheetPainter extends CustomPainter {
     final key = Object.hash(
       identityHashCode(song),
       song.bars.length,
+      song.key,
       capo,
       (size * 2).round(),
     );
@@ -287,7 +299,7 @@ class SheetPainter extends CustomPainter {
       for (final part in b.parts) {
         final tp = TextPainter(
           text: TextSpan(
-            text: shapeFor(part.chord, capo),
+            text: shapeFor(part.chord, capo, key: song.key),
             style: TextStyle(
                 fontFamily: 'Amiri', fontWeight: FontWeight.w700, fontSize: size),
           ),

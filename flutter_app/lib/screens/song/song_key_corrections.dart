@@ -99,6 +99,7 @@ extension _SongKeyAndCorrections on _SongScreenState {
       _song = next.apply(raw);
       _display = _computeDisplay(raw, next, _keyOverride);
     });
+    _refreshClockSnapshot();
     final id = _correctionId;
     if (id != null) await ChordCorrectionStore.save(id, next);
   }
@@ -357,6 +358,7 @@ extension _SongKeyAndCorrections on _SongScreenState {
         _keyOverride = null;
         _display = null;
       });
+      _refreshClockSnapshot();
       await SongKeyStore.save(raw, null);
       return;
     }
@@ -366,6 +368,7 @@ extension _SongKeyAndCorrections on _SongScreenState {
       _keyOverride = chosen;
       _display = _computeDisplay(raw, _corrections, chosen);
     });
+    _refreshClockSnapshot();
     await SongKeyStore.save(raw, chosen);
   }
 

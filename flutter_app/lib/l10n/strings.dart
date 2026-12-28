@@ -226,6 +226,7 @@ abstract class Strings {
   String get earFooter;
   String get earFirstNoteMarked;
   String earKeyMajor(String root);
+  String earKeyMinor(String root);
   String get earOnce;
   String get earTwice;
   String earTimes(int n);
@@ -245,6 +246,7 @@ abstract class Strings {
   String sheetBestCapo(int capo);
   String get sheetCustomChord;
   String get sheetApplyChord;
+  String get sheetMetronome;
 
   // ---- tuner extras
   String get tunerTuning;

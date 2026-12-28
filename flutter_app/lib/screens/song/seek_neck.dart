@@ -1,11 +1,16 @@
 part of '../song_screen.dart';
 
 class _SeekPainter extends CustomPainter {
-  _SeekPainter({required this.progress});
-  final double progress;
+  _SeekPainter({required this.clock, required this.duration})
+      : super(repaint: clock);
+
+  final _PlaybackClock clock;
+  final double duration;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final progress =
+        duration <= 0 ? 0.0 : (clock.position / duration).clamp(0.0, 1.0);
     final y = size.height / 2;
     canvas.drawLine(
       Offset(0, y),
@@ -26,10 +31,12 @@ class _SeekPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _SeekPainter old) => old.progress != progress;
+  bool shouldRepaint(covariant _SeekPainter old) =>
+      old.clock != clock || old.duration != duration;
 }
 
-/// A chord diagram at the size a chord chart is read: a nut, four or five fret spaces, six
+/// A chord diagram at the size a chord chart is read: a thick nut at open position or a thin fret
+/// wire with a fret label (e.g. `6fr`) for high-position shapes, four or five fret spaces, six
 /// strings, a filled dot per fingered note, a ring for an open string and a cross for a muted one.
 /// Low E on the left, thin e on the right.
 void _drawNeck(
@@ -49,14 +56,38 @@ void _drawNeck(
   final dot =
       (isActive ? kAccent : kInk).withValues(alpha: 0.35 + 0.55 * reveal);
 
-  canvas.drawLine(
-    Offset(area.left - 1.5, area.top),
-    Offset(area.right + 1.5, area.top),
-    Paint()
-      ..strokeWidth = 2.2
-      ..color = ink
-      ..strokeCap = StrokeCap.round,
-  );
+  if (fromFret == 0) {
+    canvas.drawLine(
+      Offset(area.left - 1.5, area.top),
+      Offset(area.right + 1.5, area.top),
+      Paint()
+        ..strokeWidth = 2.4
+        ..color = ink
+        ..strokeCap = StrokeCap.round,
+    );
+  } else {
+    canvas.drawLine(
+      Offset(area.left, area.top),
+      Offset(area.right, area.top),
+      Paint()
+        ..strokeWidth = 0.8
+        ..color = wire,
+    );
+    final fretLabel = _SongRenderCache.text(
+      value: '${fromFret + 1}fr',
+      fontFamily: 'TabMono',
+      fontSize: 8.5,
+      fontWeight: FontWeight.w700,
+      color: ink,
+    );
+    fretLabel.paint(
+      canvas,
+      Offset(
+        area.left - fretLabel.width - 4,
+        area.top + fh * 0.5 - fretLabel.height / 2,
+      ),
+    );
+  }
   for (var k = 1; k <= shown; k++) {
     final y = area.top + k * fh;
     canvas.drawLine(
@@ -149,9 +180,9 @@ class _NeckPanel extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 10),
           SizedBox(
-            width: 78,
+            width: 98,
             height: 104,
             child: CustomPaint(painter: _NeckPanelPainter(chord)),
           ),
@@ -167,9 +198,10 @@ class _NeckPanelPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    const fretLabelPad = 24.0;
     final h = math.min(size.height - 18, 84.0);
-    final w = math.min(size.width - 4, h / 1.32);
-    final rect = Rect.fromLTWH((size.width - w) / 2, 16, w, h);
+    final w = math.min(size.width - fretLabelPad - 4, h / 1.32);
+    final rect = Rect.fromLTWH(size.width - w - 4, 16, w, h);
     _drawNeck(canvas, rect, voicingFor(chord), 1.0, true);
   }
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -112,6 +113,9 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
 
   final AudioPlayer _player = AudioPlayer();
   final AudioPlayer _chordPlayer = AudioPlayer();
+  final AudioPlayer _clickPlayer = AudioPlayer();
+  static final Uint8List _clickAccentWav = ChordSynth.click(accent: true);
+  static final Uint8List _clickBeatWav = ChordSynth.click(accent: false);
   StreamSubscription<Duration>? _posSub;
   StreamSubscription<void>? _doneSub;
   late final Ticker _ticker;
@@ -129,17 +133,18 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
   Envelope? _env;
   Object? _error;
 
-  double _position = 0;
-  double _smoothRms = 0;
-  double _smoothCentroid = 0;
-  double _kick = 0;
+  final _PlaybackClock _clock = _PlaybackClock();
   int _tappedBar = -1;
   String _lastChord = '';
-  int _fps = 0;
+  int _lastClickBeat = -1;
   int _framesThisSecond = 0;
   double _fpsWindowStart = 0;
   double _lastTick = 0;
   bool _playing = false;
+  bool _metronome = false;
+
+  double get _position => _clock.position;
+  set _position(double value) => _clock.position = value;
 
   // Cached regrid output so 60–120 fps playback ticks never rebuild bar objects on every frame.
   SongAnalysis? _regridSource;
@@ -207,6 +212,7 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
       if (_practice && _playing && loop != null && pos >= loop.$2 - 0.02) {
         _player.seek(Duration(milliseconds: (loop.$1 * 1000).round()));
         _position = loop.$1;
+        _refreshClockSnapshot();
         return;
       }
       _position = pos;
@@ -231,9 +237,11 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
         _env = widget.initialEnvelope;
         _tab = widget.initialTab;
       });
+      _refreshClockSnapshot();
       await _safeRestore();
       if (widget.revealOnStart) _reveal.forward();
       await _restoreKey();
+      _refreshClockSnapshot();
       await _runStartHooks();
       return;
     }
@@ -248,9 +256,11 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
         _song = results[0] as SongAnalysis;
         _env = results[1] as Envelope;
       });
+      _refreshClockSnapshot();
       await _safeRestore();
       if (widget.revealOnStart) _reveal.forward();
       await _restoreKey();
+      _refreshClockSnapshot();
       await _runStartHooks();
     } catch (e) {
       if (mounted) setState(() => _error = e);
@@ -263,11 +273,13 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
     _posSub?.cancel();
     _doneSub?.cancel();
     _ticker.dispose();
+    _clock.dispose();
     _pageCtrl.dispose();
     _reveal.dispose();
     _landing.dispose();
     _player.dispose();
     _chordPlayer.dispose();
+    _clickPlayer.dispose();
     super.dispose();
   }
 
@@ -290,85 +302,86 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
                       style: TextStyle(color: kInkSoft)))
               : song == null || env == null
                   ? Center(child: CircularProgressIndicator(color: kInk))
-                  : AnimatedBuilder(
-                      animation: Listenable.merge([_reveal, _landing]),
-                      builder: (context, _) {
-                        final reveal = reduceMotion
-                            ? 1.0
-                            : Curves.easeOutCubic.transform(_reveal.value);
-                        return _Notebook(
-                          song: song,
-                          tab: _tab,
-                          tabOffered: widget.initialTabOffered,
-                          position: _position,
-                          practice: _practice,
-                          loopFrom: _loopFrom,
-                          loopTo: _loopTo,
-                          speed: _speed,
-                          onPractice: _setPractice,
-                          onLoop: (from, to) => setState(() {
-                            _loopFrom = from;
-                            _loopTo = to;
-                          }),
-                          onSpeed: _setSpeed,
-                          corrected: _corrections.byBar.keys.toSet(),
-                          onChordTap: _showChordPicker,
-                          rms: _smoothRms,
-                          kick: _kick,
-                          centroid: _smoothCentroid,
-                          reveal: reveal,
-                          landing: reduceMotion
-                              ? 1.0
-                              : Curves.easeOutBack.transform(_landing.value),
-                          playing: _playing,
-                          fps: _fps,
-                          onToggle: _toggle,
-                          tappedBar: _tappedBar,
-                          onPlayBar: _playBar,
-                          onSeek: _seek,
-                          capo: _capo,
-                          onCapo: (c) => setState(() => _capo = c),
-                          detectedLabel: _detected?.label ?? '',
-                          overrideActive: _keyOverride != null,
-                          onKey: _chooseKey,
-                          onKeyReset: _keyOverride == null ? null : _chooseKey,
-                          gridLabel: s.sheetBars(_beatsPerBar),
-                          gridUnsure: (widget.gridConfidenceOverride ??
-                                  song.tempoConfidence) <
-                              0.45,
-                          onTempo: () => setState(() {
-                            // tap to change the reading: four to the bar, then twice as long, then
-                            // half as long, then back. Tapping, because a guitarist counts by ear.
-                            _beatsPerBar = _beatsPerBar == 4
-                                ? 8
-                                : _beatsPerBar == 8
-                                    ? 2
-                                    : 4;
-                          }),
-                          onDownbeat: (d) => setState(() {
-                            final next = _firstDownbeat + d;
-                            _firstDownbeat = next < 0 ? 0 : (next > 3 ? 3 : next);
-                          }),
-                          pageCtrl: _pageCtrl,
-                          page: _page,
-                          onPage: (p) => setState(() => _page = p),
-                          onBarsPerPage: (n) => _barsPerPage = n,
-                          onOpenBand: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => BandScreen(
-                                  song: song,
-                                  envelope: env,
-                                  melody: _tab == null
-                                      ? const []
-                                      : [
-                                          for (final n in _tab!.notes)
-                                            (start: n.start, midi: n.midi),
-                                        ],
-                                ),
-                              ),
-                            );
-                          },
+                  : _Notebook(
+                      song: song,
+                      tab: _tab,
+                      tabOffered: widget.initialTabOffered,
+                      clock: _clock,
+                      revealAnim: _reveal,
+                      landingAnim: _landing,
+                      reduceMotion: reduceMotion,
+                      practice: _practice,
+                      metronome: _metronome,
+                      onMetronome: (on) => setState(() {
+                        _metronome = on;
+                        _lastClickBeat = -1;
+                      }),
+                      loopFrom: _loopFrom,
+                      loopTo: _loopTo,
+                      speed: _speed,
+                      onPractice: _setPractice,
+                      onLoop: (from, to) => setState(() {
+                        _loopFrom = from;
+                        _loopTo = to;
+                      }),
+                      onSpeed: _setSpeed,
+                      corrected: _corrections.byBar.keys.toSet(),
+                      onChordTap: _showChordPicker,
+                      playing: _playing,
+                      onToggle: _toggle,
+                      tappedBar: _tappedBar,
+                      onPlayBar: _playBar,
+                      onSeek: _seek,
+                      capo: _capo,
+                      onCapo: (c) {
+                        setState(() => _capo = c);
+                        _refreshClockSnapshot();
+                      },
+                      detectedLabel: _detected?.label ?? '',
+                      overrideActive: _keyOverride != null,
+                      onKey: _chooseKey,
+                      onKeyReset: _keyOverride == null ? null : _chooseKey,
+                      gridLabel: s.sheetBars(_beatsPerBar),
+                      gridUnsure: (widget.gridConfidenceOverride ??
+                              song.tempoConfidence) <
+                          0.45,
+                      onTempo: () {
+                        setState(() {
+                          // tap to change the reading: four to the bar, then twice as long, then
+                          // half as long, then back. Tapping, because a guitarist counts by ear.
+                          _beatsPerBar = _beatsPerBar == 4
+                              ? 8
+                              : _beatsPerBar == 8
+                                  ? 2
+                                  : 4;
+                        });
+                        _refreshClockSnapshot();
+                      },
+                      onDownbeat: (d) {
+                        setState(() {
+                          final next = _firstDownbeat + d;
+                          _firstDownbeat = next < 0 ? 0 : (next > 3 ? 3 : next);
+                        });
+                        _refreshClockSnapshot();
+                      },
+                      pageCtrl: _pageCtrl,
+                      page: _page,
+                      onPage: (p) => setState(() => _page = p),
+                      onBarsPerPage: (n) => _barsPerPage = n,
+                      onOpenBand: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => BandScreen(
+                              song: song,
+                              envelope: env,
+                              melody: _tab == null
+                                  ? const []
+                                  : [
+                                      for (final n in _tab!.notes)
+                                        (start: n.start, midi: n.midi),
+                                    ],
+                            ),
+                          ),
                         );
                       },
                     ),

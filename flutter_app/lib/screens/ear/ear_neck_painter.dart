@@ -86,7 +86,7 @@ class _NeckPainter extends CustomPainter {
           text: text,
           style: TextStyle(
             fontFamily: 'PlexArabic',
-            fontSize: 7.5,
+            fontSize: text.length >= 3 ? 6.2 : 7.5,
             fontWeight: FontWeight.w700,
             color: textColor,
           ),

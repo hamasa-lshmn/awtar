@@ -1,7 +1,7 @@
 part of '../song_screen.dart';
 
 extension _NotebookSections on _Notebook {
-  Widget _buildMasthead(BuildContext context, Strings s, Bar? bar) {
+  Widget _buildMasthead(BuildContext context, Strings s) {
     return
         Padding(
           padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
@@ -52,7 +52,10 @@ extension _NotebookSections on _Notebook {
                             color: kInkSoft)),
                   ),
                   const SizedBox(width: 10),
-                  _MicMark(rms: rms, active: playing),
+                  AnimatedBuilder(
+                    animation: clock,
+                    builder: (_, __) => _MicMark(rms: clock.rms, active: playing),
+                  ),
                 ],
               ),
               const SizedBox(height: 10),
@@ -225,19 +228,26 @@ extension _NotebookSections on _Notebook {
                 ),
               const SizedBox(height: 12),
               // the rule draws itself, like a line pulled with a ruler
-              Align(
-                alignment: Alignment.centerRight,
-                child:
-                    Container(height: 1.2, width: 320 * reveal, color: kRule),
+              AnimatedBuilder(
+                animation: revealAnim,
+                builder: (_, __) {
+                  final r = reduceMotion
+                      ? 1.0
+                      : Curves.easeOutCubic.transform(revealAnim.value);
+                  return Align(
+                    alignment: Alignment.centerRight,
+                    child: Container(height: 1.2, width: 320 * r, color: kRule),
+                  );
+                },
               ),
             ],
           ),
         );
   }
 
-  Widget _buildFooter(BuildContext context, Strings s, Bar? bar) {
-    return
-        Container(
+  Widget _buildFooter(BuildContext context, Strings s) {
+    final bestCapo = _SongRenderCache.of(song).bestCapo;
+    return Container(
           decoration: BoxDecoration(
             border: Border(top: BorderSide(color: kRule, width: 1)),
           ),
@@ -247,9 +257,6 @@ extension _NotebookSections on _Notebook {
               // seek: tap or drag anywhere on the line
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final frac = song.duration <= 0
-                      ? 0.0
-                      : (position / song.duration).clamp(0.0, 1.0);
                   void seekTo(Offset local) {
                     final f = (local.dx / constraints.maxWidth).clamp(0.0, 1.0);
                     onSeek(f * song.duration);
@@ -261,7 +268,14 @@ extension _NotebookSections on _Notebook {
                     onHorizontalDragUpdate: (d) => seekTo(d.localPosition),
                     child: SizedBox(
                       height: 22,
-                      child: CustomPaint(painter: _SeekPainter(progress: frac)),
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          painter: _SeekPainter(
+                            clock: clock,
+                            duration: song.duration,
+                          ),
+                        ),
+                      ),
                     ),
                   );
                 },
@@ -271,67 +285,43 @@ extension _NotebookSections on _Notebook {
               Row(
                 children: [
                   Text(s.sheetCapo,
-                      style: TextStyle(
-                          fontFamily: 'PlexArabic',
-                          fontSize: 10,
-                          color: kInkSoft)),
+                      style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft)),
                   const SizedBox(width: 8),
                   for (var c = 0; c <= 7; c++)
-                    GestureDetector(
+                    _footerChip(
+                      label: '$c',
+                      active: capo == c,
+                      mono: true,
+                      leftMargin: 4,
                       onTap: () => onCapo(c),
-                      child: Container(
-                        margin: const EdgeInsets.only(left: 4),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 7, vertical: 3),
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                              color: capo == c ? kAccent : kRule,
-                              width: capo == c ? 1.4 : 1),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                        child: Text('$c',
-                            style: TextStyle(
-                                fontFamily: 'TabMono',
-                                fontSize: 10,
-                                color: capo == c ? kAccent : kInk)),
-                      ),
                     ),
                   const Spacer(),
                   if (capo > 0)
                     Flexible(
                       child: Text(
-                        s.sheetCapoShape(shapeFor(song.bars.isEmpty ? 'C' : song.bars.first.chord, capo), song.bars.isEmpty ? '' : song.bars.first.chord),
+                        s.sheetCapoShape(
+                          shapeFor(song.bars.isEmpty ? 'C' : song.bars.first.chord, capo,
+                              key: song.key),
+                          song.bars.isEmpty ? '' : spellChordForKey(song.bars.first.chord, song.key),
+                        ),
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontFamily: 'PlexArabic',
-                            fontSize: 9,
-                            color: kInkSoft),
+                        style: TextStyle(fontFamily: 'PlexArabic', fontSize: 9, color: kInkSoft),
                       ),
                     )
-                  else
-                    Builder(
-                      builder: (context) {
-                        if (song.bars.isEmpty) return const SizedBox.shrink();
-                        final best = suggestCapoFor([
-                          for (final b in song.bars)
-                            for (final p in b.parts) p.chord,
-                        ]);
-                        if (best.capo <= 0) return const SizedBox.shrink();
-                        return GestureDetector(
-                          onTap: () => onCapo(best.capo),
-                          child: Text(
-                            s.sheetBestCapo(best.capo),
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: 'PlexArabic',
-                              fontSize: 9.5,
-                              color: kAccent,
-                              decoration: TextDecoration.underline,
-                              decorationStyle: TextDecorationStyle.dotted,
-                            ),
-                          ),
-                        );
-                      },
+                  else if (bestCapo != null && bestCapo.capo > 0)
+                    GestureDetector(
+                      onTap: () => onCapo(bestCapo.capo),
+                      child: Text(
+                        s.sheetBestCapo(bestCapo.capo),
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'PlexArabic',
+                          fontSize: 9.5,
+                          color: kAccent,
+                          decoration: TextDecoration.underline,
+                          decorationStyle: TextDecorationStyle.dotted,
+                        ),
+                      ),
                     ),
                 ],
               ),
@@ -345,54 +335,44 @@ extension _NotebookSections on _Notebook {
                   _LegendMark(kind: 2, label: s.sheetUnsure),
                   const Spacer(),
                   if (kDebugMode)
-                    Text('fps $fps',
-                        style: TextStyle(
-                            fontFamily: 'TabMono',
-                            fontSize: 10,
-                            color: kInkSoft)),
+                    ValueListenableBuilder<({int seconds, int barNumber, int fps})>(
+                      valueListenable: clock.footerClock,
+                      builder: (_, fc, __) => Text('fps ${fc.fps}',
+                          style: TextStyle(fontFamily: 'TabMono', fontSize: 10, color: kInkSoft)),
+                    ),
                 ],
               ),
               const SizedBox(height: 6),
               Row(
                 children: [
-                  GestureDetector(
+                  _footerChip(
+                    label: s.sheetPractice,
+                    active: practice,
+                    hPad: 9,
                     onTap: () => onPractice(!practice),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: practice ? kAccent : kRule, width: practice ? 1.4 : 1),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                      child: Text(s.sheetPractice,
-                          style: TextStyle(
-                              fontFamily: 'PlexArabic',
-                              fontSize: 10,
-                              color: practice ? kAccent : kInk)),
-                    ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
+                  _footerChip(
+                    label: s.sheetMetronome,
+                    active: metronome,
+                    softInactive: true,
+                    onTap: () => onMetronome(!metronome),
+                  ),
+                  const SizedBox(width: 6),
                   for (final rate in const [0.6, 0.75, 0.9, 1.0])
-                    GestureDetector(
+                    _footerChip(
+                      label: rate == 1.0
+                          ? '×1'
+                          : '×${rate.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '')}',
+                      active: speed == rate,
+                      mono: true,
+                      leftMargin: 4,
                       onTap: () => onSpeed(rate),
-                      child: Container(
-                        margin: const EdgeInsets.only(left: 4),
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                        decoration: BoxDecoration(
-                          border: Border.all(color: speed == rate ? kAccent : kRule, width: speed == rate ? 1.4 : 1),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                        child: Text(rate == 1.0 ? '×1' : '×${rate.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '')}',
-                            style: TextStyle(
-                                fontFamily: 'TabMono',
-                                fontSize: 10,
-                                color: speed == rate ? kAccent : kInk)),
-                      ),
                     ),
                   const Spacer(),
                   if (practice)
                     Text(s.sheetLoop(loopFrom + 1, loopTo + 1),
-                        style: TextStyle(
-                            fontFamily: 'PlexArabic', fontSize: 10, color: kAccent)),
+                        style: TextStyle(fontFamily: 'PlexArabic', fontSize: 10, color: kAccent)),
                 ],
               ),
               if (practice)
@@ -436,29 +416,68 @@ extension _NotebookSections on _Notebook {
                         size: 30, color: kInk),
                   ),
                   const SizedBox(width: 6),
-                  Text(_Notebook._fmt(position),
-                      style: TextStyle(
-                          fontFamily: 'TabMono', fontSize: 12, color: kInk)),
-                  Text(' / ',
-                      style: TextStyle(
-                          fontFamily: 'TabMono',
-                          fontSize: 12,
-                          color: kInkSoft)),
-                  Text(_Notebook._fmt(song.duration),
-                      style: TextStyle(
-                          fontFamily: 'TabMono',
-                          fontSize: 12,
-                          color: kInkSoft)),
-                  const Spacer(),
-                  Text(s.sheetBar(bar?.index ?? 0),
-                      style: TextStyle(
-                          fontFamily: 'PlexArabic',
-                          fontSize: 11,
-                          color: kInkSoft)),
+                  Expanded(
+                    child: ValueListenableBuilder<({int seconds, int barNumber, int fps})>(
+                      valueListenable: clock.footerClock,
+                      builder: (_, fc, __) => Row(
+                        children: [
+                          Text(_Notebook._fmt(fc.seconds.toDouble()),
+                              style: TextStyle(
+                                  fontFamily: 'TabMono', fontSize: 12, color: kInk)),
+                          Text(' / ',
+                              style: TextStyle(
+                                  fontFamily: 'TabMono',
+                                  fontSize: 12,
+                                  color: kInkSoft)),
+                          Text(_Notebook._fmt(song.duration),
+                              style: TextStyle(
+                                  fontFamily: 'TabMono',
+                                  fontSize: 12,
+                                  color: kInkSoft)),
+                          const Spacer(),
+                          Text(s.sheetBar(fc.barNumber),
+                              style: TextStyle(
+                                  fontFamily: 'PlexArabic',
+                                  fontSize: 11,
+                                  color: kInkSoft)),
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ],
           ),
         );
+  }
+
+  Widget _footerChip({
+    required String label,
+    required bool active,
+    required VoidCallback onTap,
+    bool mono = false,
+    bool softInactive = false,
+    double hPad = 7,
+    double leftMargin = 0,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: leftMargin > 0 ? EdgeInsets.only(left: leftMargin) : null,
+        padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 3),
+        decoration: BoxDecoration(
+          border: Border.all(color: active ? kAccent : kRule, width: active ? 1.4 : 1),
+          borderRadius: BorderRadius.circular(2),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontFamily: mono ? 'TabMono' : 'PlexArabic',
+            fontSize: 10,
+            color: active ? kAccent : (softInactive ? kInkSoft : kInk),
+          ),
+        ),
+      ),
+    );
   }
 }
