@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart'
     show LicenseEntryWithLineBreaks, LicenseRegistry, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'analysis/analyse_with_tab.dart';
 import 'analysis/pipeline.dart' show decodeWav;
@@ -43,7 +44,7 @@ void _registerFontLicenses() {
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   _registerFontLicenses();
-  runApp(const AwtarApp());
+  runApp(const ProviderScope(child: AwtarApp()));
 }
 
 class AwtarApp extends StatefulWidget {

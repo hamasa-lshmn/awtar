@@ -93,6 +93,10 @@ jobs:
         working-directory: flutter_app
         run: flutter analyze --no-fatal-infos
 
+      - name: Architecture gate
+        working-directory: flutter_app
+        run: dart tools/check_arch.dart
+
       - name: Render the public-domain chord corpus
         run: |
           pip install --quiet numpy
