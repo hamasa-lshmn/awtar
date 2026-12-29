@@ -34,10 +34,76 @@ int pitchClassOf(String chord) {
 String qualityOf(String chord) =>
     chord.split('/').first.replaceFirst(RegExp(r'^[A-G][#b]?'), '');
 
+/// Returns true when [keyName] (e.g. "D minor", "F major", "Bb major", "G minor") is a flat key
+/// where musicians expect Bb / Eb / Ab rather than A# / D# / G#.
+bool keyPrefersFlats(String keyName) {
+  final trimmed = keyName.trim();
+  if (trimmed.isEmpty) return false;
+  final m = RegExp(r'^([A-G][#b♭♯]?)\s*(.*)$', caseSensitive: false).firstMatch(trimmed);
+  if (m == null) return false;
+  final root = m.group(1)!.replaceAll('♭', 'b').replaceAll('♯', '#');
+  final rest = (m.group(2) ?? '').toLowerCase();
+  final isMinor = rest.contains('min') ||
+      rest.contains('صغير') ||
+      rest.contains('نهاوند') ||
+      rest.contains('كرد') ||
+      rest.contains('حجاز') ||
+      rest.contains('بياتي');
+  if (root.contains('b')) return true;
+  if (isMinor) {
+    // D minor (1b), G minor (2b), C minor (3b), F minor (4b), Bb/A# minor (5b), Eb/D# minor (6b).
+    return const {'D', 'G', 'C', 'F', 'A#', 'D#'}.contains(root);
+  }
+  // Major flat keys: F (1b), Bb/A# (2b), Eb/D# (3b), Ab/G# (4b).
+  return const {'F', 'A#', 'D#', 'G#'}.contains(root);
+}
+
+const Map<String, String> _flatRespell = {
+  'A#': 'Bb',
+  'D#': 'Eb',
+  'G#': 'Ab',
+};
+
+const Map<String, String> _deepFlatRespell = {
+  'A#': 'Bb',
+  'D#': 'Eb',
+  'G#': 'Ab',
+  'C#': 'Db',
+  'F#': 'Gb',
+};
+
+/// Respells sharp chord roots (e.g. `A#`, `D#maj7`) into idiomatic flats (`Bb`, `Ebmaj7`) when
+/// the song is in a flat key like `D minor` or `F major`. Leaves sharp keys untouched.
+String spellChordForKey(String chord, String keyName) {
+  if (chord.isEmpty || !keyPrefersFlats(keyName)) return chord;
+  final lowerKey = keyName.trim().toLowerCase();
+  final deepFlat = lowerKey.startsWith('f min') ||
+      lowerKey.startsWith('ab') ||
+      lowerKey.startsWith('db') ||
+      lowerKey.startsWith('gb') ||
+      lowerKey.startsWith('eb') ||
+      lowerKey.startsWith('bb');
+  final table = deepFlat ? _deepFlatRespell : _flatRespell;
+
+  String respellPart(String part) {
+    final m = RegExp(r'^([A-G]#)(.*)$').firstMatch(part.trim());
+    if (m == null) return part;
+    final mapped = table[m.group(1)!];
+    return mapped == null ? part : '$mapped${m.group(2)!}';
+  }
+
+  final slashIdx = chord.indexOf('/');
+  if (slashIdx < 0) return respellPart(chord);
+  final base = respellPart(chord.substring(0, slashIdx));
+  final bass = respellPart(chord.substring(slashIdx + 1));
+  return '$base/$bass';
+}
+
 /// The shape to finger for [chord] with a capo at [capo] frets: the same sounding chord, written as
 /// a shape that many semitones lower. Slash bass notes are transposed alongside the root.
-String shapeFor(String chord, int capo) {
-  if (capo == 0) return chord;
+/// When [key] is supplied and [capo] is 0, enharmonics follow the key signature (e.g. Bb in D minor).
+String shapeFor(String chord, int capo, {String? key}) {
+  if (capo == 0) return key == null ? chord : spellChordForKey(chord, key);
   final slashIdx = chord.indexOf('/');
   final base = slashIdx >= 0 ? chord.substring(0, slashIdx) : chord;
   final bass = slashIdx >= 0 ? chord.substring(slashIdx + 1) : null;

@@ -18,9 +18,12 @@ const earLevelKeys = <String>[
 /// Interval answers, by semitones.
 const earIntervals = <int, String>{
   2: 'ثانية',
+  3: 'ثالثة صغيرة',
   4: 'ثالثة كبيرة',
   5: 'رابعة',
   7: 'خامسة',
+  8: 'سادسة صغيرة',
+  9: 'سادسة كبيرة',
   12: 'أوكتاف',
 };
 

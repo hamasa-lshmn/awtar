@@ -124,6 +124,22 @@ class _FretboardPainter extends CustomPainter {
     final minFret = fretted.isEmpty ? 0 : fretted.reduce(math.min);
     final baseFret = maxFret <= 6 ? 0 : minFret - 1;
 
+    if (baseFret > 0) {
+      final fLabel = TextPainter(
+        text: TextSpan(
+          text: '${baseFret + 1}fr',
+          style: TextStyle(
+            color: accent,
+            fontSize: 8.5,
+            fontWeight: FontWeight.w700,
+            fontFamily: 'monospace',
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      fLabel.paint(canvas, const Offset(left + 2, 0));
+    }
+
     final eased = Curves.easeOutCubic.transform(progress.clamp(0.0, 1.0));
     for (var s = 0; s < strings; s++) {
       final fret = shape[s];

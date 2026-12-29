@@ -93,6 +93,10 @@ jobs:
         working-directory: flutter_app
         run: flutter analyze --no-fatal-infos
 
+      - name: Architecture gate
+        working-directory: flutter_app
+        run: dart tools/check_arch.dart
+
       - name: Render the public-domain chord corpus
         run: |
           pip install --quiet numpy
@@ -182,7 +186,7 @@ jobs:
       # One stable public download link: a rolling prerelease that always carries the
       # newest arm64 debug APK. Release assets are public and do not need a GitHub account.
       - name: Attach APK to the rolling release
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/refactor/architecture'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

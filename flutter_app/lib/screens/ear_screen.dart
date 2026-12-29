@@ -11,6 +11,11 @@ import '../l10n/strings.dart';
 import '../theory/ear_curriculum.dart';
 import 'song_screen.dart' show kPaper, kInk, kInkSoft, kRule, kAccent;
 
+part 'ear/ear_models.dart';
+part 'ear/ear_widgets.dart';
+part 'ear/ear_neck_painter.dart';
+
+
 /// Ear training in five levels, each one kind of question, answered on the instrument.
 ///
 /// The rule that shapes the screen: a level opens only when the one before it is actually known,
@@ -33,71 +38,10 @@ class EarScreen extends StatefulWidget {
   State<EarScreen> createState() => _EarScreenState();
 }
 
-enum _Kind { note, interval, quality, degree, maqam }
-
-const _levels = <_Kind>[
-  _Kind.note,
-  _Kind.interval,
-  _Kind.quality,
-  _Kind.degree,
-  _Kind.maqam
-];
-
-
-const _notes = [
-  'C',
-  'C#',
-  'D',
-  'D#',
-  'E',
-  'F',
-  'F#',
-  'G',
-  'G#',
-  'A',
-  'A#',
-  'B'
-];
-const _openStrings = [
-  64,
-  59,
-  55,
-  50,
-  45,
-  40
-]; // thin e on top, low E at the bottom
-const _stringLabels = ['e', 'B', 'G', 'D', 'A', 'E'];
-
-const _intervals = earIntervals;
-const _qualities = earQualities;
-const _maqamNames = earMaqamat;
-
-class _Question {
-  _Question({
-    required this.kind,
-    required this.midis,
-    required this.answer,
-    this.centsOffsets,
-    this.options = const [],
-    this.hint,
-    this.anchor,
-  });
-
-  final _Kind kind;
-  final List<int> midis;
-  /// Optional cents offsets from `midis.first` for microtonal maqam playback (e.g. 150c, 350c, 1050c).
-  final List<double>? centsOffsets;
-  final String answer;
-  final List<String> options;
-  /// The line above the neck, built from the strings at paint time: a hint fixed in one language
-  /// would stay Arabic in an English screen.
-  final String Function(Strings)? hint;
-
-  /// The note already shown on the neck (interval level), so the player answers the distance.
-  final int? anchor;
-}
 
 class _EarScreenState extends State<EarScreen> {
+  void _update(VoidCallback fn) => setState(fn);
+
   final AudioPlayer _player = AudioPlayer();
   late int _level = widget.startLevel.clamp(1, 5);
   final Map<int, List<int>> _score = {
@@ -184,11 +128,9 @@ class _EarScreenState extends State<EarScreen> {
     }
   }
 
-  bool _unlocked(int level) {
-    if (level == 0) return true;
-    final prev = _score[level - 1]!;
-    return prev[1] >= 10 && prev[0] / prev[1] >= 0.7;
-  }
+  /// All five levels stay open so players can practice chords, intervals, or Arabic maqamat
+  /// immediately without being gated behind single-note pitch identification.
+  bool _unlocked(int level) => true;
 
   // ------------------------------------------------------------------ questions
 
@@ -207,9 +149,19 @@ class _EarScreenState extends State<EarScreen> {
     final r = math.Random();
     switch (kind) {
       case _Kind.note:
+        // Natural C-major scale (C3..B3) with C3 (48) played first as a marked reference anchor
+        // so Level 1 trains real musical relative pitch instead of impossible perfect pitch.
         const degrees = [0, 2, 4, 5, 7, 9, 11];
-        final midi = 52 + degrees[r.nextInt(degrees.length)];
-        return _Question(kind: kind, midis: [midi], answer: _notes[midi % 12]);
+        const anchorMidi = 48; // C3 (A-string fret 3)
+        final midi = anchorMidi + degrees[r.nextInt(degrees.length)];
+        return _Question(
+          kind: kind,
+          midis: [midi],
+          answer: _notes[midi % 12],
+          anchor: anchorMidi,
+          options: const ['C', 'D', 'E', 'F', 'G', 'A', 'B'],
+          hint: (s) => s.earFirstNoteMarked,
+        );
       case _Kind.interval:
         final keys = _intervals.keys.toList();
         final semis = keys[r.nextInt(keys.length)];
@@ -221,6 +173,7 @@ class _EarScreenState extends State<EarScreen> {
           midis: [root, root + semis],
           answer: _intervals[semis]!,
           anchor: root,
+          options: _intervals.values.toList(),
           hint: (s) => s.earFirstNoteMarked,
         );
       case _Kind.quality:
@@ -240,23 +193,29 @@ class _EarScreenState extends State<EarScreen> {
         );
       case _Kind.degree:
         final keyRoot = 52 + const [0, 2, 3, 5, 7, 9, 10][r.nextInt(7)];
-        const major = [0, 2, 4, 5, 7, 9, 11];
+        final isMinor = r.nextBool();
+        final scale = isMinor
+            ? const [0, 2, 3, 5, 7, 8, 10] // Natural minor / Nahawand
+            : const [0, 2, 4, 5, 7, 9, 11]; // Major
         final degree = 1 + r.nextInt(7);
         final idx = degree - 1;
-        final rootOffset = major[idx];
-        final thirdOffset = major[(idx + 2) % 7] + (idx + 2 >= 7 ? 12 : 0);
-        final fifthOffset = major[(idx + 4) % 7] + (idx + 4 >= 7 ? 12 : 0);
-        final root = keyRoot + rootOffset;
+        final rootOffset = scale[idx];
+        final thirdOffset = scale[(idx + 2) % 7] + (idx + 2 >= 7 ? 12 : 0);
+        final fifthOffset = scale[(idx + 4) % 7] + (idx + 4 >= 7 ? 12 : 0);
+        final tonicChord = [keyRoot, keyRoot + scale[2], keyRoot + scale[4]];
         return _Question(
           kind: kind,
+          contextMidis: tonicChord,
           midis: [
-            root,
+            keyRoot + rootOffset,
             keyRoot + thirdOffset,
             keyRoot + fifthOffset,
           ],
           answer: '$degree',
           options: const ['1', '2', '3', '4', '5', '6', '7'],
-          hint: (s) => s.earKeyMajor(_notes[keyRoot % 12]),
+          hint: (s) => isMinor
+              ? s.earKeyMinor(_notes[keyRoot % 12])
+              : s.earKeyMajor(_notes[keyRoot % 12]),
         );
       case _Kind.maqam:
         final count = math.min(_maqamNames.length, _maqamCents.length);
@@ -312,7 +271,8 @@ class _EarScreenState extends State<EarScreen> {
   String _sig(_Question q) =>
       '${q.kind}:${q.midis.join(",")}:${q.centsOffsets?.join(",") ?? ""}:${q.answer}';
 
-  void _next() {
+  void _next({bool autoPlay = false}) {
+    late final _Question created;
     setState(() {
       var q = _makeWeighted(_levels[_level - 1]);
       for (var i = 0; i < 12 && _sig(q) == _lastSig; i++) {
@@ -320,11 +280,15 @@ class _EarScreenState extends State<EarScreen> {
       }
       _lastSig = _sig(q);
       _q = q;
+      created = q;
       _picked = null;
       _tapString = null;
       _tapFret = null;
       _showReview = false;
     });
+    if (autoPlay) {
+      unawaited(_play(created));
+    }
   }
 
   // ------------------------------------------------------------------ sound
@@ -334,38 +298,41 @@ class _EarScreenState extends State<EarScreen> {
     setState(() => _playing = true);
     try {
       await _player.stop();
-      if (q.kind == _Kind.note || q.kind == _Kind.interval) {
-        for (var i = 0; i < q.midis.length; i++) {
-          if (i > 0) {
-            await Future<void>.delayed(const Duration(milliseconds: 750));
-          }
-          if (!mounted) return;
-          await _player.play(
-            BytesSource(ChordSynth.tone(_hz(q.midis[i]), duration: 1.0)),
-          );
-        }
+      Uint8List wav;
+      if (q.kind == _Kind.note && q.anchor != null) {
+        wav = ChordSynth.noteSequence(
+          [_hz(q.anchor!), _hz(q.midis.first)],
+          stepSec: 0.65,
+          noteDur: 1.05,
+        );
+      } else if (q.kind == _Kind.note || q.kind == _Kind.interval) {
+        wav = ChordSynth.noteSequence(
+          [for (final m in q.midis) _hz(m)],
+          stepSec: 0.68,
+          noteDur: 1.05,
+        );
       } else if (q.kind == _Kind.maqam) {
         final rootMidi = q.midis.first;
         final cents = q.centsOffsets;
-        final count = cents?.length ?? q.midis.length;
-        for (var i = 0; i < count; i++) {
-          if (!mounted) return;
-          final freq = cents != null
-              ? _hzWithCents(rootMidi, cents[i])
-              : _hz(q.midis[i]);
-          await _player.stop();
-          await _player.play(BytesSource(ChordSynth.tone(freq, duration: 0.72)));
-          await Future<void>.delayed(const Duration(milliseconds: 340));
-        }
-      } else {
-        // Mix all chord tones into ONE strummed WAV buffer so notes ring out together instead of
-        // cutting each other off after 90 ms on a single AudioPlayer.
-        await _player.play(
-          BytesSource(
-            ChordSynth.strumPitches(q.midis, duration: 1.5, strumGap: 0.032),
-          ),
+        final freqs = cents != null
+            ? [for (final c in cents) _hzWithCents(rootMidi, c)]
+            : [for (final m in q.midis) _hz(m)];
+        wav = ChordSynth.noteSequence(
+          freqs,
+          stepSec: 0.34,
+          noteDur: 0.72,
         );
+      } else if (q.kind == _Kind.degree && q.contextMidis != null) {
+        // Play the tonic I chord first so the ear hears the tonal center, then the target degree.
+        wav = ChordSynth.chordSequence(
+          [q.contextMidis!, q.midis],
+          stepSec: 1.05,
+          chordDur: 1.25,
+        );
+      } else {
+        wav = ChordSynth.strumPitches(q.midis, duration: 1.5, strumGap: 0.032);
       }
+      await _player.play(BytesSource(wav));
     } catch (_) {
       // a device that refuses audio must not block the question
     }
@@ -458,540 +425,4 @@ class _EarScreenState extends State<EarScreen> {
     );
   }
 
-  Widget _header() {
-    final s = L10n.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(s.earAppName,
-                  style: TextStyle(
-                      fontFamily: 'PlexArabic',
-                      fontSize: 12,
-                      letterSpacing: 1.2,
-                      color: kInkSoft,
-                      fontWeight: FontWeight.w500)),
-              const SizedBox(width: 8),
-              Container(
-                  width: 3,
-                  height: 3,
-                  decoration: BoxDecoration(
-                      color: kInkSoft, shape: BoxShape.circle)),
-              const SizedBox(width: 8),
-              Text(s.earTitle,
-                  style: TextStyle(
-                      fontFamily: 'PlexArabic', fontSize: 12, color: kInkSoft)),
-              const Spacer(),
-              if (_streak >= 3)
-                Text(s.earStreak(_streak),
-                    style: TextStyle(
-                        fontFamily: 'PlexArabic',
-                        fontSize: 10,
-                        color: kAccent)),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(s.earLevelTitle(_level),
-              style: TextStyle(
-                  fontFamily: 'Amiri',
-                  fontWeight: FontWeight.w700,
-                  fontSize: 26,
-                  color: kInk,
-                  height: 1.2)),
-          const SizedBox(height: 4),
-          Text(s.earScore(_right, math.max(10, _asked)),
-              style: TextStyle(
-                  fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
-          if (_weakest(s) != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 3),
-              child: Text(_weakest(s)!,
-                  style: TextStyle(
-                      fontFamily: 'PlexArabic',
-                      fontSize: 10.5,
-                      color: kAccent)),
-            ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (var i = 1; i <= 5; i++)
-                GestureDetector(
-                  onTap: _unlocked(i - 1)
-                      ? () => setState(() {
-                            _level = i;
-                            _next();
-                          })
-                      : null,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                    decoration: BoxDecoration(
-                      border: Border.all(
-                          color: i == _level ? kAccent : kRule,
-                          width: i == _level ? 1.4 : 1),
-                    ),
-                    child: Text(
-                      s.earLevelTitle(i),
-                      style: TextStyle(
-                        fontFamily: 'PlexArabic',
-                        fontSize: 10.5,
-                        color: i == _level
-                            ? kAccent
-                            : _unlocked(i - 1)
-                                ? kInk
-                                : kInkSoft.withValues(alpha: 0.5),
-                      ),
-                    ),
-                  ),
-                ),
-              if (_missed.isNotEmpty)
-                GestureDetector(
-                  onTap: () => setState(() => _showReview = !_showReview),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                    child: Text(
-                        _showReview ? s.earBack : s.earMisses(_missed.length),
-                        style: TextStyle(
-                            fontFamily: 'PlexArabic',
-                            fontSize: 10.5,
-                            color: kAccent)),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _playButton(bool answered) {
-    final s = L10n.of(context);
-    final q = _q;
-    if (answered) {
-      // the answer is in: the step he needs is the next question, and hearing it again is the
-      // second thing, not the only thing on screen
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 22),
-        child: Row(
-          children: [
-            Expanded(
-              flex: 2,
-              child: GestureDetector(
-                onTap: _next,
-                child: Container(
-                  height: 66,
-                  alignment: Alignment.center,
-                  color: kInk,
-                  child: Text(s.earNextQuestion,
-                      style: TextStyle(
-                          fontFamily: 'PlexArabic',
-                          fontSize: 18,
-                          color: kPaper,
-                          fontWeight: FontWeight.w500)),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: GestureDetector(
-                onTap: () {
-                  if (q != null) _play(q);
-                },
-                child: Container(
-                  height: 66,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(border: Border.all(color: kInk, width: 1.2)),
-                  child: Text(s.earPlayAgain,
-                      style: TextStyle(
-                          fontFamily: 'PlexArabic',
-                          fontSize: 13,
-                          color: _playing ? kInkSoft : kInk)),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 22),
-      child: GestureDetector(
-        onTap: () {
-          if (q != null) _play(q);
-        },
-        child: Container(
-          height: 74,
-          alignment: Alignment.center,
-          color: _playing ? kInk.withValues(alpha: 0.85) : kInk,
-          child: Text(s.earListen,
-              style: TextStyle(
-                  fontFamily: 'PlexArabic',
-                  fontSize: 19,
-                  color: kPaper,
-                  fontWeight: FontWeight.w500)),
-        ),
-      ),
-    );
-  }
-
-  /// The neck, six strings by five frets, is the answer sheet for the first two levels: a player
-  /// answers where on the instrument the note is, not which letter looks familiar.
-  Widget _neck(_Question q, bool answered, String? picked) {
-    final s = L10n.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 2, 22, 2),
-      child: Column(
-        children: [
-          Text(
-            answered
-                ? (picked == q.answer
-                    ? s.earRight(_streak)
-                    : s.earWrong)
-                : (q.kind == _Kind.interval
-                    ? s.earTapInterval
-                    : s.earTapNote),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-                fontFamily: 'PlexArabic',
-                fontSize: 11.5,
-                color: answered && picked != q.answer ? kAccent : kInk),
-          ),
-          if (q.hint != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(q.hint!(s),
-                  style: TextStyle(
-                      fontFamily: 'PlexArabic',
-                      fontSize: 10.5,
-                      color: kInkSoft)),
-            ),
-          Expanded(
-            child: LayoutBuilder(builder: (context, c) {
-              final h = math.min(c.maxHeight, 430.0);
-              return Column(
-                children: [
-                  SizedBox(
-                    height: h,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapDown: (d) {
-                        final neckW = math.max(1.0, c.maxWidth - 18.0);
-                        final neckH = math.max(1.0, h - 16.0);
-                        final fret =
-                            (d.localPosition.dx / neckW * 13)
-                                .floor()
-                                .clamp(0, 12);
-                        final string =
-                            (d.localPosition.dy / (neckH / 5))
-                                .round()
-                                .clamp(0, 5);
-                        _answerAtNeck(string, fret);
-                      },
-                      child: CustomPaint(
-                        size: Size(c.maxWidth, h),
-                        painter: _NeckPainter(
-                            q: q,
-                            answered: answered,
-                            picked: _picked,
-                            tapString: _tapString,
-                            tapFret: _tapFret),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      Text(_streak >= 2 ? s.earStreak(_streak) : s.earStreakNone,
-                          style: TextStyle(
-                              fontFamily: 'PlexArabic',
-                              fontSize: 10.5,
-                              color: _streak >= 2 ? kAccent : kInkSoft)),
-                      const Spacer(),
-                      if (_missed.isNotEmpty)
-                        GestureDetector(
-                          onTap: () => _play(_missed.last.q),
-                          child: Text(s.earListenLastMiss,
-                              style: TextStyle(
-                                  fontFamily: 'PlexArabic',
-                                  fontSize: 10.5,
-                                  color: kInk)),
-                        ),
-                    ],
-                  ),
-                ],
-              );
-            }),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _options(_Question? q, bool answered) {
-    final s = L10n.of(context);
-    if (q == null) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 4, 22, 4),
-      child: Column(
-        children: [
-          if (q.hint != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Text(q.hint!(s),
-                  style: TextStyle(
-                      fontFamily: 'PlexArabic', fontSize: 12, color: kInk)),
-            ),
-          Expanded(
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final option in q.options)
-                  GestureDetector(
-                    onTap: () => _answer(option),
-                    child: Container(
-                      width: (MediaQuery.of(context).size.width - 44 - 16) /
-                          (q.options.length > 5 ? 4 : 3),
-                      height: 52,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        border: Border.all(color: kRule),
-                        color: !answered
-                            ? kPaper
-                            : option == q.answer
-                                ? kAccent.withValues(alpha: 0.12)
-                                : option == _picked
-                                    ? kInk.withValues(alpha: 0.06)
-                                    : kPaper,
-                      ),
-                      child: Text(
-                        s.earAnswer(option),
-                        style: TextStyle(
-                          fontFamily: 'PlexArabic',
-                          fontWeight: FontWeight.w500,
-                          fontSize: 13,
-                          color: !answered
-                              ? kInk
-                              : option == q.answer
-                                  ? kAccent
-                                  : kInkSoft,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// The answer as he says it: the same Arabic note names the reference screen uses, so a wrong
-  /// answer does not switch to Latin letters in the middle of an Arabic sentence.
-  String _answerAr(String value) {
-    final i = _notes.indexOf(value);
-    if (i >= 0) return L10n.of(context).noteNames[i];
-    return value;
-  }
-
-  Widget _feedback(_Question? q, bool answered) {
-    final s = L10n.of(context);
-    if (!answered || q == null) return const SizedBox(height: 6);
-    final right = _picked == q.answer;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 4, 22, 0),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text(
-                right ? s.earCorrect : s.earWasAnswer(_answerAr(q.answer)),
-                softWrap: true,
-                style: TextStyle(
-                    fontFamily: 'PlexArabic',
-                    fontSize: 13,
-                    height: 1.4,
-                    fontWeight: FontWeight.w500,
-                    color: right ? kInk : kAccent),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          TextButton(
-              onPressed: _next,
-              child: Text(s.earNext,
-                  style: TextStyle(
-                      fontFamily: 'PlexArabic', fontSize: 13, color: kInk))),
-        ],
-      ),
-    );
-  }
-
-  Widget _footer() {
-    final s = L10n.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 2, 22, 12),
-      child: Text(
-        _level < 5 && !_unlocked(_level)
-            ? s.earLevelLocked
-            : s.earFooter,
-        style: TextStyle(
-            fontFamily: 'PlexArabic', fontSize: 10, color: kInkSoft),
-      ),
-    );
-  }
-
-  Widget _review() {
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(22, 10, 22, 20),
-      itemCount: _missed.length,
-      separatorBuilder: (_, __) => Divider(color: kRule, height: 1),
-      itemBuilder: (context, i) {
-        final s = L10n.of(context);
-        final m = _missed[_missed.length - 1 - i];
-        return ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text('${s.earLevelTitle(m.level)}: ${s.earAnswer(m.q.answer)}',
-              style: TextStyle(
-                  fontFamily: 'PlexArabic', fontSize: 13, color: kInk)),
-          subtitle: Text(s.earYourAnswer(s.earAnswer(m.picked)),
-              style: TextStyle(
-                  fontFamily: 'PlexArabic', fontSize: 10.5, color: kInkSoft)),
-          trailing: IconButton(
-            icon: Icon(Icons.play_arrow, color: kInk, size: 20),
-            onPressed: () => _play(m.q),
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// The neck as it is drawn on paper: six strings, open column + twelve fret spaces, a heavier nut,
-/// the fret numbers along the bottom, the string names down the side. No boxes.
-class _NeckPainter extends CustomPainter {
-  _NeckPainter({
-    required this.q,
-    required this.answered,
-    required this.picked,
-    this.tapString,
-    this.tapFret,
-  });
-
-  final _Question q;
-  final bool answered;
-  final String? picked;
-
-  /// Where he pressed: a ring on the spot, filled when it was right, so a tap is a thing he can
-  /// see rather than a silence.
-  final int? tapString;
-  final int? tapFret;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const labelW = 18.0;
-    const bottomPad = 16.0;
-    final width = math.max(1.0, size.width - labelW);
-    final step = width / 13; // col 0 = open string (0), cols 1..12 = frets 1..12
-    final gap = math.max(1.0, size.height - bottomPad) / 5;
-
-    final wire = Paint()
-      ..strokeWidth = 0.7
-      ..color = kInk.withValues(alpha: 0.35);
-    final nut = Paint()
-      ..strokeWidth = 2.4
-      ..color = kInk.withValues(alpha: 0.8);
-
-    for (var s = 0; s < 6; s++) {
-      final y = s * gap;
-      canvas.drawLine(Offset(0, y), Offset(width, y), wire);
-      final label = TextPainter(
-        text: TextSpan(
-            text: _stringLabels[s],
-            style: TextStyle(
-                fontFamily: 'TabMono', fontSize: 9, color: kInkSoft)),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      label.paint(canvas, Offset(width + 4, y - label.height / 2));
-    }
-    // Nut sits at col 1 (between open string col 0 and fret 1); fret wires at cols 2..13.
-    for (var col = 1; col <= 13; col++) {
-      final x = col * step;
-      canvas.drawLine(Offset(x, 0), Offset(x, 5 * gap), col == 1 ? nut : wire);
-    }
-    for (var f = 0; f <= 12; f++) {
-      final label = TextPainter(
-        text: TextSpan(
-            text: '$f',
-            style: TextStyle(
-                fontFamily: 'TabMono', fontSize: 8, color: kInkSoft)),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      label.paint(
-          canvas, Offset((f + 0.5) * step - label.width / 2, 5 * gap + 3));
-    }
-
-    // the position dots a player steers by (inside fret cells 3, 5, 7, 9, 12)
-    for (final f in const [3, 5, 7, 9, 12]) {
-      final x = (f + 0.5) * step;
-      if (f == 12) {
-        canvas.drawCircle(Offset(x, gap * 1.6), 3,
-            Paint()..color = kInk.withValues(alpha: 0.25));
-        canvas.drawCircle(Offset(x, gap * 3.4), 3,
-            Paint()..color = kInk.withValues(alpha: 0.25));
-      } else {
-        canvas.drawCircle(Offset(x, gap * 2.5), 3,
-            Paint()..color = kInk.withValues(alpha: 0.25));
-      }
-    }
-
-    final target = q.kind == _Kind.note ? q.midis.first : q.midis.last;
-    final anchor = q.anchor;
-    for (var s = 0; s < 6; s++) {
-      for (var f = 0; f <= 12; f++) {
-        final midi = _openStrings[s] + f;
-        final x = (f + 0.5) * step;
-        final y = s * gap;
-        if (tapFret != null && tapString == s && f == tapFret) {
-          canvas.drawCircle(
-              Offset(x, y),
-              6,
-              Paint()
-                ..color = kAccent
-                ..style = PaintingStyle.stroke
-                ..strokeWidth = 2);
-        }
-        if (anchor != null && midi == anchor) {
-          canvas.drawCircle(Offset(x, y), 5, Paint()..color = kAccent);
-        } else if (answered &&
-            (q.kind == _Kind.interval
-                ? midi == target
-                : midi % 12 == target % 12)) {
-          canvas.drawCircle(
-              Offset(x, y),
-              4.5,
-              Paint()
-                ..color = kAccent.withValues(alpha: 0.35)
-                ..style = PaintingStyle.fill);
-        }
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _NeckPainter old) =>
-      old.answered != answered ||
-      old.q != q ||
-      old.picked != picked ||
-      old.tapString != tapString ||
-      old.tapFret != tapFret;
 }

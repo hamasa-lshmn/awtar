@@ -5,6 +5,7 @@ import '../storage/song_library_store.dart';
 import '../theme/palette.dart';
 import 'about_screen.dart';
 import 'analyse_screen.dart';
+import 'audio_tab_screen.dart';
 import 'band_screen.dart';
 import 'ear_screen.dart';
 import 'reference_screen.dart';
@@ -81,6 +82,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 onTap: () => _open(AnalyseScreen(onResult: (_, __) {
                   _loadRecent();
                 })),
+              ),
+              const SizedBox(height: 10),
+              _Entry(
+                title: s.homeAudioTabTitle,
+                subtitle: s.homeAudioTabSubtitle,
+                icon: Icons.queue_music_rounded,
+                onTap: () => _open(const AudioTabScreen()),
               ),
               if (_recent.isNotEmpty) ...[
                 const SizedBox(height: 14),

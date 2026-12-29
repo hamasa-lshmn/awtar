@@ -1,18 +1,19 @@
 import 'dart:async';
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
+import '../audio/audio_output.dart';
 import '../audio/chord_synth.dart';
 
 /// Plays a sequence of notes, one at a time, and tells the screen which index is sounding so the
 /// fretboard can light it. Used for scales and maqamat: hearing the half-flat degrees is the point.
 class NoteSequencePlayer {
-  NoteSequencePlayer({required this.onIndex});
-  final void Function(int index) onIndex;
+  NoteSequencePlayer({required this.onIndex, AudioOutput? output})
+      : _output = output ?? AudioPlayersOutput();
 
-  final AudioPlayer _player = AudioPlayer();
-  Timer? _timer;
+  final void Function(int index) onIndex;
+  final AudioOutput _output;
+
   bool _playing = false;
   bool _stopped = false;
   bool _disposed = false;
@@ -28,27 +29,24 @@ class NoteSequencePlayer {
       if (_stopped) return;
       onIndex(i);
       try {
-        await _player.stop();
-        await _player.play(
-          BytesSource(ChordSynth.tone(frequencies[i], duration: msPerNote / 1000 * 1.4)),
+        await _output.playBytes(
+          ChordSynth.tone(frequencies[i], duration: msPerNote / 1000 * 1.4),
           volume: 0.85,
         );
       } catch (_) {
         // a device that refuses audio must not stop the sequence
       }
+      if (_stopped) return;
       await Future<void>.delayed(Duration(milliseconds: msPerNote));
     }
     _playing = false;
     if (!_stopped && !_disposed) onIndex(-1);
-    _timer = null;
   }
 
   void stop() {
     _stopped = true;
     _playing = false;
-    _timer?.cancel();
-    _timer = null;
-    _player.stop();
+    _output.stop();
     // a screen that is going away must not be told to rebuild: dispose() calls stop(), and a
     // setState on a widget that is being unmounted is an error
     if (!_disposed) onIndex(-1);
@@ -57,20 +55,21 @@ class NoteSequencePlayer {
   void dispose() {
     _disposed = true;
     stop();
-    _player.dispose();
+    _output.dispose();
   }
 }
 
 /// A single note, for tapping one degree.
-Future<void> playOneNote(double hz) async {
-  final player = AudioPlayer();
+Future<void> playOneNote(double hz, {AudioOutput? output}) async {
+  final owned = output == null;
+  final player = output ?? AudioPlayersOutput();
   try {
-    await player.play(BytesSource(ChordSynth.tone(hz, duration: 1.0)), volume: 0.85);
+    await player.playBytes(ChordSynth.tone(hz, duration: 1.0), volume: 0.85);
     await Future<void>.delayed(const Duration(milliseconds: 900));
   } catch (_) {
     // ignore a device without audio
   } finally {
-    await player.dispose();
+    if (owned) await player.dispose();
   }
 }
 
