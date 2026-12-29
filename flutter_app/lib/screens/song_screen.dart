@@ -23,6 +23,7 @@ import '../theory/regrid.dart';
 import '../theory/scales.dart' show scales;
 import '../widgets/fretboard.dart';
 import 'analyse_screen.dart';
+import 'audio_tab_screen.dart';
 import 'band_screen.dart';
 import 'key_sheet.dart';
 import 'tuner_screen.dart';
@@ -380,6 +381,17 @@ class _SongScreenState extends State<SongScreen> with TickerProviderStateMixin {
                                       for (final n in _tab!.notes)
                                         (start: n.start, midi: n.midi),
                                     ],
+                            ),
+                          ),
+                        );
+                      },
+                      onOpenAudioTab: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => AudioTabScreen(
+                              initialAudioPath: widget.audioPath,
+                              initialTitle: song.title,
+                              autoDemo: widget.audioPath == null,
                             ),
                           ),
                         );

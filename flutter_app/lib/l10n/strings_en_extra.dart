@@ -360,4 +360,66 @@ mixin StringsEnExtra on Strings {
   String get tabCopy => 'Copy tab';
   @override
   String get tabCopied => 'Tab copied to clipboard';
+
+  @override
+  String get homeAudioTabTitle => 'Audio to Tab';
+  @override
+  String get homeAudioTabSubtitle => 'Record your guitar, hum a riff, or pick an audio file for an interactive tab';
+  @override
+  String get audioTabTitle => 'Audio to Tab';
+  @override
+  String get audioTabSubtitle => 'On-device tab extraction (Guitar · Oud · Bass) with live fretboard & playback';
+  @override
+  String get audioTabRecord => 'Record mic';
+  @override
+  String get audioTabStopRecord => 'Stop & transcribe';
+  @override
+  String get audioTabPickFile => 'Pick audio file';
+  @override
+  String get audioTabDemo => 'Try demo riff';
+  @override
+  String get audioTabModeMelody => 'Solo melody';
+  @override
+  String get audioTabModePoly => 'Guitar & chords';
+  @override
+  String get audioTabPosAuto => 'Auto';
+  @override
+  String get audioTabPosOpen => 'Open 0–4';
+  @override
+  String get audioTabPosMid => 'Mid 4–9';
+  @override
+  String get audioTabPosHigh => 'High 7–12';
+  @override
+  String get audioTabOctave => 'Octave';
+  @override
+  String get audioTabSensitivity => 'Sensitivity';
+  @override
+  String get audioTabTranscribing => 'Tracking pitches & building tab…';
+  @override
+  String get audioTabNoNotes => 'No clear notes detected — play closer to the mic or raise sensitivity.';
+  @override
+  String get audioTabPlayTab => 'Play tab';
+  @override
+  String get audioTabStopTab => 'Stop';
+  @override
+  String get audioTabLoop => 'Loop';
+  @override
+  String get audioTabViewVisual => 'Interactive';
+  @override
+  String get audioTabViewAscii => 'ASCII text';
+  @override
+  String get audioTabMoveString => 'Move string';
+  @override
+  String get audioTabDeleteNote => 'Delete';
+  @override
+  String get audioTabAudition => 'Hear';
+  @override
+  String get audioTabTapHint => 'Tap any fret number on the tab to hear it or move it to an easier string.';
+  @override
+  String get audioTabExtractFromSong => 'Audio tab';
+  @override
+  String audioTabStats(int notes, int bpm, int bars) => '$notes notes · $bpm BPM · $bars bars';
+  @override
+  String audioTabSelectedNote(String noteName, String stringLabel, int fret) =>
+      '$noteName · string $stringLabel · fret $fret';
 }

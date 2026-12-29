@@ -16,6 +16,10 @@ const _migrated = <String>[
   'lib/screens/song_screen.dart',
   'lib/screens/reference_screen.dart',
   'lib/screens/ear_screen.dart',
+  'lib/screens/audio_tab_screen.dart',
+  'lib/screens/audio_tab/audio_tab_painter.dart',
+  'lib/screens/audio_tab/audio_tab_controls.dart',
+  'lib/screens/audio_tab/audio_tab_playback.dart',
 ];
 
 final _arabic = RegExp(r'[\u0600-\u06FF]');

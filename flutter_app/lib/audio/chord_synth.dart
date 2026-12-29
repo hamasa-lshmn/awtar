@@ -342,6 +342,19 @@ class ChordSynth {
     return _toWav(mix);
   }
 
+  /// Generates raw mono acoustic plucked string PCM samples at 22050 Hz.
+  static Float64List pluckSamples(
+    double hz,
+    int sampleCount, {
+    double amp = 0.55,
+    double brightness = 0.48,
+    int seed = 7,
+  }) =>
+      _pluck(hz, sampleCount, amp: amp, brightness: brightness, seed: seed);
+
+  /// Encodes mono floating-point PCM in `[-1, 1]` at 22050 Hz as a 16-bit WAV buffer.
+  static Uint8List encodeWav(Float64List samples) => _toWav(samples);
+
   static Uint8List silence(double duration) =>
       _toWav(Float64List((_sampleRate * duration).round()));
 

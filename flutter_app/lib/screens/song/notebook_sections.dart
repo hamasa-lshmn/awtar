@@ -147,29 +147,40 @@ extension _NotebookSections on _Notebook {
                           fontFamily: 'PlexArabic',
                           fontSize: 11,
                           color: kInkSoft)),
-                  Text(' · ',
-                      style: TextStyle(
-                          fontFamily: 'PlexArabic',
-                          fontSize: 11,
-                          color: kInkSoft)),
+                  Text(' · ', style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
                   GestureDetector(
                     onTap: onOpenBand,
                     behavior: HitTestBehavior.opaque,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Text(
-                        s.sheetBand,
-                        style: TextStyle(
-                          fontFamily: 'PlexArabic',
-                          fontSize: 11,
-                          color: kAccent,
-                          decoration: TextDecoration.underline,
-                          decorationStyle: TextDecorationStyle.dotted,
-                          decorationColor: kAccent,
-                        ),
-                      ),
+                      child: Text(s.sheetBand,
+                          style: TextStyle(
+                              fontFamily: 'PlexArabic',
+                              fontSize: 11,
+                              color: kAccent,
+                              decoration: TextDecoration.underline,
+                              decorationStyle: TextDecorationStyle.dotted,
+                              decorationColor: kAccent)),
                     ),
                   ),
+                  if (onOpenAudioTab != null) ...[
+                    Text(' · ', style: TextStyle(fontFamily: 'PlexArabic', fontSize: 11, color: kInkSoft)),
+                    GestureDetector(
+                      onTap: onOpenAudioTab,
+                      behavior: HitTestBehavior.opaque,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Text(s.audioTabExtractFromSong,
+                            style: TextStyle(
+                                fontFamily: 'PlexArabic',
+                                fontSize: 11,
+                                color: kInk,
+                                decoration: TextDecoration.underline,
+                                decorationStyle: TextDecorationStyle.dotted,
+                                decorationColor: kInkSoft)),
+                      ),
+                    ),
+                  ],
                 ],
               ),
               if (gridUnsure)

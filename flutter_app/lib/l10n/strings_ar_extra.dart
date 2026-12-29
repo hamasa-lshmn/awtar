@@ -341,4 +341,66 @@ mixin StringsArExtra on Strings {
   String get tabCopy => 'نسخ التاب';
   @override
   String get tabCopied => 'اتنسخ التاب للحافظة';
+
+  @override
+  String get homeAudioTabTitle => 'تاب من الصوت';
+  @override
+  String get homeAudioTabSubtitle => 'سجّل عزفك أو دندن أو اختار ملف صوت واحصل على تاب تفاعلي كامل';
+  @override
+  String get audioTabTitle => 'تاب من الصوت';
+  @override
+  String get audioTabSubtitle => 'استخراج التاب أون-ديفايس (جيتار · عود · باص) مع تشغيل تفاعلي ورقبة حية';
+  @override
+  String get audioTabRecord => 'سجّل بالمايك';
+  @override
+  String get audioTabStopRecord => 'إيقاف وتحويل لتاب';
+  @override
+  String get audioTabPickFile => 'اختار ملف صوت';
+  @override
+  String get audioTabDemo => 'جرّب ريف جاهز';
+  @override
+  String get audioTabModeMelody => 'لحن صولو';
+  @override
+  String get audioTabModePoly => 'جيتار وكوردات';
+  @override
+  String get audioTabPosAuto => 'تلقائي';
+  @override
+  String get audioTabPosOpen => 'مفتوح 0–4';
+  @override
+  String get audioTabPosMid => 'وسط 4–9';
+  @override
+  String get audioTabPosHigh => 'عالي 7–12';
+  @override
+  String get audioTabOctave => 'أوكتاف';
+  @override
+  String get audioTabSensitivity => 'الحساسية';
+  @override
+  String get audioTabTranscribing => 'بيحلل النغمات ويبني التاب…';
+  @override
+  String get audioTabNoNotes => 'مالقيناش نغمات واضحة — قرّب من المايك أو زوّد الحساسية وجرّب تاني.';
+  @override
+  String get audioTabPlayTab => 'شغّل التاب';
+  @override
+  String get audioTabStopTab => 'إيقاف';
+  @override
+  String get audioTabLoop => 'تكرار';
+  @override
+  String get audioTabViewVisual => 'رقبة وتاب';
+  @override
+  String get audioTabViewAscii => 'نص ASCII';
+  @override
+  String get audioTabMoveString => 'انقل لوتر تاني';
+  @override
+  String get audioTabDeleteNote => 'احذف';
+  @override
+  String get audioTabAudition => 'اسمع';
+  @override
+  String get audioTabTapHint => 'دوس على أي رقم في التاب عشان تسمعه أو تنقله لوتر أسهل على إيدك.';
+  @override
+  String get audioTabExtractFromSong => 'تاب الصوت';
+  @override
+  String audioTabStats(int notes, int bpm, int bars) => '$notes نغمة · $bpm BPM · $bars بار';
+  @override
+  String audioTabSelectedNote(String noteName, String stringLabel, int fret) =>
+      '$noteName · وتر $stringLabel · فريت $fret';
 }

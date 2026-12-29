@@ -40,6 +40,7 @@ class _Notebook extends StatelessWidget {
     required this.onPage,
     required this.onBarsPerPage,
     required this.onOpenBand,
+    this.onOpenAudioTab,
   });
 
   final SongAnalysis song;
@@ -97,6 +98,7 @@ class _Notebook extends StatelessWidget {
   final void Function(int page) onPage;
   final void Function(int barsPerPage) onBarsPerPage;
   final VoidCallback onOpenBand;
+  final VoidCallback? onOpenAudioTab;
 
   @override
   Widget build(BuildContext context) {

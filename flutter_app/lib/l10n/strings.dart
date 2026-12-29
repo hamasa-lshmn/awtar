@@ -367,6 +367,38 @@ abstract class Strings {
   /// The theme switch: what the button will do, read out for anyone who needs it named.
   String get settingsDark;
   String get settingsLight;
+
+  // ---- audio-to-tab studio
+  String get homeAudioTabTitle;
+  String get homeAudioTabSubtitle;
+  String get audioTabTitle;
+  String get audioTabSubtitle;
+  String get audioTabRecord;
+  String get audioTabStopRecord;
+  String get audioTabPickFile;
+  String get audioTabDemo;
+  String get audioTabModeMelody;
+  String get audioTabModePoly;
+  String get audioTabPosAuto;
+  String get audioTabPosOpen;
+  String get audioTabPosMid;
+  String get audioTabPosHigh;
+  String get audioTabOctave;
+  String get audioTabSensitivity;
+  String get audioTabTranscribing;
+  String get audioTabNoNotes;
+  String get audioTabPlayTab;
+  String get audioTabStopTab;
+  String get audioTabLoop;
+  String get audioTabViewVisual;
+  String get audioTabViewAscii;
+  String get audioTabMoveString;
+  String get audioTabDeleteNote;
+  String get audioTabAudition;
+  String get audioTabTapHint;
+  String get audioTabExtractFromSong;
+  String audioTabStats(int notes, int bpm, int bars);
+  String audioTabSelectedNote(String noteName, String stringLabel, int fret);
 }
 
 
